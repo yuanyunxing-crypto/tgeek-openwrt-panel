@@ -1,10 +1,10 @@
-## 最新版 V1.3.3 安全加固版
+## 最新版 V1.3.4 LuCI 采集超限修复版
 
-- [下载 TAR 安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.3.3/tgeek-panel-v1.3.3-secure.tar.gz)
-- [下载完整安装手册](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.3.3/TGEEK-Panel-V1.3.3-INSTALL.md)
-- [查看 V1.3.3 发布说明](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.3.3)
+- [下载 TAR 安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.3.4/tgeek-panel-v1.3.4-secure.tar.gz)
+- [下载完整安装手册](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.3.4/TGEEK-Panel-V1.3.4-INSTALL.md)
+- [查看 V1.3.4 发布说明](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.3.4)
 
-使用 `tar -xzf tgeek-panel-v1.3.3-secure.tar.gz` 解压，按手册选择全新安装或升级。
+使用 `tar -xzf tgeek-panel-v1.3.4-secure.tar.gz` 解压，按手册选择全新安装或升级。
 
 ## 旧版安装说明
 
