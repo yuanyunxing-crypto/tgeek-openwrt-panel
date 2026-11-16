@@ -1,3 +1,13 @@
+## 最新版 V1.3.3 安全加固版
+
+- [下载 TAR 安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.3.3/tgeek-panel-v1.3.3-secure.tar.gz)
+- [下载完整安装手册](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.3.3/TGEEK-Panel-V1.3.3-INSTALL.md)
+- [查看 V1.3.3 发布说明](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.3.3)
+
+使用 `tar -xzf tgeek-panel-v1.3.3-secure.tar.gz` 解压，按手册选择全新安装或升级。
+
+## 旧版安装说明
+
 # TGEEK OpenWrt 网络与温度监控面板
 
 在 OpenWrt LuCI「状态 → 概况」显示 CPU 与磁盘温度、WAN/LAN 实时带宽和曲线、局域网设备及可选的逐设备速率。实体机和 PVE 虚拟机使用同一份脚本。脚本通过独立的 LuCI 模块接入原版概况页。
