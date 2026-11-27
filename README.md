@@ -128,65 +128,174 @@ sh /usr/share/tgeek-panel/verify.sh
 
 **不必重启 OpenWrt、重新拨号 WAN 或修改 mwan3 / 防火墙。**
 
-## 6. PVE 虚拟机安装和连接
+## 6. PVE 虚拟机：首次安装、地址与 Token 配置（完整教程）
 
-### 6.1 OpenWrt 虚拟机
+> **首次安装必须完成两端配置：** PVE 上运行独立的 exporter；OpenWrt VM 安装 IPK 后，填入 PVE 的地址、端口和**同一枚 Token**。仅安装 OpenWrt IPK 不会自动安装 PVE exporter。以下 IP 均是已有环境的示例，其他设备请使用自己的实际地址。
 
-在 OpenWrt VM 内按第 5 节安装同一 IPK。没有 PVE exporter 时，不能得到宿主机真实温度；仅依靠虚拟机内的传感器不一定能读取物理 CPU 或 NVMe 温度。
-
-### 6.2 PVE 宿主机 exporter
-
-PVE 需要单独安装**与本版结构化 CPU 数据协议兼容**的 exporter（既有 RC3-5 版本可继续使用）。本 V1.3.8-4 分发包**不包含** PVE exporter 安装程序，不应拿 OpenWrt IPK 在 PVE 上安装。
-
-既有部署范例（仅表示已有系统的配置形式，不应直接照搬 IP）：
+### 6.1 网络拓扑与参数含义
 
 ```text
-PVE 宿主机内网地址：192.168.2.254
-允许访问的 OpenWrt 地址：192.168.2.1
-端口：18765
-认证：与 OpenWrt 一致的 Bearer Token
+PVE 宿主机（示例）  192.168.2.254:18765
+       │  HTTP /metrics + Bearer Token（仅可信内网）
+       └────────── OpenWrt 虚拟机（示例） 192.168.2.1
 ```
 
-在 PVE 上检查现有服务：
+| 参数 | 在哪一端设置 | 作用 | 示例 |
+|---|---|---|---|
+| `BIND` | PVE | exporter 监听的**PVE 宿主机**内网 IP | `192.168.2.254` |
+| `ALLOW` | PVE | 允许访问 exporter 的 **OpenWrt 实际源 IPv4** | `192.168.2.1` |
+| `PORT` | PVE + OpenWrt | 双方一致的端口 | `18765` |
+| `TOKEN` | PVE + OpenWrt | 双方一致、至少 32 字符的 Bearer Token | 随机生成，**不在文档中写明文** |
+| `pve_url` | OpenWrt | 指向 PVE 的完整接口 URL | `http://192.168.2.254:18765/metrics` |
+
+**先核实源 IP：** 在 OpenWrt VM 执行 `ip -4 route get 192.168.2.254`，查看输出中的 `src` 地址。PVE 的 `ALLOW` 应填这个地址，而不是凭猜测填写 OpenWrt 的 WAN IP。PVE 必须能通过该管理网段到达 OpenWrt；不要把 exporter 开放到公网。
+
+### 6.2 PVE 端：首次全新安装 exporter
+
+与 **V1.3.8-4 OpenWrt IPK 兼容** 的独立采集程序是 `tgeek-pve-exporter-1.3.7-rc3-5.tar.gz`（独立下载，不包含在 V1.3.8-4 IPK/分发包中）。将其上传到 **PVE 宿主机**的 `/root` 后执行：
 
 ```bash
-systemctl is-active tgeek-pve-exporter.service
-systemctl status tgeek-pve-exporter.service --no-pager
-ss -lntp | grep 18765
+cd /root
+tar -xzf tgeek-pve-exporter-1.3.7-rc3-5.tar.gz
+cd tgeek-pve-exporter-1.3.7-rc3-5
+
+# 可选：先确认硬件采样功能
+bash check-cpu-data.sh
+
+# **仅首次安装**：交互输入地址和端口，程序会生成新 Token
+bash setup.sh
 ```
 
-如需升级 PVE exporter，使用对应版本的**独立 PVE 安装包**及其安装说明。升级前备份 `/etc/default/tgeek-pve-exporter` 和 systemd 单元；注意配置文件可能包含 Token，**不要公开粘贴**。既有服务可工作时不要随意换 Token、改端口或放开来源白名单。
+`setup.sh` 会依次询问：
 
-### 6.3 在 OpenWrt 配置 PVE 连接
+```text
+PVE 实际内网管理 IPv4: 192.168.2.254
+OpenWrt 访问 PVE 时的实际源 IPv4: 192.168.2.1
+监控端口 [18765]: 18765
+生成的 API Token（请安全保存，并在 OpenWrt 配置时使用）：<随机Token>
+```
+
+这里的 Token 是安装器生成的随机值，**不是 PVE Web 管理界面的 root 密码，也不是 PVE API 用户 Token**。请将其安全保存，不能发到 GitHub、聊天、截图或日志中；若已有正在使用的 Token，不要重新运行首次安装流程生成不同 Token。
+
+PVE 安装器会创建：
+
+```text
+/usr/local/libexec/tgeek-pve-exporter.py    # 采集程序
+/etc/default/tgeek-pve-exporter             # BIND / ALLOW / PORT / TOKEN，权限 600
+/etc/systemd/system/tgeek-pve-exporter.service
+```
+
+**PVE 配置文件示意（Token 不填写真实值发布）：**
+
+```ini
+BIND=192.168.2.254
+ALLOW=192.168.2.1
+PORT=18765
+TOKEN=<由 setup.sh 生成的随机 Token>
+```
+
+安装成功后，执行（不会显示 Token）：
+
+```bash
+bash install.sh status
+systemctl is-active tgeek-pve-exporter.service
+ss -lntp | grep 18765
+bash verify.sh
+```
+
+预计服务监听 `192.168.2.254:18765`。如果 `ALLOW` 不对，OpenWrt 请求会被拒绝；如果端口被别的程序占用，检查 `ss -lntp`，不要盲目改防火墙或关闭其他服务。
+
+### 6.3 OpenWrt VM：安装 IPK 并绑定 PVE
+
+在 **OpenWrt 虚拟机**上上传本版 IPK 到 `/tmp`，然后执行：
+
+```sh
+opkg update
+opkg install /tmp/luci-app-tgeek-panel_1.3.8-4_all.ipk
+```
+
+接着把**第 6.2 节生成的同一枚 Token** 填入 OpenWrt。最简单的命令如下，`TOKEN` 请替换为真实值：
+
+```sh
+sh /usr/share/tgeek-panel/configure-pve.sh enable 192.168.2.254 18765 'TOKEN'
+```
+
+其中 `192.168.2.254` 是 **PVE 地址**，不是 OpenWrt 地址；`18765` 应与 PVE 的 `PORT` 相同。Token 参数至少 32 字符，实际允许字符为英文字母、数字、下划线、等号和连字符。**不要把含真实 Token 的完整命令发到聊天或粘贴到公开日志**；命令行传参可能留在 Shell 历史中，需自行做好终端与历史记录保护。
+
+配置会写入 OpenWrt 的：
+
+```text
+/etc/config/tgeek-panel
+```
+
+查看状态（不会打印 Token）：
 
 ```sh
 sh /usr/share/tgeek-panel/configure-pve.sh status
+# 预期：pve_enabled=1
+#       pve_url=http://192.168.2.254:18765/metrics
 ```
 
-首次配置（把地址、端口、Token 替换为你的实际值）：
+**注意：** `configure-pve.sh enable` 当前版本会在成功后打印一条无 Token 的 `wget` 连通性提示；由于接口需要 Bearer Token，**直接执行不带认证的 wget 可能会收到 401，这是预期行为，不代表服务坏了。** 用下面的本机采集器做实际验证。
 
-```sh
-sh /usr/share/tgeek-panel/configure-pve.sh enable PVE_IP 18765 TOKEN
+### 6.4 首次验收：验证 Token 与 CPU 数据
+
+**先在 PVE 上**检查：
+
+```bash
+systemctl is-active tgeek-pve-exporter.service
+bash /root/tgeek-pve-exporter-1.3.7-rc3-5/verify.sh
 ```
 
-该脚本要求 PVE IP 为局域网 IPv4、Token 至少 32 字符，并将配置写入 `/etc/config/tgeek-panel`。直接把 Token 写在命令行会进入 Shell 历史或短时进程参数；建议在受信任的 SSH 环境操作，不要在公开日志中暴露 Token。若已有正确配置，不必重复执行 `enable`。
-
-启用后检查**实际连接而不是仅检查配置文件**：
+**再在 OpenWrt VM 上**检查实际采集链路：
 
 ```sh
 sh /usr/share/tgeek-panel/verify.sh
-/usr/libexec/tgeek-panel-pve | grep -E '^(TGEEK_MEM|TGEEK_PVE)' | cut -c1-160
+/usr/libexec/tgeek-panel-pve | grep -E '^(TGEEK_MEM|TGEEK_PVE)' | cut -c1-200
 ```
 
-应看到 `TGEEK_MEM` 为虚拟机内存占用，而 `TGEEK_PVE` 提供 PVE 结构化信息。PVE CPU 核心百分比需要兼容的新 exporter；旧 exporter 可能只提供 `sensors` 温度文本。
+若已安装 `jsonfilter`，可以分别查看 PVE CPU 使用率及 OpenWrt 自己的内存占用（不会输出 Token）：
 
-关闭 PVE 数据显示而保留本机 OpenWrt 面板：
+```sh
+/usr/libexec/tgeek-panel-pve | sed -n 's/^TGEEK_PVE[[:space:]]*//p' |   jsonfilter -e '@.host' -e '@.cpu.usage' -e '@.cpu.cores'
+
+awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2}   END {if(t>0) printf "OpenWrt VM 内存占用: %.2f%%\n",100*(t-a)/t}' /proc/meminfo
+```
+
+**正确的数据来源：** CPU 使用率、每核心温度、NVMe 温度和物理网口来自 PVE；**内存使用率来自 OpenWrt 虚拟机内部**。如果 PVE 温度正常但 CPU/核心百分比为“未提供”，请核对 PVE exporter 是否升级到兼容的结构化协议。进入 LuCI「状态 → 概览」，刷新并确认只有一套 CPU 监控区域。
+
+### 6.5 已安装旧版 PVE exporter：原配置升级（切勿重置 Token）
+
+如果 PVE 已有运行中的 exporter，**不要执行 `bash setup.sh` 重新生成 Token**。先备份（配置含密钥，只保存在安全的本机路径）：
+
+```bash
+install -d -m 700 /root/tgeek-pve-backup
+cp -p /etc/default/tgeek-pve-exporter /root/tgeek-pve-backup/tgeek-pve-exporter.env
+cp -p /etc/systemd/system/tgeek-pve-exporter.service /root/tgeek-pve-backup/tgeek-pve-exporter.service
+bash install.sh status   # Token 会做脱敏显示
+```
+
+确认配置文件存在，并且 `BIND`、`ALLOW`、`PORT` 正确后，在兼容 exporter 的解压目录执行：
+
+```bash
+bash install.sh upgrade
+systemctl is-active tgeek-pve-exporter.service
+bash verify.sh
+```
+
+当前安装脚本会从 `/etc/default/tgeek-pve-exporter` 读取原 Token，并备份 exporter、配置和 systemd 单元。发现端口或认证问题时可在**原安装目录**执行 `bash install.sh rollback` 尝试回滚；先确认备份存在，不能把它当作完整系统快照。升级服务不需要重启 PVE 或 OpenWrt VM。
+
+### 6.6 修改 IP / Token、关闭 PVE 监控
+
+PVE 端配置路径为 `/etc/default/tgeek-pve-exporter`；OpenWrt 端配置路径为 `/etc/config/tgeek-panel`。修改 `BIND`、`ALLOW`、`PORT` 或 Token 时，**必须同步更新两端**，并重启 PVE exporter 服务使 PVE 配置生效；注意保护 Token 文件权限。不要直接在网页上暴露 PVE 服务。
+
+如果只想让 OpenWrt 停止显示 PVE 数据：
 
 ```sh
 sh /usr/share/tgeek-panel/configure-pve.sh disable
 ```
 
-该操作只修改 TGEEK PVE 监控开关，不修改路由器网络配置。
+这只关闭 TGEEK PVE 监控，不会卸载 OpenWrt 面板，也不修改 WAN、LAN、防火墙、mwan3、Nikki、MosDNS、DDNS。
 
 ## 7. 数据刷新和硬盘温度策略
 
