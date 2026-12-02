@@ -1,15 +1,15 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前版本 **1.5.2**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
+当前版本 **1.5.3**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
 
 ## 安装文件直接下载
 
 | 安装位置 | 文件 |
 | --- | --- |
-| OpenWrt 24.10 | [IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.2/luci-app-tgeek-panel_1.5.2-1_all.ipk) |
-| OpenWrt 25.12 | [APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.2/luci-app-tgeek-panel-1.5.2-r1.apk) |
-| PVE 宿主机 | [独立采集端安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.2/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz) |
-| 源码与双版本安装包 | [完整包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.2/TGEEK-Panel-1.5.2-Dual-OpenWrt24-25.tar.gz) |
+| OpenWrt 24.10 | [IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.3/luci-app-tgeek-panel_1.5.3-1_all.ipk) |
+| OpenWrt 25.12 | [APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.3/luci-app-tgeek-panel-1.5.3-r1.apk) |
+| PVE 宿主机 | [独立采集端安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.3/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz) |
+| 源码与双版本安装包 | [完整包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.3/TGEEK-Panel-1.5.3-Dual-OpenWrt24-25.tar.gz) |
 
 也可在本仓库文件列表直接下载 IPK、APK 和 PVE 安装包。
 
@@ -17,8 +17,8 @@
 
 ```sh
 cd /tmp
-wget -O luci-app-tgeek-panel_1.5.2-1_all.ipk 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.2/luci-app-tgeek-panel_1.5.2-1_all.ipk'
-opkg install /tmp/luci-app-tgeek-panel_1.5.2-1_all.ipk
+wget -O luci-app-tgeek-panel_1.5.3-1_all.ipk 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.3/luci-app-tgeek-panel_1.5.3-1_all.ipk'
+opkg install /tmp/luci-app-tgeek-panel_1.5.3-1_all.ipk
 /etc/init.d/rpcd restart
 ```
 
@@ -26,20 +26,20 @@ opkg install /tmp/luci-app-tgeek-panel_1.5.2-1_all.ipk
 
 ```sh
 cd /tmp
-wget -O luci-app-tgeek-panel-1.5.2-r1.apk 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.2/luci-app-tgeek-panel-1.5.2-r1.apk'
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.5.2-r1.apk
+wget -O luci-app-tgeek-panel-1.5.3-r1.apk 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.3/luci-app-tgeek-panel-1.5.3-r1.apk'
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.5.3-r1.apk
 /etc/init.d/rpcd restart
 ```
 
 APK 未以此前 DiskMan 的私钥签名，使用上述本地安装参数；不修改系统全局签名策略。安装后退出登录，从 `/cgi-bin/luci/` 重新登录并强制刷新浏览器。
 
-已经安装旧的 `luci-app-tgeek-flowmap` 扩展时，先确认主包安装成功，再用对应包管理器移除旧扩展，避免重复展示。完整步骤见 [面板安装/升级/卸载文档](TGEEK-Panel-1.5.2-Install.md)。
+已经安装旧的 `luci-app-tgeek-flowmap` 扩展时，先确认主包安装成功，再用对应包管理器移除旧扩展，避免重复展示。完整步骤见 [面板安装/升级/卸载文档](TGEEK-Panel-1.5.3-Install.md)。
 
 ## PVE 首次安装（只在 PVE 宿主机执行）
 
 ```bash
 cd /tmp
-wget -O TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.2/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
+wget -O TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.3/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
 tar -xzf TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz
 cd tgeek-pve-exporter-1.3.8-6
 bash setup.sh
@@ -51,13 +51,14 @@ bash setup.sh
 
 ## 本版主要变化
 
-- 左右两列顶部及底部对齐；采集说明默认折叠；移除 CPU 温度曲线。
+- 双栏顶部对齐，取消强制等高留白；恢复紧凑 CPU 温度趋势，默认展开；采集说明默认折叠。
 - 磁盘温度详情集中到顶部“固态与磁盘硬件”，沿用原采样刷新。
 - 单 WAN 不再重复显示总汇总和同一 WAN 卡片的速率/累计量；多 WAN 保留合计，同设备 IPv6 别名去重。
 - 地址和在线时长每卡片只出现一次；原采集算法不变。
 - CPU 型号、系统报告核心/线程、内存、磁盘型号、容量、接口；虚拟机清单与宿主机信息明确区分。
 - 原温度、CPU、网卡、LAN 设备流量、可选 MosDNS/Nikki/OAF 统一显示；缺失模块不伪造数据。
 - 图谱与统计卡紧凑显示，默认展开；底部一行品牌签名。
+- OAF 有有效记录时优先显示；缺失时自动回退到 Nikki/Mihomo，手动选择在本页刷新时保留。
 
 ## 安全与统计边界
 
