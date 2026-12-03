@@ -1,4 +1,4 @@
-# TGEEK PVE 数据采集端：独立安装说明
+# TGEEK PVE 数据采集端：独立安装说明（面板 1.6.5）
 
 采集程序沿用原 1.3.8-6，兼容新版统一面板。安装器补齐网卡映射/CPU 检查工具的部署，并增加保留 Token 的地址修改工具。发行包不包含任何真实 Token 或用户配置。
 
@@ -11,7 +11,17 @@
 
 ## A. PVE 首次安装（只在 PVE 执行）
 
-上传压缩包至 PVE 的 `/tmp`，解压：
+先在 **PVE 宿主机**下载安装包。下载失败时可由电脑下载后上传至 `/tmp`；不要在 OpenWrt 虚拟机执行下面的 PVE 命令。
+
+```bash
+cd /tmp
+curl -4 -fL --connect-timeout 10 --max-time 120 \
+  -o TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.5/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
+ls -lh TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz
+```
+
+确认下载成功后解压并安装：
 
 ```bash
 cd /tmp
@@ -57,7 +67,7 @@ systemctl disable --now tgeek-pve-monitor.service
 
 ## B. OpenWrt 配置（只在 OpenWrt 执行）
 
-先按主面板文档安装对应 IPK/APK，然后：
+先按 [面板 1.6.5 安装说明](TGEEK-Panel-1.6.5-Install.md) 安装对应 IPK/APK。24 用 IPK，25 用 APK，不要把 PVE 压缩包当作 opkg/apk 包。然后：
 
 ```sh
 # 更换地址时只修改 PVE_IP。这里不填写 OpenWrt 自己的地址。
@@ -142,6 +152,19 @@ bash /usr/local/share/tgeek-pve-exporter/install.sh uninstall
 ```sh
 sh /usr/share/tgeek-panel/configure-pve.sh disable
 ```
+
+## F. 常见故障
+
+| 现象 | 检查方式 |
+| --- | --- |
+| 连接失败 | PVE 执行 `ss -lntp 'sport = :18765'`；核对管理地址确实在 `ip -4 -br addr` 中 |
+| 401 | 请求缺少或不匹配监控 Token；不带 Token 访问不代表服务故障 |
+| 403 | 核对 OpenWrt 的实际路由源地址与 ALLOW 一致 |
+| 服务重启失败 | PVE 执行 `journalctl -u tgeek-pve-exporter.service -n 30 --no-pager` |
+| VM 内 sensors 没有温度 | 虚拟机未暴露传感器时由 PVE 采集宿主机温度；无需在来宾盲目扫描硬件 |
+| 升级后界面缺数据 | OpenWrt 执行 `/etc/init.d/rpcd restart`，退出 LuCI 重新登录并强制刷新 |
+
+本安装包使用 `tgeek-pve-exporter.service`。早期脚本的 `tgeek-pve-monitor.service` 是另一版服务，不能混用其 ExecStart 参数或配置路径。排查截图不要包含 Token 或完整配置文件。
 
 ## 边界
 

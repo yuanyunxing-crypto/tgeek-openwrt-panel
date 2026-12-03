@@ -1,15 +1,15 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前版本 **1.5.4**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
+当前版本 **1.6.5**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
 
 ## 安装文件直接下载
 
 | 安装位置 | 文件 |
 | --- | --- |
-| OpenWrt 24.10 | [IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.4/luci-app-tgeek-panel_1.5.4-1_all.ipk) |
-| OpenWrt 25.12 | [APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.4/luci-app-tgeek-panel-1.5.4-r1.apk) |
-| PVE 宿主机 | [独立采集端安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.4/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz) |
-| 源码与双版本安装包 | [完整包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.4/TGEEK-Panel-1.5.4-Dual-OpenWrt24-25.tar.gz) |
+| OpenWrt 24.10 | [IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.5/luci-app-tgeek-panel_1.6.5-1_all.ipk) |
+| OpenWrt 25.12 | [APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.5/luci-app-tgeek-panel-1.6.5-r1.apk) |
+| PVE 宿主机 | [独立采集端安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.5/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz) |
+| 源码与双版本安装包 | [完整包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.5/TGEEK-Panel-1.6.5-Dual-OpenWrt24-25.tar.gz) |
 
 也可在本仓库文件列表直接下载 IPK、APK 和 PVE 安装包。
 
@@ -17,8 +17,11 @@
 
 ```sh
 cd /tmp
-wget -O luci-app-tgeek-panel_1.5.4-1_all.ipk 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.4/luci-app-tgeek-panel_1.5.4-1_all.ipk'
-opkg install /tmp/luci-app-tgeek-panel_1.5.4-1_all.ipk
+curl -4 -fL --connect-timeout 10 --max-time 120 \
+  -o luci-app-tgeek-panel_1.6.5-1_all.ipk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.5/luci-app-tgeek-panel_1.6.5-1_all.ipk'
+ls -lh luci-app-tgeek-panel_1.6.5-1_all.ipk
+opkg install /tmp/luci-app-tgeek-panel_1.6.5-1_all.ipk
 /etc/init.d/rpcd restart
 ```
 
@@ -26,20 +29,26 @@ opkg install /tmp/luci-app-tgeek-panel_1.5.4-1_all.ipk
 
 ```sh
 cd /tmp
-wget -O luci-app-tgeek-panel-1.5.4-r1.apk 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.4/luci-app-tgeek-panel-1.5.4-r1.apk'
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.5.4-r1.apk
+curl -4 -fL --connect-timeout 10 --max-time 120 \
+  -o luci-app-tgeek-panel-1.6.5-r1.apk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.5/luci-app-tgeek-panel-1.6.5-r1.apk'
+ls -lh luci-app-tgeek-panel-1.6.5-r1.apk
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.6.5-r1.apk
 /etc/init.d/rpcd restart
 ```
 
 APK 未以此前 DiskMan 的私钥签名，使用上述本地安装参数；不修改系统全局签名策略。安装后退出登录，从 `/cgi-bin/luci/` 重新登录并强制刷新浏览器。
 
-已经安装旧的 `luci-app-tgeek-flowmap` 扩展时，先确认主包安装成功，再用对应包管理器移除旧扩展，避免重复展示。完整步骤见 [面板安装/升级/卸载文档](TGEEK-Panel-1.5.4-Install.md)。
+已经安装旧的 `luci-app-tgeek-flowmap` 扩展时，先确认主包安装成功，再用对应包管理器移除旧扩展，避免重复展示。完整步骤见 [面板安装/升级/卸载文档](TGEEK-Panel-1.6.5-Install.md)。
 
 ## PVE 首次安装（只在 PVE 宿主机执行）
 
 ```bash
 cd /tmp
-wget -O TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz 'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.5.4/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
+curl -4 -fL --connect-timeout 10 --max-time 120 \
+  -o TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.5/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
+ls -lh TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz
 tar -xzf TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz
 cd tgeek-pve-exporter-1.3.8-6
 bash setup.sh
@@ -51,16 +60,15 @@ bash setup.sh
 
 ## 本版主要变化
 
-- 顶部标题调整为“系统”，增加 OpenWrt 固件版本及自身系统运行时间；运行时间复用已有采样刷新，无额外轮询。
+- 24/25 共用同一套紧凑 UI，面板最大宽度 1440px 居中，窄屏自适应。
+- 修复 1.6.4 自动高度下局域网卡片和核心区域被压缩的问题：移除零基础伸缩，按内容计算高度、左右自动等高，长列表内部滚动。
+- 设备筛选增加“返回全部设备”，再次点击相同设备可取消筛选。
+- LAN 只有一份设备列表，同列显示实时收发和累计接收/发送。
+- 新增设备网卡驱动、MAC、PCI 标识与当前链路协商速率；虚拟网卡单独标注，协商速率不是测速结果。
+- OAF6 使用已确认的 appfilter dev_list → devlist/applist，一次读取；OAF7 沿用其 LuCI 记录接口。旧版识别记录不冒充连接、字节数或实时速率。
+- Nikki/OAF/MosDNS 各自独立处理失败；短暂失败最多保留 90 秒本页快照，旧速率暂停。
+- 未添加外部监听、遥测或写入接口，保留 LuCI 登录认证。PVE 采集端不需要随面板升级。
 
-- 双栏顶部对齐，取消强制等高留白；恢复紧凑 CPU 温度趋势，默认展开；采集说明默认折叠。
-- 磁盘温度详情集中到顶部“固态与磁盘硬件”，沿用原采样刷新。
-- 单 WAN 不再重复显示总汇总和同一 WAN 卡片的速率/累计量；多 WAN 保留合计，同设备 IPv6 别名去重。
-- 地址和在线时长每卡片只出现一次；原采集算法不变。
-- CPU 型号、系统报告核心/线程、内存、磁盘型号、容量、接口；虚拟机清单与宿主机信息明确区分。
-- 原温度、CPU、网卡、LAN 设备流量、可选 MosDNS/Nikki/OAF 统一显示；缺失模块不伪造数据。
-- 图谱与统计卡紧凑显示，默认展开；底部一行品牌签名。
-- OAF 有有效记录时优先显示；缺失时自动回退到 Nikki/Mihomo，手动选择在本页刷新时保留。
 
 ## 安全与统计边界
 
