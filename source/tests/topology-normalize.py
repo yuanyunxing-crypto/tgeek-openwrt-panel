@@ -16,7 +16,8 @@ with tempfile.TemporaryDirectory() as tmp:
  (job/'system').write_text('.1.3.6.1.2.1.1.5.0 = STRING: "switch"\n')
  (job/'interfaces').write_text('.1.3.6.1.2.1.2.2.1.2.7 = STRING: "port7"\n.1.3.6.1.2.1.2.2.1.8.7 = INTEGER: 1\n')
  result,raw=run();assert result['status']=='ok' and result['capabilities']['remote_snmp'];assert result['partial'];assert any(n['id']=='switch:192.0.2.10:port:7'for n in result['nodes'])
- (job/'system.status').write_text('1');(job/'interfaces.status').write_text('124');result,_=run();assert not result['capabilities']['remote_snmp'];assert result['counts']['readable_switches']==0
+ (job/'system.status').write_text('1');(job/'interfaces.status').write_text('124');result,_=run();assert result['capabilities']['remote_snmp']and result['partial'];assert any(n['id']=='switch:192.0.2.10:port:7'for n in result['nodes']),'a timed-out walk must retain explicitly returned valid rows'
+ (job/'system').write_text('');(job/'interfaces').write_text('');result,_=run();assert not result['capabilities']['remote_snmp'];assert result['counts']['readable_switches']==0
  (p/'docker-0').write_text(json.dumps([{'Id':'abc123','Name':'bridge-net','Driver':'bridge','Labels':{'secret':'NEVER_RETURN_ME'},'Containers':{'def456':{'Name':'service','IPv4Address':'172.18.0.2/16','Env':['SECRET=NEVER_RETURN_ME']}}}]))
  result,raw=run();assert result['counts']['docker_networks']==1;assert 'NEVER_RETURN_ME'not in raw and 'Labels'not in raw and 'Env'not in raw
  # Cross-module fixture: non-main PPP route + sysfs counters + opt-in display.
@@ -49,5 +50,5 @@ printf '.1.3.6.1.2.1.1.5.0 = STRING: "fixture"\\n'
  worker=(base/'root/usr/libexec/tgeek-topology-snmp').read_text().replace('/var/run/tgeek-topology/work.*/switch-[0-3]',str(p)+'/switch-[0-3]').replace('export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C','export PATH='+str(binary)+':/usr/bin:/bin LC_ALL=C')
  (p/'worker.sh').write_text(worker)
  r=subprocess.run(['sh',str(p/'worker.sh'),str(job)],capture_output=True,text=True);assert r.returncode==0,r.stderr
- args=(job/'argv.log').read_text();assert len(args.splitlines())==9;assert '-c 'not in args and 'SECRET_NEVER_RETURN'not in args;assert not (job/'snmp.conf').exists();assert (job/'system.status').read_text().strip()=='0'
- print('PASS: actual worker falls back to snmpwalk, fixed nine read-only subtrees, credentials absent from argv and private temporary config removed (CLI simulated)')
+ args=(job/'argv.log').read_text();assert len(args.splitlines())==10;assert '.1.3.6.1.2.1.17.1.4.1.2'in args;assert '-c 'not in args and 'SECRET_NEVER_RETURN'not in args;assert not (job/'snmp.conf').exists();assert (job/'system.status').read_text().strip()=='0'
+ print('PASS: actual worker falls back to snmpwalk, nine fixed read-only subtrees plus missing bridge-map retry, credentials absent from argv and private temporary config removed (CLI simulated)')

@@ -42,11 +42,21 @@ function M.decode(meta,t)
  local fields={[3]='iftype',[2]='name',[6]='mac',[8]='status',[10]='rx32',[16]='tx32',[5]='speed'}
  for col,key in pairs(fields)do column(t,'1.3.6.1.2.1.2.2.1.'..col..'.',function(i,v)local p=port(i);if p then p[key]=key=='name'and str(v)or key=='mac'and mac(v)or num(v)end end)end
  for col,key in pairs({[1]='ifname',[6]='rx64',[10]='tx64',[15]='speed_mbps'})do column(t,'1.3.6.1.2.1.31.1.1.1.'..col..'.',function(i,v)local p=port(i);if p then p[key]=key=='ifname'and str(v)or num(v)end end)end
- column(t,'1.3.6.1.2.1.17.1.4.1.2.',function(i,v)if num(v)then s.bridge[i]=tostring(v)end end)
+ column(t,'1.3.6.1.2.1.17.1.4.1.2.',function(i,v)if i:match('^%d+$')and num(v)and v>0 and v<=2147483647 and v%1==0 then s.bridge[i]=tostring(v);port(tostring(v))end end)
+ -- bridgePort is a separate namespace. Keep it usable for FDB/VLAN joins
+ -- even when firmware omits dot1dBasePortIfIndex, without inventing a NIC.
+ local function bridgePort(bp)
+  if not bp:match('^%d+$')or tonumber(bp)<1 or tonumber(bp)>2048 then return end
+  local idx=s.bridge[bp]
+  if not idx then idx='bp'..bp;s.bridge[bp]=idx;s.ports[idx]={index=idx,name='桥端口 '..bp..'（物理口未映射）',mapping='bridge_only'}end
+  s.ports[idx].bridge_port=bp
+  return idx
+ end
+ column(t,'1.3.6.1.2.1.17.1.4.1.1.',function(bp,v)if num(v)then bridgePort(bp)end end)
  local function portBits(bits)
   local out={};if type(bits)~='string'or #bits>256 then return out end
   for i=1,#bits do local byte=bits:byte(i);for bit=0,7 do if math.floor(byte/2^(7-bit))%2==1 then
-   local bp=tostring((i-1)*8+bit+1);out[#out+1]=s.bridge[bp]and {bridge_port=bp,ifindex=s.bridge[bp]}or {bridge_port=bp}
+   local bp=tostring((i-1)*8+bit+1);local idx=bridgePort(bp);out[#out+1]={bridge_port=bp,port_key=idx,ifindex=idx and s.ports[idx].mapping~='bridge_only'and idx or nil}
   end end end
   return out
  end
@@ -61,14 +71,14 @@ function M.decode(meta,t)
  column(t,'1.3.6.1.2.1.17.7.1.4.3.1.1.',function(id,v)
   local vid=tonumber(id);if vid and vid>=1 and vid<=4094 and not s.vlans[id]then s.vlans[id]={id=vid,name=str(v),static=true,ports=portBits(t['1.3.6.1.2.1.17.7.1.4.3.1.2.'..id]),untagged=portBits(t['1.3.6.1.2.1.17.7.1.4.3.1.4.'..id])}end
  end)
- column(t,'1.3.6.1.2.1.17.7.1.4.5.1.1.',function(bp,v)local idx=s.bridge[bp];if idx and s.ports[idx]and num(v)and v>=1 and v<=4094 then s.ports[idx].pvid=v end end)
+ column(t,'1.3.6.1.2.1.17.7.1.4.5.1.1.',function(bp,v)if num(v)and v>=1 and v<=4094 then local idx=bridgePort(bp);if idx then s.ports[idx].pvid=v end end end)
  local mi=t['1.3.6.1.2.1.4.20.1.2.'..s.address]
  if num(mi)and mi>0 then s.management_ifindex=tostring(mi);local p=s.ports[s.management_ifindex];if p then s.management_interface=p.ifname or p.name;s.management_iftype=p.iftype end end
  local function learn(base,statusBase,q)
   column(t,base,function(i,v)
    local mindex=q and i:match('^%d+%.(.+)$')or i;local m=mindex and octetMac(mindex);local state=t[statusBase..i]
    -- Only learned dynamic entries. FDB ID is NOT a VLAN ID.
-   local p=num(v)and s.bridge[tostring(v)];if m and state==3 and p and s.ports[p]then s.fdb[m]=s.fdb[m]or {};s.fdb[m][p]=true
+   local p=num(v)and state==3 and bridgePort(tostring(v));if m and state==3 and p and s.ports[p]then s.fdb[m]=s.fdb[m]or {};s.fdb[m][p]=true
     if q then local fid=tonumber(i:match('^(%d+)%.'));for id,vl in pairs(s.vlans)do if vl.fdb_id==fid then s.fdb_vlans[m]=s.fdb_vlans[m]or {};s.fdb_vlans[m][id]=s.fdb_vlans[m][id]or {};s.fdb_vlans[m][id][p]=true end end end
    end
   end)
@@ -88,6 +98,9 @@ function M.decode(meta,t)
    s.neighbors[#s.neighbors+1]={port=p,mac=cm,name=str(t[base..'9.'..i]),remote_port=str(t[base..'7.'..i]),description=str(t[base..'10.'..i])}
   end
  end)
+ s.diagnostics={bridge_ports=0,mapped_bridge_ports=0,dynamic_macs=0}
+ for _,idx in pairs(s.bridge)do s.diagnostics.bridge_ports=s.diagnostics.bridge_ports+1;if s.ports[idx]and s.ports[idx].mapping~='bridge_only'then s.diagnostics.mapped_bridge_ports=s.diagnostics.mapped_bridge_ports+1 end end
+ for _ in pairs(s.fdb)do s.diagnostics.dynamic_macs=s.diagnostics.dynamic_macs+1 end
  s.available=s.name~=''or next(s.ports)~=nil
  return s
 end
@@ -114,7 +127,8 @@ function M.merge(out,switches)
  end end;for m in pairs(duplicated)do routerMac[m]=nil end
  for i,s in ipairs(switches)do
   s.id='switch:'..s.address;s.portids={}
-  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and 'SNMP'or '配置目标'},sampled_at=out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac}})
+  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and 'SNMP'or '配置目标'},sampled_at=out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac,port_diagnostics=s.diagnostics}})
+  if s.diagnostics and s.diagnostics.mapped_bridge_ports<s.diagnostics.bridge_ports then out.warnings[#out.warnings+1]='交换机 '..s.address..' 只读端口诊断：bridgePort→ifIndex 映射 '..s.diagnostics.mapped_bridge_ports..'/'..s.diagnostics.bridge_ports..'；缺失时按交换机桥端口关联 MAC/VLAN，不把桥端口编号当作机箱物理口号。'end
   s.management_interfaces={}
   for _,c in ipairs(out.nodes)do if c.kind=='client'then
    local found=false;for _,address in ipairs(c.info.addresses or {})do if address==s.address then found=true end end
@@ -139,7 +153,7 @@ function M.merge(out,switches)
   for _,idx in ipairs(keys(s.ports))do
    local p=s.ports[idx];if totalPorts>=96 then out.partial=true;break end
    local label=p.ifname and p.ifname~=''and p.ifname or p.name and p.name~=''and p.name or 'ifIndex '..idx
-   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence='SNMP IF-MIB 接口表；接口不一定是机箱物理端口',info={ifindex=idx,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,iftype=p.iftype,sources={'SNMP IF-MIB'}}})
+   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence=p.mapping=='bridge_only'and '交换机 BRIDGE/Q-BRIDGE 桥端口；物理接口映射缺失，不等同于机箱口号'or 'SNMP IF-MIB 接口表及已读取的桥端口映射；接口不一定是机箱物理端口',info={ifindex=p.mapping~='bridge_only'and idx or nil,bridge_port=p.bridge_port,port_mapping=p.mapping,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,iftype=p.iftype,sources={p.mapping=='bridge_only'and 'SNMP BRIDGE/Q-BRIDGE 桥端口'or 'SNMP IF-MIB'}}})
    if n then totalPorts=totalPorts+1;s.portids[idx]=n.id end
   end
  end
@@ -149,7 +163,7 @@ function M.merge(out,switches)
   for _,id in ipairs(keys(sw.vlans or {}))do
    if vlanCount>=32 then out.partial=true;break end
    local v=sw.vlans[id];local members,untagged={},{}
-   local function label(p)local iface=p.ifindex and sw.ports[p.ifindex];return iface and (iface.ifname or iface.name or 'ifIndex '..p.ifindex)or 'bridge-port '..p.bridge_port..'（未映射）'end
+   local function label(p)local iface=sw.ports[p.port_key or p.ifindex];return iface and (iface.ifname or iface.name or 'ifIndex '..p.ifindex)or '桥端口 '..p.bridge_port..'（物理口未映射）'end
    for _,p in ipairs(v.ports)do members[#members+1]=label(p)end
    for _,p in ipairs(v.untagged)do untagged[#untagged+1]=label(p)end
    local n=add({id=sw.id..':vlan:'..id,parent=sw.id,kind='switch_vlan',label='VLAN '..id..(v.name~=''and ' · '..v.name or ''),state='sampled',link='membership',evidence=v.static and 'Q-BRIDGE 静态 VLAN 配置；不是当前流量观测'or 'Q-BRIDGE 当前 VLAN 表；不推测其 WAN/LAN 用途',info={vlan=v.id,fdb_id=v.fdb_id,ports=members,untagged_ports=untagged,sources={'SNMP Q-BRIDGE-MIB'}}})
@@ -164,7 +178,7 @@ function M.merge(out,switches)
   local candidates={}
   for m,localid in pairs(routerMac)do
    local ps=keys(sw.fdb[m]or {});local localnode=map[localid]
-   if #ps==1 and sw.portids[ps[1]]and sw.ports[ps[1]].status==1 then
+   if #ps==1 and sw.portids[ps[1]]and(sw.ports[ps[1]].status==1 or sw.ports[ps[1]].mapping=='bridge_only')then
     for iface in pairs(sw.management_interfaces)do
      local target=map['if:'..iface]
      if target and (localnode.device==iface or localnode.parent==target.id)then candidates[target.id..'|'..ps[1]]={parent=target.id,port=ps[1]}end
@@ -237,8 +251,18 @@ function M.merge(out,switches)
   end
   if #best==1 then
    local c=best[1];local g=add({id='group:'..c.p..':learned',parent=c.p,kind='group',label='端口下游 · 直连未确认',state='unknown',link='learned',evidence='BRIDGE/Q-BRIDGE 动态 MAC 学习；不代表终端直接插在此端口'})
-   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources[#n.info.sources+1]='SNMP FDB';n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_ifindex=c.p:match(':port:(%d+)$')end
+   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources=n.info.sources or {};n.info.sources[#n.info.sources+1]='SNMP FDB';n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_ifindex=c.p:match(':port:(%d+)$');n.info.switch_port_key=c.p:match(':port:([^:]+)$');n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port end
   elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
+ end end
+ -- Several terminal MACs on one managed-switch port establish shared L2
+ -- downstream reachability, not a particular unmanaged switch or brand.
+ for _,g in ipairs(out.nodes)do if g.kind=='group'and g.link=='learned'and map[g.parent]and map[g.parent].kind=='switch_port'then
+  local clients,known={},false
+  for _,n in ipairs(out.nodes)do
+   if n.parent==g.id and n.kind=='client'then clients[#clients+1]=n end
+   if n.parent==g.parent and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')then known=true end
+  end
+  if #clients>=2 and not known then g.label='共享下游 · 交换机/AP待辨';g.link='inference';g.info.shared_downstream=true;g.info.learned_clients=#clients;g.evidence='同一交换机端口动态学习 '..#clients..' 个已关联终端 MAC；可能是无管理交换机、AP 或虚拟化主机，不推测品牌、型号或级联数量';for _,n in ipairs(clients)do n.info.shared_downstream_id=g.id end end
  end end
  local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
  out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end

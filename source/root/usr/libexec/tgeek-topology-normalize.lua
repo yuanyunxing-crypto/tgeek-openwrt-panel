@@ -2,8 +2,8 @@ local json=require 'luci.jsonc'
 local model=dofile('/usr/share/tgeek-panel/topology-model.lua')
 local dir=arg[1];if type(dir)~='string'then os.exit(2)end
 local partial=false
-local function read(name,limit)
- local f=io.open(dir..'/'..name..'.status','rb');if f then local code=tonumber(f:read(16));f:close();if code~=0 then return nil end end
+local function read(name,limit,keepPartial)
+ local f=io.open(dir..'/'..name..'.status','rb');if f then local code=tonumber(f:read(16));f:close();if code~=0 then if keepPartial then partial=true else return nil end end end
  f=io.open(dir..'/'..name,'rb');if not f then return nil end
  local b=f:read((limit or 65536)+1)or '';f:close();if #b>(limit or 65536)then partial=true;return nil end;return b
 end
@@ -21,9 +21,11 @@ for i=0,3 do
  local meta=parse(prefix..'meta',1024)
  if meta then
   local t={}
-  for _,name in ipairs({'system','interfaces','ifx','bridge','fdb','qfdb','lldp','vlans','management'})do
-   local b=read(prefix..name,131072)
-   if b then for oid,v in pairs(snmp.parse(b))do t[oid]=v end else result.partial=true end
+  for _,name in ipairs({'system','interfaces','ifx','bridge','bridge-map','fdb','qfdb','lldp','vlans','management'})do
+   -- A bounded walk may time out after returning valid rows. Preserve these
+   -- explicit values without treating omitted rows as proof of absence.
+   local b=read(prefix..name,131072,true)
+   if b then for oid,v in pairs(snmp.parse(b))do t[oid]=v end elseif name~='bridge-map'then result.partial=true end
   end
   local sw=snmp.decode(meta,t);switches[#switches+1]=sw
   if not sw.available then result.warnings[#result.warnings+1]='交换机 '..meta.address..' 未取得有效 SNMP 数据；请检查工具、只读权限、管理可达性和交换机功能开关。'end
@@ -52,6 +54,10 @@ for _,n in ipairs(result.nodes)do if n.info.role=='uplink'then
   end end
  end
 end end
+local internet=dofile('/usr/share/tgeek-panel/topology-internet.lua')
+local checkFile=io.open('/var/run/tgeek-internet/sample','rb');local checks
+if checkFile then local body=checkFile:read(65537)or '';checkFile:close();if #body<=65536 then local ok,v=pcall(json.parse,body);if ok and type(v)=='table'then checks=v end end end
+result=internet.enrich(result,s.network,parse('routes4',65536),parse('routes6',65536),s.links,checks)
 local previous=parse('previous',196608);local interval=previous and type(previous.sampled_at)=='number'and result.sampled_at-previous.sampled_at
 if interval and interval>=15 and interval<=300 then
  local old={};for _,n in ipairs(type(previous.nodes)=='table'and previous.nodes or {})do if type(n)=='table'then old[n.id]=n end end
@@ -59,6 +65,7 @@ if interval and interval>=15 and interval<=300 then
   local value,prev=n.info[direction..'_bytes'],p.info[direction..'_bytes'];if type(value)=='number'and type(prev)=='number'and value<=9007199254740991 and prev<=9007199254740991 and value>=prev then n.info[direction..'_rate']=(value-prev)/interval;n.info.rate_interval=interval;n.info.activity_scope='此接口累计计数差值，不表示单台终端或单条连接出口'end
  end end end
 end
+result.partial=result.partial or partial
 result.counts.nodes=#result.nodes;result.counts.clients=0;for _,n in ipairs(result.nodes)do if n.kind=='client'then result.counts.clients=result.counts.clients+1 end end
 local body=json.stringify(result)
 if #body>196608 then print('{"status":"unavailable","reason":"拓扑结果超出安全上限"}')else print(body)end

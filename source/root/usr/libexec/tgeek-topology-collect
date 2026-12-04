@@ -12,7 +12,7 @@ timeout 16 lua /usr/libexec/tgeek-topology-optional.lua "$work" ap &
 lua /usr/libexec/tgeek-topology-switches.lua "$work" 2>/dev/null || :
 for job in "$work"/switch-[0-3]; do
     [ -d "$job" ] || continue
-    timeout 21 /usr/libexec/tgeek-topology-snmp "$job" &
+    timeout 23 /usr/libexec/tgeek-topology-snmp "$job" &
 done
 take network 262144 ubus -t 1 call network.interface dump
 take board 65536 ubus -t 1 call system board

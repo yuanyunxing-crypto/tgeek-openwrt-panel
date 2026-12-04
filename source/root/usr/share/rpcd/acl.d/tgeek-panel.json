@@ -22,6 +22,9 @@
         ],
         "/usr/libexec/tgeek-panel-topology": [
           "exec"
+        ],
+        "/usr/libexec/tgeek-panel-internet": [
+          "exec"
         ]
       }
     }

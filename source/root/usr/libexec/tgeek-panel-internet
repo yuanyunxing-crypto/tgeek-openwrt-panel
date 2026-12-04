@@ -1,0 +1,33 @@
+#!/bin/sh
+# Explicit page opt-in only. No network configuration, arbitrary targets or daemon.
+[ "$#" -eq 0 ] || exit 2
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+state=/var/run/tgeek-internet
+[ ! -L "$state" ] || exit 1
+mkdir -p "$state" || exit 1
+chmod 700 "$state"
+now=$(date +%s)
+if ! mkdir "$state/lock" 2>/dev/null; then
+    pid=$(cat "$state/lock/pid" 2>/dev/null) || pid=
+    age=$(stat -c %Y "$state/lock" 2>/dev/null) || age=$now
+    case "$pid" in ''|*[!0-9]*) pid= ;; esac
+    case "$age" in ''|*[!0-9]*) age=$now ;; esac
+    if { [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; } || { [ -z "$pid" ] && [ "$((now-age))" -gt 60 ]; }; then rm -f "$state/lock/pid"; rmdir "$state/lock" 2>/dev/null || :; fi
+    if ! mkdir "$state/lock" 2>/dev/null; then echo '{"status":"busy","reason":"已有互联网检测正在进行"}'; exit 0; fi
+fi
+printf '%s\n' "$$" > "$state/lock/pid"
+work=$(mktemp -d "$state/work.XXXXXX") || exit 1
+trap 'rm -rf "$work"; rm -f "$state/lock/pid"; rmdir "$state/lock" 2>/dev/null || true' EXIT
+trap 'exit 1' HUP INT TERM
+if ! command -v lua >/dev/null || ! command -v timeout >/dev/null; then echo '{"status":"unavailable","reason":"Lua 或 timeout 不可用"}'; exit 0; fi
+take() { name=$1; shift; timeout 1 "$@" > "$work/$name" 2>/dev/null || rm -f "$work/$name"; }
+take network ubus -t 1 call network.interface dump
+take routes4 ip -j -4 route show table all default
+take routes6 ip -j -6 route show table all default
+take links ip -j -d link show
+if timeout 24 lua /usr/libexec/tgeek-internet-check.lua "$work" > "$work/result" 2>/dev/null && [ -s "$work/result" ] && [ "$(wc -c < "$work/result")" -le 65536 ]; then
+    mv "$work/result" "$state/sample"
+    cat "$state/sample"
+else echo '{"status":"unavailable","reason":"互联网检测超时或不可用，不代表线路断网"}'
+fi

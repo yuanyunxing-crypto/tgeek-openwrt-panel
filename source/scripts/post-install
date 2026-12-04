@@ -1,7 +1,7 @@
 #!/bin/sh
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
 rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*.json
-echo 'TGEEK Panel 1.9.3-r1 installed.'
+echo 'TGEEK Panel 1.9.4-r1 installed.'
 echo 'Automatic topology is integrated into the main panel; optional SNMP targets stay local.'
 echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.' 
 echo 'Then run /etc/init.d/rpcd restart and re-login to LuCI.'

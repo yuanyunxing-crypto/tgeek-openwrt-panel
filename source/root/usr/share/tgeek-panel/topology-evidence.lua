@@ -89,6 +89,22 @@ function M.enrich(out,s,switches)
   end end
   local ids=keys(ps);if #ids==1 then n.parent=ids[1];n.link='learned';n.info.local_port=map[ids[1]].device;n.evidence='本机动态 FDB 与邻居接口匹配的端口下游；非终端直连证明'end
  end end
+ -- Several MACs reachable through a known physical LAN NIC reveal shared L2
+ -- access, not the brand, device type or number of transparent switches.
+ for _,p in ipairs(out.nodes)do if p.device and p.info.physical and p.info.role~='uplink'and not p.info.docker_carrier then
+  local clients,known={},false
+  for _,n in ipairs(out.nodes)do
+   if n.parent==p.id and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')or n.kind=='switch'and n.info.management_access==p.id then known=true end
+   if n.kind=='client'and n.link~='wireless'and not n.info.switch_port and not n.info.ap_association then
+    local parent=map[n.parent]
+    if n.parent==p.id and n.link=='learned'or parent and parent.kind=='group'and parent.parent==p.id and #obj(n.info.interfaces)==1 and n.info.interfaces[1]==p.device then clients[#clients+1]=n end
+   end
+  end
+  if #clients>=2 and not known then
+   local g=add({id='group:shared:'..p.id,parent=p.id,kind='group',label='共享下游 · 交换机/AP待辨',state='unknown',link='inference',evidence='本机同一物理接口可达 '..#clients..' 个不同终端 MAC；推测共享二层下游，可能是交换机、AP 或虚拟化环境，不能识别品牌、型号或级联层数',info={shared_downstream=true,learned_clients=#clients,sources={'本机邻居/FDB'}}})
+   if g then for _,n in ipairs(clients)do n.parent=g.id;n.info.shared_downstream_id=g.id end end
+  end
+ end end
  local rolePorts={}
  for _,n in ipairs(out.nodes)do if n.device and n.info.role then for _,p in ipairs(obj(n.info.physical_ports))do rolePorts[p]=rolePorts[p]or {};rolePorts[p][n.info.role]=true end end end
  local summary={};for p,r in pairs(rolePorts)do local n=map['if:'..p];if n then n.info.port_roles=keys(r);if #n.info.port_roles==1 and not n.info.role then n.info.role=n.info.port_roles[1];n.info.carrier_role=true end;summary[#summary+1]=p..' · '..(r.uplink and r.access and 'WAN/LAN 复用'or r.uplink and 'WAN'or 'LAN')end end;table.sort(summary);map.router.info.physical_summary=summary
@@ -96,10 +112,10 @@ function M.enrich(out,s,switches)
  for _,sw in ipairs(obj(switches))do
   local root=map[sw.id]
   if root and root.parent=='group:switch-unplaced'and root.info.management_access then root.parent=root.info.management_access;root.link='reachability';root.evidence='管理地址的唯一接入网络；交换机物理上联端口未确认'end
-  for _,n in ipairs(out.nodes)do if n.kind=='client'and n.info.switch_id==sw.id and n.info.switch_ifindex then
-   local matches={};for vid,ps in pairs(obj(obj(sw.fdb_vlans)[n.info.mac]))do if ps[n.info.switch_ifindex]then matches[vid]=true end end
+  for _,n in ipairs(out.nodes)do if n.kind=='client'and n.info.switch_id==sw.id and(n.info.switch_port_key or n.info.switch_ifindex)then
+   local matches={};for vid,ps in pairs(obj(obj(sw.fdb_vlans)[n.info.mac]))do if ps[n.info.switch_port_key or n.info.switch_ifindex]then matches[vid]=true end end
    local vs=keys(matches)
-   if #vs==1 and map[sw.id..':vlan:'..vs[1]]then n.info.vlan=tonumber(vs[1]);n.info.logical_vlan_parent=sw.id..':vlan:'..vs[1];n.info.vlan_evidence='Q-BRIDGE 当前 FDB ID 与 VID 映射、动态 MAC 端口及 bridgePort/ifIndex 对应'end
+   if #vs==1 and map[sw.id..':vlan:'..vs[1]]then n.info.vlan=tonumber(vs[1]);n.info.logical_vlan_parent=sw.id..':vlan:'..vs[1];n.info.vlan_evidence='Q-BRIDGE 当前 FDB ID 与 VID 映射及动态 MAC 桥端口'..(n.info.switch_ifindex and '；已对应 ifIndex'or '；物理 ifIndex 尚未映射')end
   end end
  end
  local rules={
