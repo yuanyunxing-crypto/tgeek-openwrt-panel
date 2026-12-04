@@ -19,6 +19,9 @@
         ],
         "/usr/libexec/tgeek-panel-hardware": [
           "exec"
+        ],
+        "/usr/libexec/tgeek-panel-topology": [
+          "exec"
         ]
       }
     }

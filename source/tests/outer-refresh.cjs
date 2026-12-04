@@ -8,15 +8,15 @@ const panel={load:async()=>({output:'TGEEK_TIME\t20'}),diskDetails:()=>E('div'),
  render(result,hardware,hardwareOnly){assert.equal(hardwareOnly,true,'hardware updates must not render/reparent independent modules');hardwareCalls++;return E('div');},
  renderExtras(){extrasCalls++;return [rank,footer];}};
 const win={scrollY:0,scrollX:0,scrollTo(){}};
-const page=new Function('view','fs','poll','panel','E','document','window',source)(
- {extend:x=>x},{},{add:fn=>{callback=fn;}},panel,E,{body:{classList:{add(){}}},hidden:false},win);
+const page=new Function('view','fs','poll','panel','E','document','window','topology',source)(
+ {extend:x=>x},{},{add:fn=>{callback=fn;}},panel,E,{body:{classList:{add(){}}},hidden:false},win,{render:()=>E('section',{},[])});
 (async()=>{
  const tree=page.render([{output:'TGEEK_TIME\t10'},{}]);
  const persistent=tree.children.find(n=>n.attrs.class==='tgeek-panel tgeek-persistent-modules');
- assert.ok(persistent);assert.equal(persistent.children[0],rank);
+ assert.ok(persistent);assert.equal(persistent.children[1],rank);
  for(let i=0;i<4;i++){rank.scrollTop+=25;await callback();}
  assert.equal(hardwareCalls,5);assert.equal(extrasCalls,1);
- assert.equal(persistent.children[0],rank);assert.equal(rank.scrollTop,230);
- assert.equal(persistent.children[1],footer);
+ assert.equal(persistent.children[1],rank);assert.equal(rank.scrollTop,230);
+ assert.equal(persistent.children[2],footer);
  console.log('PASS: four outer refreshes update hardware without rendering, moving or replacing the application module or footer');
 })().catch(e=>{console.error(e);process.exitCode=1;});

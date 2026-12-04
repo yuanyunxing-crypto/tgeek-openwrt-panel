@@ -1,0 +1,35 @@
+#!/bin/sh
+# Internal helper only. Fixed passive reads; never scan, configure or restart anything.
+[ "$#" -eq 1 ] && [ -d "$1" ] || exit 2
+work=$1
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+umask 077
+take() { name=$1; limit=$2; shift 2; (timeout 1 "$@" 2>/dev/null; printf '%s\n' "$?" > "$work/$name.status") | head -c "$((limit+1))" > "$work/$name"; }
+# Start at most four optional SNMP jobs in parallel with local reads.
+lua /usr/libexec/tgeek-topology-switches.lua "$work" 2>/dev/null || :
+for job in "$work"/switch-[0-3]; do
+    [ -d "$job" ] || continue
+    timeout 16 /usr/libexec/tgeek-topology-snmp "$job" &
+done
+take network 262144 ubus -t 1 call network.interface dump
+take board 65536 ubus -t 1 call system board
+take links 262144 ip -j -d link show
+take neighbors 524288 ip -j neigh show
+take fdb 524288 bridge -j fdb show
+take lldp 262144 lldpctl -f json
+leasefile=$(uci -q get 'dhcp.@dnsmasq[0].leasefile' 2>/dev/null) || leasefile=/tmp/dhcp.leases
+case "$leasefile" in /*) if [ -f "$leasefile" ]; then head -c 131073 "$leasefile" > "$work/leases"; fi ;; esac
+take wifi-list 16384 ubus -t 1 list 'hostapd.*'
+count=0
+while IFS= read -r object; do
+    case "$object" in hostapd.*) ;; *) continue ;; esac
+    device=${object#hostapd.}
+    case "$device" in ''|*[!a-zA-Z0-9_.:@-]*) continue ;; esac
+    if [ "$count" -ge 4 ]; then : > "$work/partial"; break; fi
+    printf '%s\n' "$device" > "$work/wifi-$count.device"
+    take "wifi-$count" 262144 ubus -t 1 call "$object" get_clients
+    count=$((count+1))
+done < "$work/wifi-list"
+wait
+lua /usr/libexec/tgeek-topology-normalize.lua "$work"

@@ -1,0 +1,32 @@
+#!/bin/sh
+[ "$#" -eq 0 ] || exit 2
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+umask 077
+state=/var/run/tgeek-topology
+[ ! -L "$state" ] || exit 1
+mkdir -p "$state" || exit 1
+chmod 700 "$state"
+now=$(date +%s)
+last=$(cat "$state/time" 2>/dev/null) || last=0
+case "$last" in ''|*[!0-9]*) last=0 ;; esac
+if [ "$now" -ge "$last" ] && [ "$((now-last))" -lt 30 ] && [ -s "$state/sample" ]; then cat "$state/sample"; exit 0; fi
+if ! mkdir "$state/lock" 2>/dev/null; then
+    pid=$(cat "$state/lock/pid" 2>/dev/null) || pid=
+    case "$pid" in ''|*[!0-9]*) pid= ;; esac
+    age=$(stat -c %Y "$state/lock" 2>/dev/null) || age=$now
+    case "$age" in ''|*[!0-9]*) age=$now ;; esac
+    if { [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; } || { [ -z "$pid" ] && [ "$((now-age))" -gt 60 ]; }; then rm -f "$state/lock/pid"; rmdir "$state/lock" 2>/dev/null || :; fi
+    if ! mkdir "$state/lock" 2>/dev/null; then echo '{"status":"busy","reason":"正在采集"}'; exit 0; fi
+fi
+printf '%s\n' "$$" > "$state/lock/pid"
+work=$(mktemp -d "$state/work.XXXXXX") || { rm -f "$state/lock/pid"; rmdir "$state/lock"; exit 1; }
+trap 'rm -rf "$work"; rm -f "$state/lock/pid"; rmdir "$state/lock" 2>/dev/null || true' EXIT
+trap 'exit 1' HUP INT TERM
+if ! command -v lua >/dev/null || ! command -v timeout >/dev/null; then echo '{"status":"unavailable","reason":"Lua 或 timeout 不可用"}'; exit 0; fi
+if timeout 25 /usr/libexec/tgeek-topology-collect "$work" > "$work/result" 2>/dev/null && [ -s "$work/result" ] && [ "$(wc -c < "$work/result")" -le 196608 ]; then
+    mv "$work/result" "$state/sample"
+    printf '%s\n' "$now" > "$state/time"
+    cat "$state/sample"
+else echo '{"status":"unavailable","reason":"本轮采集失败或超时"}'
+fi

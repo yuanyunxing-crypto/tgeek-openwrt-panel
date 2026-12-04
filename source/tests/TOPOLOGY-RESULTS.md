@@ -1,0 +1,25 @@
+# Panel 1.8.0 verification
+
+Implemented against main 3b17c4ea32827a09e47090a970a3cbb8e45e3191 (Panel 1.7.2).
+
+Automated checks (fixtures / isolated host, not router validation):
+
+- Existing Node regression scripts plus topology UI mock tests: all pass. Hardware refresh leaves the persistent topology/application modules mounted; device filtering, both scroll axes, scrolling during collection, zoom, pause/hidden/collapsed gates and stale expiry covered.
+- Lua 5.1 syntax and model fixtures: local bridges/VLAN carrier relationships, leases/expiry, invalid/null inputs, hostapd, LLDP chassis/port matching, bridge-port to ifIndex mapping, Q-BRIDGE FDB ID semantics, uplink exclusion, ambiguous independent switches, coherent deep branch and node limits pass.
+- Actual normalizer with a test-only dkjson shim: missing optional sources, command failure/timeout, nulls, private target preparation, configuration injection rejection and credential exclusion pass. Actual shell worker tested with a fake CLI: snmpwalk fallback, seven fixed read-only subtrees, no credentials in argv, private config removed. No SNMP packets sent.
+- APK v3 isolated root: install 1.7.2, upgrade to 1.8.0, modified configuration preserved during a real upgrade to a synthetic 1.8.1 fixture, then uninstall removes collector/UI and keeps modified configuration. Synthetic dependencies and --no-scripts used; no router services executed.
+- IPK archive layout/conffiles, identical IPK/APK payload, root ownership, config mode 0600, fixed-command ACL, no extra menu and no retired Egress payload checked.
+
+Not validated: actual SKS7300-8GPY4XGS / NOSRTM 1.0.1.5-B5 and RG-NBS3100-48GT4SFP-P-E MIB output, SNMP authentication/network exchange, real OpenWrt 24/25 installation, ARM64 device runtime, browser visual rendering. No claims of full physical topology or WAN attribution. Uploaded firmware was inspected for a version string, not modified/flashed or proved equivalent to another model's manual.
+
+Reproduce pure checks from source/:
+
+```sh
+for t in tests/*.cjs; do node "$t" || exit 1; done
+lua tests/topology.lua
+python3 tests/topology-normalize.py /path/to/lua /path/to/dkjson.lua
+# APK isolation test requires root or unshare -Ur, apk-tools v3, built packages
+python3 tests/packages.py /path/to/apk /optional/path/to/1.7.2.apk
+```
+
+Installed runtime uses luci.jsonc, not dkjson; Node, Python and dkjson are only test tools.

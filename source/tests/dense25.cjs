@@ -2,7 +2,7 @@ const fs=require('fs'),assert=require('assert/strict');
 const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/view/tgeek/dashboard.js','utf8');
 const E=(tag,attrs,children)=>({tag,attrs:attrs||{},children,replaceChildren(){}});
 function page(firmware_major){
- const view=new Function('view','fs','poll','panel','E','document',source)({extend:x=>x},{},{add(){}},{renderExtras:()=>[],render:()=>E('div',{},[]),diskDetails:()=>E('div',{},[])},E,{body:{classList:{add(){}}},hidden:false});
+ const view=new Function('view','fs','poll','panel','E','document','topology',source)({extend:x=>x},{},{add(){}},{renderExtras:()=>[],render:()=>E('div',{},[]),diskDetails:()=>E('div',{},[])},E,{body:{classList:{add(){}}},hidden:false},{render:()=>E('section',{},[])});
  return view.render([{output:'TGEEK_TIME\t10'},{firmware_major,firmware:'OpenWrt '+firmware_major+'.10',disks:[]}]);
 }
 assert.ok(page(25).attrs.class.includes('tgeek-layout-compact'));

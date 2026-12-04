@@ -3,6 +3,7 @@
 'require fs';
 'require poll';
 'require tgeek.panel as panel';
+'require tgeek.topology as topology';
 
 function capacity(bytes) {
     if (!(bytes > 0)) return '未提供';
@@ -175,7 +176,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 `;
         const slot = E('div', {}, [panel.render(data[0], data[1], true)]);
         // Keep independently refreshed modules mounted across hardware updates.
-        const extras = E('div', {class:'tgeek-panel tgeek-persistent-modules'}, panel.renderExtras());
+        const extras = E('div', {class:'tgeek-panel tgeek-persistent-modules'}, [topology.render(), ...panel.renderExtras()]);
         const temperatures = E('div', {class:'tgeek-inventory-temperatures'}, [panel.diskDetails(data[0])]);
         const uptimeNode = E('span', {class:'tgeek-system-uptime'}, formatUptime(uptimeValue(data[0], (data[1] || {}).uptime_seconds)));
         const root = E('div', {class:'tgeek-dashboard tgeek-layout-compact'}, [E('style', {}, css), inventory(data[1] || {}, temperatures, uptimeNode), slot, extras]);

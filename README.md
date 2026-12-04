@@ -1,37 +1,32 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前版本 **TGEEK Panel 1.7.2**，支持 OpenWrt 24/IPK 和 25/APK。
+当前版本 **TGEEK Panel 1.8.0**：在现有主面板加入自动网络拓扑，支持 OpenWrt 24/IPK 和 25/APK。首版已做模拟与隔离包测试，交换机及路由器实机待用户验证。
 
-**出口匹配功能已按用户要求取消。现在只安装主面板，不再安装 TGEEK Egress 扩展。**
+## 下载与安装
 
-## 下载与取消步骤
+| 系统 | 安装包 |
+|---|---|
+| OpenWrt 24 / opkg | [Panel 1.8.0 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.8.0-1_all.ipk) |
+| OpenWrt 25 / apk | [Panel 1.8.0 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.8.0-r1.apk) |
 
-| 系统 | 主面板安装包 | 已安装出口扩展时需卸载 |
-|---|---|---|
-| OpenWrt 24 / opkg | [Panel 1.7.2 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.7.2-1_all.ipk) | `opkg remove luci-app-tgeek-egress` |
-| OpenWrt 25 / apk | [Panel 1.7.2 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.7.2-r1.apk) | `apk del luci-app-tgeek-egress` |
+[完整安装、交换机接入、配置恢复与回滚说明](TGEEK-Panel-1.8.0-Install.md) · [本版 SHA256](TGEEK-Panel-1.8.0-SHA256SUMS) · [源码](source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-[完整安装、取消菜单与验证命令](TGEEK-Panel-1.7.2-Install.md) · [SHA256 校验](TGEEK-Panel-1.7.2-SHA256SUMS)
+## 网络拓扑
 
-先成功升级面板，再卸载扩展，最后重启 rpcd、关闭旧标签页并重新登录强制刷新。只升级主面板不会自动卸载另一个软件包，不能省略卸载扩展这一步。
+- 直接放在现有主面板，不新增二级菜单。搜索、缩放、画布滚动、终端收起、暂停刷新、节点依据详情。
+- 默认使用本机接口、桥/VLAN、邻居、有效 DHCP 租约；本机 hostapd 或已运行 lldpd 可增强无线/LLDP 关系。
+- 可选接入兮克 SKS7300-8GPY4XGS 与锐捷 RG-NBS3100-48GT4SFP-P-E：通过标准只读 SNMPv2c 采集接口、LLDP 和 MAC 表，不依赖 SSH 或厂商 Web 私有接口。
+- 只需一次性提供管理 IPv4 地址和只读认证，无需手动配置层级。标准 MIB 实际开放范围待实测；不保证所有同品牌固件一致。
+- LLDP 定位邻居；FDB 只显示端口下游，不能证明终端直连。上联、分支或端口不明确时保留未知，不生成假布线。
+- 页面隐藏、折叠或暂停时不启动新采集；有缓存、超时、节点与数据量上限，刷新保持缩放与滚动位置。
 
-## 1.7.2 变化
+保留原 OAF、Nikki/Mihomo、MosDNS、硬件、网络、设备筛选与 1.7.0 的持续挂载/滚动修复。**原出口匹配继续取消，不安装 TGEEK Egress 扩展**；若仍有旧扩展菜单，见安装说明卸载它。
 
-- 取消出口接口区块、匹配汇总、“系统连接与出口”数据来源、图谱出口末端和连接明细出口依据。
-- 主面板停止出口采集调用，并移除相关执行权限。
-- 卸载扩展会去掉“出口与连接”“出口显示设置”两个二级菜单及独立采集器。
-- 保留原有 OAF、Nikki/Mihomo、MosDNS、硬件、网络和设备监控。
-- 保留 1.7.0 的持续挂载、滚动位置修复和设备筛选，保留空数组项过滤。
+只修改 TGEEK 自身文件，不覆盖 OpenWrt、原生 LuCI、主题及其他插件文件，不修改网络、路由、防火墙、DNS 或交换机配置。不把逻辑路由或代理链当物理布线。系统升级可能需重装插件，配置备份/恢复流程已写明。
 
-仅更新 TGEEK 自己的文件，不修改 OpenWrt、原生 LuCI、主题、网络、路由、防火墙、DNS 或其他插件配置。PVE 采集端不需要重装。
+15 组原有 Node 回归脚本与新增拓扑测试、Lua 5.1 模型/实际归一化器及模拟 worker、隔离 APK 升级/配置保留/卸载、双包权限检查通过。未完成实际交换机、OpenWrt 24/25、ARM64 或浏览器视觉验证；不宣称完整物理拓扑或真实 WAN 归属。
 
-## 验证与源码
-
-15 组 Node 回归测试通过；双包载荷与所有权已检查。隔离 apk-tools v3 测试确认升级加卸载后菜单和采集器移除，原面板保留。尚未完成 OpenWrt 24/25、ARM64 实机验证。
-
-[当前主面板源码](source) · [校验文件](SHA256SUMS)
-
-Egress 实现已从活动源码撤下，历史源码保留在 Git 提交记录，历史安装包不再推荐安装。旧文档顶部已标注取消状态；本次不会恢复仓库其他维护操作已删除的历史文件。
+历史版本继续保留，可按说明回到 [1.7.2](TGEEK-Panel-1.7.2-Install.md)。
 
 ## PVE 首次安装（只在 PVE 宿主机执行）
 
