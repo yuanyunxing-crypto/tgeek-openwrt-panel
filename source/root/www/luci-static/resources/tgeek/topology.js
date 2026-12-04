@@ -150,6 +150,16 @@ function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,l
  }
  return best;
 }
+// The regular desktop view is a scaled preview of the fullscreen layout.
+// Fullscreen and mobile retain the existing width-first behavior.
+function viewportLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,previewScreen){
+ const preview=previewScreen&&previewScreen.width>900;
+ const targetWidth=preview?Math.max(width,previewScreen.width-64):width;
+ const targetHeight=preview?Math.max(height,previewScreen.height-220):height;
+ const choice=adaptiveLayout(nodes,query,hideClients,order,targetWidth,targetHeight,showVirtual,logicalView);
+ if(preview)choice.zoom=Math.min(choice.zoom,Math.max(.005,(width-22)/choice.layout.width),Math.max(.005,(height-18)/choice.layout.height));
+ return choice;
+}
 function svg(tag,attrs,children){
  const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
  for(const [key,value]of Object.entries(attrs||{}))n.setAttribute(key,String(value));
@@ -270,7 +280,7 @@ return baseclass.extend({
   if(this.order.size>2048){const ids=new Set(nodes.map(n=>n.id));for(const id of this.order.keys())if(!ids.has(id))this.order.delete(id);}
   const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
   if(autoFit||!this.layout){
-   this.autoFit=true;const size=this.canvasSize(),choice=adaptiveLayout(nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView);
+   this.autoFit=true;const size=this.canvasSize(),screen=!this.fullscreenShell&&typeof window!=='undefined'?{width:window.innerWidth,height:window.innerHeight}:null,choice=viewportLayout(nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView,screen);
    this.layout=choice.layout;this.layoutWidth=choice.budget;this.zoom=choice.zoom;
    if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
   }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView);

@@ -1,23 +1,23 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前版本 **TGEEK Panel 1.9.2**，支持 OpenWrt 24/IPK 与 25/APK。
+当前版本 **TGEEK Panel 1.9.3**，支持 OpenWrt 24/IPK 与 25/APK。
 
 ## 下载
 
 | 系统 | 主面板 |
 |---|---|
-| OpenWrt 24 / opkg | [1.9.2 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.2-1_all.ipk) |
-| OpenWrt 25 / apk | [1.9.2 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.2-r1.apk) |
+| OpenWrt 24 / opkg | [1.9.3 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.3-1_all.ipk) |
+| OpenWrt 25 / apk | [1.9.3 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.3-r1.apk) |
 
-[安装、备份恢复与回滚](TGEEK-Panel-1.9.2-Install.md) · [校验文件](TGEEK-Panel-1.9.2-SHA256SUMS) · [源码](source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[安装、备份恢复与回滚](TGEEK-Panel-1.9.3-Install.md) · [校验](TGEEK-Panel-1.9.3-SHA256SUMS) · [源码](source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-## 1.9.2 只恢复桌面宽度和分栏
+## 1.9.3 桌面恢复与拓扑预览
 
-- 保留 1.9.1 已正常的拓扑全屏与手机模式。
-- 桌面监控页恢复 1440 CSS 像素最大宽度并居中，撤销宽屏四列卡片和图表横向平铺；窄屏仍按可用宽度显示。
-- 拓扑渲染、缩放/滚动、全屏/Esc、设备筛选、采集器和配置与 1.9.1 相同。本次只改桌面页面样式，不修改网络、交换机、AP、Docker 或其他插件。
+- 桌面监控页恢复已正常的 **1.8.3 完整样式**。新增尺寸隔离不再用于桌面，处理页面挤成竖条的收缩条件；恢复原宽度、居中和分栏。
+- 普通桌面拓扑采用最新全屏画法的缩小预览，适配画布宽高；点击全屏查看细节。
+- 手机保留原有效样式，全屏保持原布局/缩放分支。保留设备筛选、缩放/滚动及刷新位置，不改采集器、配置或网络，不增加菜单。
 
-升级后请关闭旧面板标签页、重新登录并强制刷新。自动化与隔离安装包检查通过；用户实际主题/浏览器和路由器显示仍需验证。此前版本的源代码历史与安装包继续保留，本次不删除它们。
+样式规则对照、模拟布局与隔离包检查已完成；实际用户主题/浏览器显示仍需验证。安装后请关闭旧标签页、重新登录并强制刷新。历史包和源码历史保留。
 
 ## PVE 首次安装（只在 PVE 宿主机执行）
 
