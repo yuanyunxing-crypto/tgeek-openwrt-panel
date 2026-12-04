@@ -1,29 +1,17 @@
-# Panel 1.9.1 viewport verification
+# Panel 1.9.2 desktop-only rollback verification
 
-Baseline: `c2a995f52919841766a3f25f4eda78a314ae4480` (1.9.0). This patch changes TGEEK's dashboard/topology frontend only; collector, network configuration and optional adapter behavior are unchanged.
+Baseline: `11f2cbd9f2a15f8331f6515ea01fd31ec62b9c05` (1.9.1).
 
-The previous tests incorrectly retained the 1440px outer cap. The new regression removes that expectation and verifies the actual dashboard rule has no fixed maximum. At 1600px available content width, hardware cards flow into four columns and application chart cards into one row; narrower windows retain responsive stacking without replacing module nodes.
+Only runtime behavior changed: restore the dashboard's 1440 CSS-pixel centered maximum width and remove the wide-container four-column hardware / single-row analytics override. The topology renderer, fullscreen and mobile implementation, application module and collectors remain byte-for-byte identical to 1.9.1. Version/package metadata changed separately.
 
-18 Node regression scripts pass. New viewport fixtures cover 360/1024/1440/1920/2560/3440 CSS-pixel widths, near-full horizontal occupation, readable width-first zoom without using height as a shrink constraint, natural vertical overflow, more than six columns on wide monitors, source graph immutability, distinct node positions, and a Docker network lacking its carrier retaining unrelated router branches. Existing fullscreen/Esc, resize/manual zoom, refresh scroll, device filtering and hardware/PVE/OAF/Mihomo/MosDNS regressions pass.
+18 Node regressions cover the desktop cap/original columns, six topology viewport sizes, graph evidence immutability, device filtering, refresh and two-axis scroll retention, fullscreen/Esc and manual zoom. Geometry and DOM doubles are simulations, not native-browser rendering. IPK/APK complete payload/root ownership/private-config checks and isolated APK upgrade/config retention/uninstall are run with synthetic dependencies and scripts disabled.
 
-The fullscreen body now has an explicit flex wrapper and measured remaining height, avoiding reliance on the native details element's anonymous content box. The scrollable surface has explicit pixel width/height; zoom is allowed up to 400%, preserving its center and exposing overflow on both axes. Normal canvas height follows the window and shrinks for short content.
-
-Browser visual validation was attempted but the browser security policy rejected local file URLs. No local-file workaround was used. Native CSS rendering, scrollbars and specific LuCI theme integration remain to be verified on the user's browser/router. The Node DOM double and geometry tests are not an actual browser visual pass.
-
-An optional standalone fixture can be generated and opened manually in an ordinary local browser; it uses production rendering code with synthetic records and no network/RPC:
-
-```sh
-node tests/browser-fixture.js /tmp/tgeek-panel-fixture.html
-```
-
-The prior model/normalizer and fake CLI/API checks, Lua 5.1 syntax, isolated APK upgrade/config retention/uninstall and IPK/APK complete payload/ownership checks remain applicable and are rerun for this release. Runtime uses luci.jsonc; Node/Python/dkjson are only test tools. Actual OpenWrt 24/25, ARM64, switch/AP/Docker communication and complete physical cabling are not asserted.
+Real user theme/browser, OpenWrt 24/25, ARM64 and network-device runtime are not asserted. The previous local preview was rejected by browser security policy; this task does not attempt that blocked action again. The optional browser fixture is a developer fixture with synthetic records, not a claim of visual validation.
 
 ```sh
 for t in tests/*.cjs; do node "$t" || exit 1; done
-lua tests/topology.lua
-lua tests/topology-networks.lua
-lua tests/topology-evidence.lua
-python3 tests/topology-normalize.py /path/to/lua /path/to/dkjson.lua
-python3 tests/topology-optional.py /path/to/lua /path/to/dkjson.lua
-python3 tests/packages.py /path/to/apk /path/to/1.9.0.apk
+# Build packages first. Run as root or unshare -Ur with apk-tools v3.
+python3 tests/packages.py /path/to/apk /path/to/1.9.1.apk
 ```
+
+Collectors are unchanged; their model, normalizer and fake CLI/API checks remain available from the preceding release. Node/Python/dkjson are test-only; runtime remains LuCI JS, Lua/luci.jsonc and the existing shell helpers.

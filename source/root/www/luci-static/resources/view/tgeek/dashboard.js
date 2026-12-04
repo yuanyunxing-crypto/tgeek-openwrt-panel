@@ -87,8 +87,8 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
  .tgeek-layout-compact .tgfm-chart-grid .tgfm-rank{max-height:140px!important}
 }
 
-/* All modules follow the available LuCI content width. */
-.tgeek-dashboard.tgeek-layout-compact{width:100%;max-width:none;margin-left:0;margin-right:0;box-sizing:border-box}
+/* Keep the established desktop width; fullscreen topology is independent. */
+.tgeek-dashboard.tgeek-layout-compact{width:100%;max-width:1440px;margin-left:auto;margin-right:auto;box-sizing:border-box}
 .tgeek-layout-compact .tgeek-overview-columns{gap:8px!important}
 .tgeek-layout-compact .tgeek-net-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 .tgeek-layout-compact .tgeek-inventory-item{align-items:baseline}
@@ -173,18 +173,6 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 .tgeek-layout-compact .tgeek-cpu-trend-viewport{position:relative;min-width:0;min-height:80px;overflow:hidden;align-self:stretch}
 .tgeek-layout-compact .tgeek-cpu-trend-viewport>svg{position:absolute!important;inset:0!important;display:block;width:100%!important;max-width:100%!important;height:100%!important;overflow:hidden!important;box-sizing:border-box}
 @media(max-width:700px){.tgeek-layout-compact .tgeek-system-fields{grid-template-columns:1fr}}
-/* Wide monitors flow independent cards across the page without new DOM mounts. */
-@container(min-width:1600px){
- .tgeek-layout-compact .tgeek-overview-columns{grid-template-columns:repeat(4,minmax(0,1fr))!important;align-items:start!important}
- .tgeek-layout-compact .tgeek-overview-columns>.tgeek-overview-column{display:contents!important}
- .tgeek-layout-compact .tgeek-overview-columns .tgeek-box{height:auto!important;max-height:none!important;margin:0;align-self:start}
- .tgeek-layout-compact .tgeek-overview-columns .tgeek-pve-cores{grid-template-columns:1fr!important}
- .tgeek-layout-compact .tgeek-overview-columns .tgeek-pve-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
- .tgeek-layout-compact .tgeek-pve-core{font-size:12px!important}
- .tgeek-layout-compact .tgfm-analytics-grid{display:grid!important;grid-template-columns:minmax(0,1.7fr) minmax(0,.8fr) minmax(0,1.3fr)!important;gap:10px}
- .tgeek-layout-compact .tgfm-analytics-grid>.tgfm-chart-grid{display:contents!important}
- .tgeek-layout-compact .tgeek-lan-compact>.tgeek-lan-list{max-height:300px!important}
-}
 
 `;
         const slot = E('div', {}, [panel.render(data[0], data[1], true)]);

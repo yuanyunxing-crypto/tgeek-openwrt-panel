@@ -10,7 +10,7 @@ assert.equal(page(24).attrs.class,page(25).attrs.class);
 assert.ok(source.includes('@media(min-width:1450px)'));
 assert.ok(source.includes('.tgeek-overview-column{display:flex!important;gap:7px!important}'));
 assert.ok(source.includes('.tgfm-analytics-grid{display:grid;'));
-assert.ok(!source.includes('max-width:1440px'));assert.ok(source.includes('max-width:none;margin-left:0;margin-right:0'));assert.ok(source.includes('@container(min-width:1600px)'));
+assert.ok(source.includes('max-width:1440px;margin-left:auto;margin-right:auto'));assert.ok(!source.includes('@container(min-width:1600px)'));
 assert.ok(!source.includes('height:clamp(460px,58vh,560px)'));
 assert.ok(source.includes('height:auto;align-items:stretch!important'));
 assert.ok(source.includes('max-height:260px!important;overflow:auto'));
