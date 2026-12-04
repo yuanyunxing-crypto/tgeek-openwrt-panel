@@ -14,7 +14,7 @@ class Node{
 }
 const E=(tag,attrs,children)=>{const n=new Node(tag);n.attrs=attrs||{};n.open=Object.hasOwn(n.attrs,'open');for(const c of Array.isArray(children)?children:children?[children]:[])n.appendChild(c);return n;};
 const document={body:new Node('body'),events:{},hidden:false,createElementNS:(ns,t)=>new Node(t),createTextNode:t=>({text:String(t)}),addEventListener(k,f){this.events[k]=f;},removeEventListener(k){delete this.events[k];}};
-let calls=0,callback,failed=false,wait;
+let calls=0,callback,failed=false,wait,resize;global.ResizeObserver=class{constructor(fn){resize=fn;}observe(n){this.target=n;}};
 const snapshot={status:'ok',sampled_at:Date.now()/1000,capabilities:{remote_snmp:true},nodes:[null,{id:'router',label:'router',kind:'router'},{id:'s',parent:'router',kind:'switch',label:'<script>bad</script>',info:{addresses:['192.0.2.10']}},{id:'p',parent:'s',label:'port',kind:'switch_port'},{id:'c',parent:'p',label:'laptop',kind:'client',info:{mac:'02:00:00:00:00:01',addresses:['192.0.2.2']}}]};
 const api={exec:async(path,args)=>{calls++;assert.equal(path,'/usr/libexec/tgeek-panel-topology');assert.deepEqual(args,[]);if(wait)await wait;if(failed)throw Error('failure');return {code:0,stdout:JSON.stringify(snapshot)};}};
 const {normalizeNodes,layoutNodes}=new Function(source.slice(0,source.indexOf('return baseclass.extend'))+'return {normalizeNodes,layoutNodes};')();
@@ -29,14 +29,13 @@ assert.ok(packed.nodes.filter(n=>n.kind==='client').every(n=>n.parent==='router'
 assert.equal(new Set(packed.nodes.map(n=>n.x+':'+n.y)).size,packed.nodes.length,'cards do not overlap');
 const network=normalizeNodes({nodes:[{id:'router',kind:'router'},{id:'lan',parent:'router',kind:'port',label:'LAN',info:{}},{id:'wan',parent:'router',kind:'port',label:'eth9',info:{}},{id:'tun',parent:'router',kind:'tunnel',label:'proxy-tunnel',info:{}},{id:'sw',parent:'lan',kind:'switch',info:{}},...Array.from({length:18},(_,i)=>({id:'endpoint'+i,parent:'sw',kind:'client',info:{}})),{id:'unknown',parent:'router',kind:'group',info:{}},{id:'target',parent:'unknown',kind:'switch',state:'unavailable',info:{}}]});
 const lanes=layoutNodes(network,'',false,new Map(),1600,false,false);
-assert.equal(lanes.map.get('router').x,lanes.map.get('lan').x,'LAN main trunk stays centered under router');
+assert.equal(lanes.map.get('lan').parent,'router');
 assert.equal(lanes.map.get('sw').x,lanes.map.get('lan').x,'located switch follows the LAN trunk');
-assert.equal(lanes.map.get('target').parent,'unknown','layout cannot fabricate a target attachment');assert.ok(lanes.map.get('unknown').edgeHidden);assert.equal(lanes.map.get('target').zone,'side');assert.equal(lanes.map.get('wan').zone,'side');assert.equal(lanes.map.has('tun'),false);assert.equal(lanes.hiddenVirtual,1);
-assert.ok(layoutNodes(network,'',false,new Map(),1600,true).map.has('tun'),'virtual interface toggle restores data');assert.ok(layoutNodes(network,'proxy-tunnel',false,new Map(),1600).map.has('tun'),'search can reveal hidden virtual interfaces');
+assert.equal(lanes.map.has('target'),false,'unlocated targets hidden by default');assert.equal(lanes.map.has('unknown'),false);assert.equal(lanes.zones.length,1,'no unknown sidebar');assert.equal(lanes.map.has('tun'),false);assert.ok(layoutNodes(network,'proxy-tunnel',false,new Map(),1600,true).map.has('tun'));
 const sliced=normalizeNodes({nodes:[{id:'router',kind:'router'},{id:'custom-lan',parent:'router',kind:'port',info:{}},{id:'custom-wan',parent:'router',kind:'port',info:{role:'uplink',role_evidence:'current default route'}},{id:'targets',parent:'router',kind:'group',info:{}},{id:'shared-switch',parent:'targets',kind:'switch',info:{addresses:['192.168.2.253'],management_access:'custom-lan'}}]});
 const logical=layoutNodes(sliced,'',false,new Map(),1200,false,true),observed=layoutNodes(sliced,'',false,new Map(),1200,false,false);
 assert.equal(logical.map.get('custom-wan').parent,'router');assert.equal(logical.map.get('custom-wan').y,logical.map.get('custom-lan').y,'LAN/WAN are peer interfaces below router');assert.ok(logical.map.get('view:upstream:custom-wan').y>logical.map.get('custom-wan').y,'WAN leads to external network marker');
-assert.equal(logical.map.get('shared-switch').parent,'custom-lan');assert.equal(logical.map.get('shared-switch').link,'logical');assert.equal(observed.map.get('shared-switch').parent,'targets');assert.equal(sliced.find(n=>n.id==='shared-switch').parent,'targets','projection never mutates sampled evidence');
+assert.equal(logical.map.get('shared-switch').parent,'custom-lan');assert.equal(logical.map.get('shared-switch').link,'reachability');assert.equal(observed.map.get('shared-switch').parent,'custom-lan');assert.equal(sliced.find(n=>n.id==='shared-switch').parent,'targets','projection never mutates sampled evidence');
 assert.equal(logical.nodes.filter(n=>n.kind==='switch').length,1,'one chassis remains one switch');
 for(const n of logical.nodes)assert.ok(n.x>=64,'uplink cards cannot clip the left edge');
 const peers=normalizeNodes({nodes:[{id:'router',kind:'router'},{id:'L',parent:'router',kind:'port',info:{}},{id:'pc',parent:'L',kind:'client',info:{}},{id:'Wcarrier',parent:'router',kind:'port',info:{}},{id:'W',parent:'Wcarrier',kind:'port',info:{role:'uplink'}},{id:'dockBridge',parent:'router',kind:'bridge',info:{docker_carrier:true}},{id:'docknet',parent:'dockBridge',kind:'docker_network',info:{driver:'bridge'}},{id:'container1',parent:'docknet',kind:'container',info:{}},{id:'proxyTun',parent:'router',kind:'tunnel',label:'Nikki',info:{}}]});
@@ -47,7 +46,15 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
 (async()=>{
  const root=component.render();assert.equal(component.render(),root);await component.startup;assert.equal(calls,1);assert.ok(component.layout);
  const host=E('main',{},[root]);document.body.appendChild(host);
- document.body.style.setProperty('overflow','auto','important');component.viewport.scrollTop=90;component.viewport.scrollLeft=25;component.zoom=.85;
+ component.autoFit=true;component.viewport.clientWidth=1000;component.viewport.clientHeight=700;resize();
+ assert.ok(component.layout.width*component.zoom<=978.1);assert.ok(component.layout.height*component.zoom<=682.1,'fit must use height and width');
+ component.viewport.clientWidth=480;component.viewport.clientHeight=300;resize();
+ assert.ok(component.layout.width*component.zoom<=458.1);assert.ok(component.layout.height*component.zoom<=282.1,'shrinking browser refits both axes');
+ component.autoFit=false;component.zoom=.8;component.viewport.scrollLeft=120;component.viewport.scrollTop=100;
+ const frozenWidth=component.layoutWidth;component.viewport.clientWidth=700;component.viewport.clientHeight=390;resize();
+ assert.equal(component.zoom,.8);assert.equal(component.layoutWidth,frozenWidth,'manual zoom keeps graph coordinates through browser resize');
+ delete global.ResizeObserver;
+ document.body.style.setProperty('overflow','auto','important');component.viewport.scrollTop=90;component.viewport.scrollLeft=25;component.zoom=.85;component.autoFit=false;
  component.toggleFullscreen();const firstShell=component.fullscreenShell;
  assert.equal(root.parentNode,firstShell);assert.equal(firstShell.open,true);assert.equal(component.fullscreenButton.textContent,'退出全屏');assert.equal(document.body.style.getPropertyValue('overflow'),'hidden');
  assert.equal(component.viewport.scrollTop,90);assert.equal(component.viewport.scrollLeft,25);assert.equal(component.zoom,.85);
@@ -57,7 +64,7 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  const modalMethod=Node.prototype.showModal;Node.prototype.showModal=null;component.toggleFullscreen();assert.equal(component.fullscreenShell.attrs['aria-modal'],'true');assert.equal(component.fullscreenShell.attrs.open,'');component.toggleFullscreen();Node.prototype.showModal=modalMethod;
  assert.equal(root.parentNode,host);assert.equal(component.viewport.scrollTop,90);assert.equal(component.viewport.scrollLeft,25);assert.equal(component.zoom,.85);assert.equal(component.fullscreenButton.attrs['aria-pressed'],'false');assert.equal(document.events.keydown,undefined);
 
- component.viewport.scrollTop=125;component.viewport.scrollLeft=57;component.zoom=.7;
+ component.viewport.scrollTop=125;component.viewport.scrollLeft=57;component.zoom=.7;component.autoFit=false;
  component.lastAttempt=0;let release;wait=new Promise(r=>{release=r;});const task=component.refresh();component.viewport.scrollTop=190;release();await task;wait=null;
  assert.equal(component.viewport.scrollTop,190);assert.equal(component.viewport.scrollLeft,57);assert.equal(component.zoom,.7);
  component.lastAttempt=0;document.hidden=true;await callback();assert.equal(calls,2);document.hidden=false;component.paused=true;await callback();assert.equal(calls,2);component.paused=false;component.details.open=false;await callback();assert.equal(calls,2);component.details.open=true;

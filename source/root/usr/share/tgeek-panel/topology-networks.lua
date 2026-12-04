@@ -8,15 +8,21 @@ function M.merge(out,s)
  local map,defaults={},{ }
  for _,n in ipairs(out.nodes)do map[n.id]=n end
  local function add(n)if #out.nodes>=192 then out.partial=true;return nil end;if map[n.id]then return map[n.id]end;map[n.id]=n;out.nodes[#out.nodes+1]=n;return n end
+ local function eligible(n)return n and n.kind~='tunnel'and n.kind~='virtual'and n.kind~='bridge'and n.kind~='wifi'and not ({wireguard=true,openvpn=true,gre=true,vxlan=true})[n.info.proto]end
+ local function uplink(n,family,tableName,source)
+  if not eligible(n)then return end
+  n.info.role='uplink';n.info.role_evidence=source..'；仅表示当前上联接口，不是某条连接实际出口';n.info.default_families=n.info.default_families or {};n.info.default_tables=n.info.default_tables or {}
+  local function unique(a,v)for _,x in ipairs(a)do if x==v then return end end;a[#a+1]=v end
+  unique(n.info.default_families,family);unique(n.info.default_tables,tostring(tableName or 'main'));defaults[n.device]=true
+ end
  for _,family in ipairs({'routes4','routes6'})do
   for _,r in ipairs(obj(s[family]))do r=obj(r);local d=dev(r.dev);local n=d and map['if:'..d]
-   if n and (r.dst=='default'or r.dst=='0.0.0.0/0'or r.dst=='::/0')and not r.nh_id and not r.nexthops and (not r.type or r.type=='unicast')then
-    if n.kind~='tunnel'and n.kind~='virtual'and n.kind~='bridge'and n.kind~='wifi'then
-     n.info.role='uplink';n.info.role_evidence='当前 main 表默认路由，逻辑上联候选；非实际连接出口';n.info.default_families=n.info.default_families or {};n.info.default_families[#n.info.default_families+1]=family=='routes4'and 'IPv4'or 'IPv6';defaults[d]=true
-    end
-   end
+   if (r.dst=='default'or r.dst=='0.0.0.0/0'or r.dst=='::/0')and not r.nh_id and not r.nexthops and (not r.type or r.type=='unicast')then uplink(n,family=='routes4'and 'IPv4'or 'IPv6',r.table,'内核默认路由（包括策略路由表）')end
   end
  end
+ -- netifd retains interface routes when an ip implementation has no JSON support.
+ for _,n in ipairs(out.nodes)do for _,r in ipairs(obj(n.info.if_routes))do uplink(n,r.family,r.table,'netifd 报告的接口默认路由')end end
+ for _,n in ipairs(out.nodes)do if n.info.proto=='pppoe'and not n.info.role then n.info.role='uplink';n.info.role_evidence='netifd PPPoE 上联候选，当前未读到默认路由；不表示某条连接出口'end end
  -- DHCP/neighbor reachability alone is only a logical access hint for a target.
  for _,n in ipairs(out.nodes)do if n.kind=='switch'then
   local matches={}
@@ -56,7 +62,7 @@ function M.merge(out,s)
  end
  out.counts.docker_networks=networks;out.counts.docker_endpoints=containers;out.counts.nodes=#out.nodes
  out.capabilities.default_routes=s.routes4~=nil or s.routes6~=nil;out.capabilities.docker=networks>0
- out.warnings[#out.warnings+1]='逻辑接入图中的上联来自当前 main 默认路由；运营商未自动识别。同一交换机可承载多个 VLAN，不能据此认定为整台交换机的物理上下级。'
+ out.warnings[#out.warnings+1]='逻辑接入图中的上联来自当前接口默认路由与内核各表默认路由；公网地址归属查询默认关闭。同一交换机可承载多个 VLAN，不能据此认定为整台交换机的物理上下级。'
  out.warnings[#out.warnings+1]='Docker 自动显示 bridge/host/macvlan/ipvlan 接入关系；默认路由只是候选，访问 LAN 与公网的实际出口取决于目标和策略，不做全局二选一。'
  return out
 end

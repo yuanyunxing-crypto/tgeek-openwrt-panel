@@ -1,0 +1,82 @@
+-- Vendor snapshots are normalized to association records before reaching LuCI.
+-- Only fresh, unique parents are used. Missing/changed APIs do not create links.
+local M={}
+local function obj(v)return type(v)=='table'and v or {}end
+local function txt(v)return type(v)=='string'and(v:gsub('[%z\1-\31\127]',' ')):sub(1,96)or ''end
+local function mac(v)if type(v)=='string'and v:match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$')then return v:lower()end end
+local function ip(v)if type(v)=='string'and #v<=45 and v:match('^[%x.:]+$')then return v end end
+function M.linksys(devices,backhaul,at)
+ devices=obj(devices);backhaul=obj(backhaul)
+ local out={nodes={},clients={},at=at,source='Linksys 本机 JNAP',experimental=true};local ids={}
+ if devices.result~='OK'then return out end
+ for _,d in ipairs(obj(obj(devices.output).devices))do if #out.nodes<16 and type(d)=='table'and type(d.nodeType)=='string'and type(d.deviceID)=='string'and #d.deviceID<=80 then
+  local addresses,macs={},{};for _,c in ipairs(obj(d.connections))do c=obj(c);if ip(c.ipAddress)then addresses[#addresses+1]=c.ipAddress end;if mac(c.macAddress)then macs[#macs+1]=mac(c.macAddress)end end
+  for _,a in ipairs(obj(d.knownInterfaces))do a=obj(a);if mac(a.macAddress)then macs[#macs+1]=mac(a.macAddress)end end
+  local parents={};local wireless={};for _,c in ipairs(obj(d.connections))do c=obj(c);if type(c.parentDeviceID)=='string'then parents[txt(c.parentDeviceID)]=true;for _,i in ipairs(obj(d.knownInterfaces))do i=obj(i);if i.macAddress==c.macAddress and i.interfaceType=='Wireless'then wireless[txt(c.parentDeviceID)]=true end end end end;local parent,pc=nil,0;for id in pairs(parents)do parent=id;pc=pc+1 end
+  if macs[1]then local n={id=txt(d.deviceID),name=txt(d.friendlyName),mac=macs[1],addresses=addresses,online=#obj(d.connections)>0,parent=pc==1 and parent or nil,wireless=pc==1 and wireless[parent]or false,backhaul_evidence=pc==1 and 'JNAP 当前节点连接的唯一 parentDeviceID'or nil,source=out.source};ids[n.id]=n;out.nodes[#out.nodes+1]=n end
+ end end
+ if backhaul.result=='OK'then for _,b in ipairs(obj(obj(backhaul.output).backhaulDevices))do b=obj(b);local n=ids[txt(b.deviceUUID or b.deviceID)];local parent
+  if n and ip(b.parentIPAddress)then for _,p in ipairs(out.nodes)do for _,a in ipairs(p.addresses)do if a==b.parentIPAddress then if parent then parent=false;break else parent=p end end end end
+   if parent and parent~=n and n.parent==parent.id then n.parent=parent.id;n.wireless=b.connectionType=='Wireless';n.backhaul_evidence='JNAP backhaul parentIPAddress 与节点地址唯一对应'end
+  end
+ end end
+ for _,d in ipairs(obj(obj(devices.output).devices))do if #out.clients<96 and type(d)=='table'and not d.nodeType then
+  local types={};for _,i in ipairs(obj(d.knownInterfaces))do i=obj(i);if mac(i.macAddress)then types[mac(i.macAddress)]=i.interfaceType end end
+  for _,c in ipairs(obj(d.connections))do c=obj(c);local m=mac(c.macAddress);local parent=ids[txt(c.parentDeviceID)]
+   if m and parent and parent.online and (types[m]=='Wireless'or types[m]=='Wired')then out.clients[#out.clients+1]={mac=m,parent=parent.id,address=ip(c.ipAddress),name=txt(d.friendlyName),wireless=types[m]=='Wireless',source=out.source}end
+  end
+ end end
+ return out
+end
+function M.asus(nodes,clients,at)
+ local out={nodes={},clients={},at=at,source='ASUS 本机只读客户端表',experimental=true};local ids={}
+ for _,d in ipairs(obj(obj(nodes).get_cfg_clientlist))do d=obj(d);local m=mac(d.mac)
+  if m and #out.nodes<16 then local n={id=m,mac=m,name=txt(d.alias),addresses=ip(d.ip)and {d.ip}or {},online=d.online=='1'or d.online==1,source=out.source};ids[m]=n;out.nodes[#out.nodes+1]=n end
+ end
+ -- get_allclientlist is the per-node station snapshot, not the historical name list.
+ for parent,bands in pairs(obj(obj(clients).get_allclientlist))do local p=ids[mac(parent)or '']
+  if p and p.online then for band,stations in pairs(obj(bands))do
+   if band=='2G'or band=='5G'or band=='5G1'or band=='5G2'or band=='6G'then for key,c in pairs(obj(stations))do
+    local m=mac(key);c=obj(c)
+    if m and not ids[m]and #out.clients<96 and c.isOnline~='0'and c.isOnline~=false then out.clients[#out.clients+1]={mac=m,parent=p.id,address=ip(c.ip),name=txt(c.name),wireless=true,band=band,source=out.source}end
+   end end
+  end end
+ end
+ return out
+end
+function M.merge(out,snapshots,contains)
+ local map,macs={},{};for _,n in ipairs(out.nodes)do map[n.id]=n;if n.info.mac then macs[n.info.mac]=macs[n.info.mac]or {};table.insert(macs[n.info.mac],n)end end
+ local proposals,readable={},0
+ local function add(n)if #out.nodes>=192 then out.partial=true;return end;out.nodes[#out.nodes+1]=n;map[n.id]=n;return n end
+ for _,s in ipairs(obj(snapshots))do s=obj(s);if type(s.at)=='number'and out.sampled_at>=s.at and out.sampled_at-s.at<=90 and #obj(s.nodes)>0 then
+  readable=readable+1;local ids={}
+  for _,a in ipairs(s.nodes)do if a.online and mac(a.mac)then
+   local matches={};for _,n in ipairs(out.nodes)do if n.kind=='client'or n.kind=='network_device'or n.kind=='wifi'then
+    local found=n.info.mac==a.mac;for _,x in ipairs(obj(n.info.addresses))do for _,y in ipairs(obj(a.addresses))do if x==y then found=true end end end;if found then matches[n.id]=n end
+   end end
+   local candidate,count=nil,0;for _,n in pairs(matches)do candidate=n;count=count+1 end
+   if count<=1 then
+    local n=candidate
+    if not n then
+     local parents={};for _,p in ipairs(out.nodes)do if p.device and p.info.role=='access'then for _,prefix in ipairs(obj(p.info.addresses))do for _,address in ipairs(obj(a.addresses))do if contains(prefix,address)then parents[p.id]=true end end end end end
+     local parent,pc='router',0;for id in pairs(parents)do parent=id;pc=pc+1 end
+     if pc==1 then n=add({id='ap:'..a.mac,parent=parent,kind='wifi',label=a.name~=''and a.name or '无线 AP',state='sampled',link='subnet',evidence='本机 AP API 及唯一接入网段；上联接线未确认',info={mac=a.mac,addresses=a.addresses,sources={s.source}}})end
+    end
+    if n then n.kind='wifi';n.info.ap_source=s.source;n.info.experimental=true;n.info.sampled_at=s.at;if a.name~=''then n.label=a.name end;ids[a.id]=n end
+   end
+  end end
+  for _,a in ipairs(s.nodes)do local n,p=ids[a.id],ids[a.parent];if n and p and n~=p then n.parent=p.id;n.link=a.wireless and 'wireless'or 'membership';n.evidence=txt(a.backhaul_evidence);n.info.backhaul=true end end
+  for _,c in ipairs(obj(s.clients))do local p=ids[c.parent];local m=mac(c.mac)
+   if p and m then proposals[m]=proposals[m]or {};proposals[m][p.id]={client=c,parent=p,at=s.at}end
+  end
+ end end
+ for m,ps in pairs(proposals)do local one,count=nil,0;for _,p in pairs(ps)do one=p;count=count+1 end
+  local existing=macs[m]or {};if count==1 and #existing<=1 then
+   local n=existing[1];if not n then local c=one.client;n=add({id='client:'..m,kind='client',label=c.name~=''and c.name or c.address or m,state='associated',info={mac=m,addresses=c.address and {c.address}or {},sources={c.source}}})end
+   if n and n.kind=='client'and n.link~='wireless'then n.parent=one.parent.id;n.link=one.client.wireless and 'wireless'or 'learned';n.state=one.client.wireless and 'associated'or 'sampled';n.evidence=one.client.source..' 当前连接记录，MAC 与父节点唯一对应';n.info.ap_association=true;n.info.association_at=one.at;n.info.band=one.client.band end
+  elseif #existing==1 then existing[1].info.ap_ambiguous=true end
+ end
+ out.capabilities.remote_ap=readable>0;out.counts.readable_aps=readable
+ return out
+end
+return M

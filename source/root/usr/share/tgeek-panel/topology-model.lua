@@ -19,7 +19,7 @@ local function has(t,x)for _,v in ipairs(list(t))do if v==x then return true end
 M.dev=dev;M.mac=mac;M.ip=ip
 function M.build(s)
  s=obj(s);local now=tonumber(s.at)or 0
- local out={version='1.8.0',status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
+ local out={version='1.9.0',status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
  local nodes,devices,localMacs,clients={},{},{},{}
  local function add(n)
   if nodes[n.id]then return nodes[n.id]end
@@ -29,12 +29,14 @@ function M.build(s)
  add({id='router',kind='router',label=text(obj(s.board).hostname)~='' and text(s.board.hostname)or 'OpenWrt',state='local',evidence='本机 system.board',info={model=text(obj(s.board).model),kernel=text(obj(s.board).kernel)}})
  local indices={}
  for _,v in ipairs(list(s.links))do v=obj(v);if dev(v.ifname)then if type(v.ifindex)=='number'then indices[v.ifindex]=v.ifname end end end
+ local physical={}
+ for d in (s.physical or ''):gmatch('([%w_.:@%-]+)\t[^\n]*')do physical[d]=true end
  local count=0
  for _,v in ipairs(list(s.links))do
   v=obj(v);local name=dev(v.ifname)
   if name and name~='lo' and count<64 then
    count=count+1;local kind=obj(v.linkinfo).info_kind;local subtype=({bridge='bridge',vlan='vlan',wireguard='tunnel',tun='tunnel',vxlan='tunnel',veth='virtual',dummy='virtual'})[kind]or 'port'
-   local n=add({id='if:'..name,device=name,kind=subtype,label=name,state=(v.operstate=='UP' or v.operstate=='UNKNOWN' and has(v.flags,'LOWER_UP'))and 'up' or 'unknown',link='local',evidence='内核网络设备；不是下级设备的直连证明',info={mac=mac(v.address),device_kind=text(kind),operstate=text(v.operstate),mtu=tonumber(v.mtu),vlan=tonumber(obj(obj(v.linkinfo).info_data).id)}})
+   local n=add({id='if:'..name,device=name,kind=subtype,label=name,state=(v.operstate=='UP' or v.operstate=='UNKNOWN' and has(v.flags,'LOWER_UP'))and 'up' or 'unknown',link='local',evidence='内核网络设备；不是下级设备的直连证明',info={physical=physical[name]or nil,mac=mac(v.address),device_kind=text(kind),operstate=text(v.operstate),mtu=tonumber(v.mtu),vlan=tonumber(obj(obj(v.linkinfo).info_data).id)}})
    if n then devices[name]=n;n.parent='router';n.master=dev(v.master)or indices[v.master];n.lower=dev(v.link)or indices[v.link_index];localMacs[n.info.mac or '']=true end
   elseif name and name~='lo' then out.partial=true end
  end
@@ -53,8 +55,8 @@ function M.build(s)
   if name and name~='loopback'and d~='lo' and d then
    local n=ensure(d)
    if n then
-    networkDevices[d]=true;n.logical=n.logical or {};n.logical[#n.logical+1]=name
-    n.label=table.concat(n.logical,' / ')..' · '..d;n.info.proto=text(v.proto);n.info.addresses=n.info.addresses or {}
+    networkDevices[d]=true;n.lower=n.lower or dev(v.device);n.logical=n.logical or {};n.logical[#n.logical+1]=name
+    n.label=table.concat(n.logical,' / ')..' · '..d;n.info.proto=text(v.proto);n.info.netifd_device=dev(v.device);n.info.if_routes=n.info.if_routes or {};for _,route in ipairs(list(v.route))do route=obj(route);if tonumber(route.mask)==0 and (route.target=='0.0.0.0'or route.target=='::')then n.info.if_routes[#n.info.if_routes+1]={family=route.target=='::'and 'IPv6'or 'IPv4',table=type(route.table)=='number'and route.table or 'main'}end end;n.info.addresses=n.info.addresses or {}
     if type(v.up)=='boolean'then n.state=v.up and 'up'or 'down'end
     for _,f in ipairs({'ipv4-address','ipv6-address'})do for _,a in ipairs(list(v[f]))do a=obj(a);if ip(a.address)and #n.info.addresses<16 then n.info.addresses[#n.info.addresses+1]=a.address..(tonumber(a.mask)and '/'..a.mask or '')end end end
     local lower=dev(v.device)
@@ -80,7 +82,7 @@ function M.build(s)
  for _,v in ipairs(list(s.neighbors))do
   v=obj(v);local d=dev(v.dev);local valid=ip(v.dst)and d and v.state~='FAILED'and v.state~='INCOMPLETE'and not has(v.state,'FAILED')and not has(v.state,'INCOMPLETE');local c=valid and client(mac(v.lladdr))
   if c and ip(v.dst)and d and v.state~='FAILED'and v.state~='INCOMPLETE'and not has(v.state,'FAILED')and not has(v.state,'INCOMPLETE')then
-   c.addresses[v.dst]=true;c.interfaces[d]=true;c.sources.NEIGH=true;c.recent=c.recent or has(v.state,'REACHABLE');c.neighbor_state=type(v.state)=='string'and text(v.state)or ''
+   c.addresses[v.dst]=true;c.interfaces[d]=true;c.sources.NEIGH=true;c.recent=c.recent or v.state=='REACHABLE'or has(v.state,'REACHABLE');c.neighbor_state=type(v.state)=='string'and text(v.state)or ''
   end
  end
  local wifiCount=0

@@ -8,7 +8,7 @@ local function read(name,limit)
  local b=f:read((limit or 65536)+1)or '';f:close();if #b>(limit or 65536)then partial=true;return nil end;return b
 end
 local function parse(name,limit)local b=read(name,limit);if not b then return nil end;local ok,data=pcall(json.parse,b);return ok and type(data)=='table'and data or nil end
-local s={at=os.time(),network=parse('network',262144),board=parse('board',65536),links=parse('links',262144),neighbors=parse('neighbors',524288),fdb=parse('fdb',524288),lldp=parse('lldp',262144),leases=read('leases',131072),wifi={}}
+local s={at=os.time(),network=parse('network',262144),board=parse('board',65536),links=parse('links',262144),neighbors=parse('neighbors',524288),fdb=parse('fdb',524288),lldp=parse('lldp',262144),leases=read('leases',131072),physical=read('physical',16384),wifi={}}
 for i=0,3 do local device=read('wifi-'..i..'.device',128);local data=parse('wifi-'..i,262144);if device and data then s.wifi[#s.wifi+1]={device=device:match('^%s*(.-)%s*$'),data=data}end end
 s.partial=partial or read('partial')~=nil
 s.capabilities={network=s.network~=nil,links=s.links~=nil,neighbors=s.neighbors~=nil,fdb=s.fdb~=nil,lldp=s.lldp~=nil,dhcp=s.leases~=nil,local_wifi=#s.wifi>0}
@@ -35,5 +35,30 @@ local networkModel=dofile('/usr/share/tgeek-panel/topology-networks.lua')
 local docker={}
 for i=0,3 do local d=parse('docker-'..i,131072);if d then for _,n in ipairs(d)do docker[#docker+1]=n end end end
 result=networkModel.merge(result,{routes4=parse('routes4',65536),routes6=parse('routes6',65536),docker=docker})
+local evidence=dofile('/usr/share/tgeek-panel/topology-evidence.lua')
+result=evidence.enrich(result,s,switches)
+local ap=dofile('/usr/share/tgeek-panel/topology-ap.lua')
+local aps=parse('aps',131072)or {}
+result=ap.merge(result,aps.snapshots,evidence.contains)
+if tonumber(aps.attempted)and aps.attempted>0 and not result.capabilities.remote_ap then result.warnings[#result.warnings+1]='已配置 AP 未取得可关联的当前节点/终端资料；保留 LAN 接入，未虚构 Wi-Fi 或 Mesh 层级。ASUS/Linksys 适配为实验性，具体固件需实机验证。'end
+local operators=parse('operators',16384)or {};result.capabilities.operator_lookup=operators.enabled==true
+for _,n in ipairs(result.nodes)do if n.info.role=='uplink'then
+ n.info.public_addresses={};n.info.operators={}
+ for _,prefix in ipairs(type(n.info.addresses)=='table'and n.info.addresses or {})do local address=prefix:match('^([^/]+)');if evidence.public(address)then n.info.public_addresses[#n.info.public_addresses+1]=address end
+  if operators.enabled then for _,o in ipairs(type(operators.addresses)=='table'and operators.addresses or {})do
+   if o.address==address and type(o.holder)=='string'and type(o.at)=='number'and result.sampled_at>=o.at and result.sampled_at-o.at<86400 then
+    n.info.operators[#n.info.operators+1]={address=address,holder=o.holder:sub(1,128),asn=tonumber(o.asn),at=o.at};n.info.operator=n.info.operator and n.info.operator..' / '..o.holder:sub(1,128)or o.holder:sub(1,128);n.info.operator_source='RIPEstat / RIS · 公网地址归属参考';n.info.operator_at=o.at
+   end
+  end end
+ end
+end end
+local previous=parse('previous',196608);local interval=previous and type(previous.sampled_at)=='number'and result.sampled_at-previous.sampled_at
+if interval and interval>=15 and interval<=300 then
+ local old={};for _,n in ipairs(type(previous.nodes)=='table'and previous.nodes or {})do if type(n)=='table'then old[n.id]=n end end
+ for _,n in ipairs(result.nodes)do local p=old[n.id];if p and type(p.info)=='table'then for _,direction in ipairs({'rx','tx'})do
+  local value,prev=n.info[direction..'_bytes'],p.info[direction..'_bytes'];if type(value)=='number'and type(prev)=='number'and value<=9007199254740991 and prev<=9007199254740991 and value>=prev then n.info[direction..'_rate']=(value-prev)/interval;n.info.rate_interval=interval;n.info.activity_scope='此接口累计计数差值，不表示单台终端或单条连接出口'end
+ end end end
+end
+result.counts.nodes=#result.nodes;result.counts.clients=0;for _,n in ipairs(result.nodes)do if n.kind=='client'then result.counts.clients=result.counts.clients+1 end end
 local body=json.stringify(result)
 if #body>196608 then print('{"status":"unavailable","reason":"拓扑结果超出安全上限"}')else print(body)end

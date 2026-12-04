@@ -100,10 +100,21 @@ function M.merge(out,switches)
  end
  local roots,ident,ambiguous={},{},{}
  local managementCopies={}
- local routerMac={};for _,n in ipairs(out.nodes)do if n.device and n.info.mac then routerMac[n.info.mac]=n.id end end
+ local routerMac,duplicated={},{};local physical=false;for _,n in ipairs(out.nodes)do if n.info.physical then physical=true end end
+ local function localPorts(n,seen)
+  seen=seen or {};if not n or seen[n.id]then return {}end;seen[n.id]=true;if n.info.physical then return {[n.id]=true}end
+  local found={};local function addPorts(p)for id in pairs(localPorts(p,seen))do found[id]=true end end
+  if n.lower and n.lower~=n.device then addPorts(map['if:'..n.lower])end
+  if n.kind=='bridge'then for _,p in ipairs(out.nodes)do if p.master==n.device then addPorts(p)end end end
+  return found
+ end
+ for _,n in ipairs(out.nodes)do if n.device and n.info.mac then
+  local id=n.id;if physical then local ps=keys(localPorts(n));id=#ps==1 and ps[1]or nil end
+  if id then local m=n.info.mac;if routerMac[m]and routerMac[m]~=id then duplicated[m]=true else routerMac[m]=id end end
+ end end;for m in pairs(duplicated)do routerMac[m]=nil end
  for i,s in ipairs(switches)do
   s.id='switch:'..s.address;s.portids={}
-  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and 'SNMP'or '配置目标'},sampled_at=out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype}})
+  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and 'SNMP'or '配置目标'},sampled_at=out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac}})
   s.management_interfaces={}
   for _,c in ipairs(out.nodes)do if c.kind=='client'then
    local found=false;for _,address in ipairs(c.info.addresses or {})do if address==s.address then found=true end end
@@ -128,7 +139,7 @@ function M.merge(out,switches)
   for _,idx in ipairs(keys(s.ports))do
    local p=s.ports[idx];if totalPorts>=96 then out.partial=true;break end
    local label=p.ifname and p.ifname~=''and p.ifname or p.name and p.name~=''and p.name or 'ifIndex '..idx
-   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence='SNMP IF-MIB 接口表；接口不一定是机箱物理端口',info={ifindex=idx,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,sources={'SNMP IF-MIB'}}})
+   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence='SNMP IF-MIB 接口表；接口不一定是机箱物理端口',info={ifindex=idx,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,iftype=p.iftype,sources={'SNMP IF-MIB'}}})
    if n then totalPorts=totalPorts+1;s.portids[idx]=n.id end
   end
  end
@@ -168,6 +179,18 @@ function M.merge(out,switches)
    if not roots[sw.id]and map[sw.id]then
     map[sw.id].parent=parent;map[sw.id].link='learned';map[sw.id].evidence='管理地址邻居接口与本机 MAC 的唯一动态 FDB 端口匹配：接入网络推断，不证明物理直连'
     map[sw.id].info.uplink_port=c.port;sw.inferred_uplink=c.port;roots[sw.id]=true
+   end
+  end
+ end
+ -- Preserve all uniquely learned local-NIC ports for a switch carrying LAN and WAN.
+ for _,sw in ipairs(switches)do
+  local root=map[sw.id];if root then root.info.local_attachments={}
+   for m,localid in pairs(routerMac)do
+    local ports=keys(sw.fdb[m]or {})
+    if #ports==1 and sw.portids[ports[1]]then
+     local vids={};for vid,ps in pairs(sw.fdb_vlans[m]or {})do if ps[ports[1]]then vids[#vids+1]=tonumber(vid)end end;table.sort(vids)
+     root.info.local_attachments[#root.info.local_attachments+1]={local_interface=localid,switch_port=sw.portids[ports[1]],vlans=vids,evidence='交换机动态 FDB 学习本机 MAC；表示端口下游，不保证直接接线'}
+    end
    end
   end
  end
@@ -214,7 +237,7 @@ function M.merge(out,switches)
   end
   if #best==1 then
    local c=best[1];local g=add({id='group:'..c.p..':learned',parent=c.p,kind='group',label='端口下游 · 直连未确认',state='unknown',link='learned',evidence='BRIDGE/Q-BRIDGE 动态 MAC 学习；不代表终端直接插在此端口'})
-   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources[#n.info.sources+1]='SNMP FDB'end
+   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources[#n.info.sources+1]='SNMP FDB';n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_ifindex=c.p:match(':port:(%d+)$')end
   elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
  end end
  local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept

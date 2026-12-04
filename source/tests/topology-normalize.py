@@ -19,6 +19,17 @@ with tempfile.TemporaryDirectory() as tmp:
  (job/'system.status').write_text('1');(job/'interfaces.status').write_text('124');result,_=run();assert not result['capabilities']['remote_snmp'];assert result['counts']['readable_switches']==0
  (p/'docker-0').write_text(json.dumps([{'Id':'abc123','Name':'bridge-net','Driver':'bridge','Labels':{'secret':'NEVER_RETURN_ME'},'Containers':{'def456':{'Name':'service','IPv4Address':'172.18.0.2/16','Env':['SECRET=NEVER_RETURN_ME']}}}]))
  result,raw=run();assert result['counts']['docker_networks']==1;assert 'NEVER_RETURN_ME'not in raw and 'Labels'not in raw and 'Env'not in raw
+ # Cross-module fixture: non-main PPP route + sysfs counters + opt-in display.
+ import time
+ now=int(time.time())
+ (p/'network').write_text(json.dumps({'interface':[{'interface':'uplink','device':'nicX','l3_device':'pppX','proto':'pppoe','up':True,'ipv4-address':[{'address':'9.9.9.9','mask':32}],'route':[{'target':'0.0.0.0','mask':0,'table':317}]}]}))
+ (p/'links').write_text(json.dumps([{'ifname':'nicX','address':'02:00:00:00:00:01','operstate':'UP'},{'ifname':'pppX','operstate':'UP'}]))
+ (p/'physical').write_text('nicX\ti226\t1000\t2000\t2500\n')
+ (p/'previous').write_text(json.dumps({'sampled_at':now-30,'nodes':[{'id':'if:nicX','info':{'rx_bytes':400,'tx_bytes':800}}]}))
+ (p/'operators').write_text(json.dumps({'enabled':False,'addresses':[{'address':'9.9.9.9','holder':'MOCK HOLDER','at':now}]}))
+ result,_=run();nic=next(n for n in result['nodes']if n['id']=='if:nicX');wan=next(n for n in result['nodes']if n['id']=='if:pppX');assert 19<=nic['info']['rx_rate']<=20 and wan['info']['role']=='uplink'and wan['info']['physical_ports']==['nicX'];assert 'operator'not in wan['info']
+ (p/'operators').write_text(json.dumps({'enabled':True,'addresses':[{'address':'9.9.9.9','holder':'MOCK HOLDER','at':now}]}));result,_=run();wan=next(n for n in result['nodes']if n['id']=='if:pppX');assert wan['info']['operator']=='MOCK HOLDER'
+ print('PASS: actual cross-module normalizer for non-main PPP, NIC resolution, two-sample rates, and ownership shown only after opt-in')
  (p/'network.status').write_text('1');(p/'links.status').write_text('1');result,_=run();assert result['status']=='unavailable'
  # Run target preparer with only its own fixed paths redirected into a temp dir.
  config=p/'switches.json';config.write_text(json.dumps([{'address':'192.0.2.10','community':'SECRET_NEVER_RETURN','label':'core'},{'address':'1.2.3.4;touch /tmp/no','community':'bad'},{'address':'192.0.2.11','community':'bad\ndefCommunity injected'}]))

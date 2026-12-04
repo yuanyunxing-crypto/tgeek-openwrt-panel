@@ -6,6 +6,8 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C
 umask 077
 take() { name=$1; limit=$2; shift 2; (timeout 1 "$@" 2>/dev/null; printf '%s\n' "$?" > "$work/$name.status") | head -c "$((limit+1))" > "$work/$name"; }
+# Optional vendor requests run only for explicitly configured local targets.
+timeout 16 lua /usr/libexec/tgeek-topology-optional.lua "$work" ap &
 # Start at most four optional SNMP jobs in parallel with local reads.
 lua /usr/libexec/tgeek-topology-switches.lua "$work" 2>/dev/null || :
 for job in "$work"/switch-[0-3]; do
@@ -15,8 +17,25 @@ done
 take network 262144 ubus -t 1 call network.interface dump
 take board 65536 ubus -t 1 call system board
 take links 262144 ip -j -d link show
-take routes4 65536 ip -j -4 route show default
-take routes6 65536 ip -j -6 route show default
+# Device-backed NICs only; bridge/VLAN/PPP are resolved from kernel + netifd.
+physical_count=0
+for sys in /sys/class/net/*; do
+    [ -e "$sys/device" ] || continue
+    [ "$physical_count" -lt 64 ] || { : > "$work/partial"; break; }
+    physical_count=$((physical_count+1))
+    nic=${sys##*/}; case "$nic" in ''|*[!a-zA-Z0-9_.:@-]*) continue ;; esac
+    driver=$(readlink "$sys/device/driver" 2>/dev/null) || driver=
+    driver=${driver##*/}
+    { IFS= read -r rx < "$sys/statistics/rx_bytes"; } 2>/dev/null || rx=
+    { IFS= read -r tx < "$sys/statistics/tx_bytes"; } 2>/dev/null || tx=
+    { IFS= read -r speed < "$sys/speed"; } 2>/dev/null || speed=
+    printf '%s\t%s\t%s\t%s\t%s\n' "$nic" "$driver" "$rx" "$tx" "$speed" >> "$work/physical"
+done
+timeout 10 lua /usr/libexec/tgeek-topology-optional.lua "$work" operator &
+take routeRules4 65536 ip -j -4 rule show
+take routeRules6 65536 ip -j -6 rule show
+take routes4 65536 ip -j -4 route show table all default
+take routes6 65536 ip -j -6 route show table all default
 # Query the local Docker socket explicitly; never use a configured remote context.
 take docker-list 16384 docker -H unix:///var/run/docker.sock network ls --format '{{.ID}}'
 count=0

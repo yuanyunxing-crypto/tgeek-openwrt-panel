@@ -24,7 +24,8 @@ work=$(mktemp -d "$state/work.XXXXXX") || { rm -f "$state/lock/pid"; rmdir "$sta
 trap 'rm -rf "$work"; rm -f "$state/lock/pid"; rmdir "$state/lock" 2>/dev/null || true' EXIT
 trap 'exit 1' HUP INT TERM
 if ! command -v lua >/dev/null || ! command -v timeout >/dev/null; then echo '{"status":"unavailable","reason":"Lua 或 timeout 不可用"}'; exit 0; fi
-if timeout 25 /usr/libexec/tgeek-topology-collect "$work" > "$work/result" 2>/dev/null && [ -s "$work/result" ] && [ "$(wc -c < "$work/result")" -le 196608 ]; then
+[ ! -s "$state/sample" ] || head -c 196609 "$state/sample" > "$work/previous"
+if timeout 30 /usr/libexec/tgeek-topology-collect "$work" > "$work/result" 2>/dev/null && [ -s "$work/result" ] && [ "$(wc -c < "$work/result")" -le 196608 ]; then
     mv "$work/result" "$state/sample"
     printf '%s\n' "$now" > "$state/time"
     cat "$state/sample"

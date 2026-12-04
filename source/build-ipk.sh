@@ -13,11 +13,11 @@ OUT=$(cd "$OUT" && pwd)
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT INT TERM
 cp -a root/. "$STAGE/"
-chmod 600 "$STAGE/etc/tgeek-panel/switches.json"
+chmod 600 "$STAGE"/etc/tgeek-panel/*.json
 mkdir "$STAGE/CONTROL"
 cat > "$STAGE/CONTROL/control" <<'CONTROL'
 Package: luci-app-tgeek-panel
-Version: 1.8.3-1
+Version: 1.9.0-1
 Architecture: all
 Maintainer: TGEEK
 Section: luci
@@ -25,7 +25,7 @@ Priority: optional
 Depends: luci-base, rpcd-mod-file, jsonfilter, ip-full, coreutils-timeout, smartmontools, lua, luci-lib-jsonc, curl
 Description: TGEEK dedicated read-only hardware network and application dashboard
 CONTROL
-printf '/etc/tgeek-panel/switches.json\n' > "$STAGE/CONTROL/conffiles"
+printf '/etc/tgeek-panel/switches.json\n/etc/tgeek-panel/access-points.json\n/etc/tgeek-panel/topology.json\n' > "$STAGE/CONTROL/conffiles"
 cp scripts/pre-install "$STAGE/CONTROL/preinst"
 cp scripts/post-install "$STAGE/CONTROL/postinst"
 cp scripts/post-deinstall "$STAGE/CONTROL/postrm"
