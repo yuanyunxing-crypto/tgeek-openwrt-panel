@@ -31,14 +31,14 @@ end
 function M.enrich(out,s,switches)
  local map={};for _,n in ipairs(out.nodes)do map[n.id]=n;n.info=n.info or {}end
  local function add(n)if map[n.id]then return map[n.id]end;if #out.nodes>=192 then out.partial=true;return end;map[n.id]=n;out.nodes[#out.nodes+1]=n;return n end
- local physical={}
+ local physical,virtual={},{}
  for line in (s.physical or ''):gmatch('[^\r\n]+')do
   local d,driver,rx,tx,speed=line:match('^([%w_.:@%-]+)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)')
-  local n=d and map['if:'..d];if n then physical[d]=true;n.info.physical=true;n.info.nic_driver=text(driver);n.info.nic_virtual=({virtio_net=true,vmxnet3=true,hv_netvsc=true,xen_netfront=true})[driver]or nil;n.info.rx_bytes=tonumber(rx);n.info.tx_bytes=tonumber(tx);speed=tonumber(speed);n.info.speed_mbps=speed and speed>0 and speed or nil end
+  local n=d and map['if:'..d];if n then virtual[d]=({virtio_net=true,vmxnet3=true,hv_netvsc=true,xen_netfront=true})[driver]or nil;physical[d]=not virtual[d];n.info.physical=physical[d];n.info.nic_driver=text(driver);n.info.nic_virtual=virtual[d];n.info.rx_bytes=tonumber(rx);n.info.tx_bytes=tonumber(tx);speed=tonumber(speed);n.info.speed_mbps=speed and speed>0 and speed or nil end
  end
  local function carriers(n,seen)
   seen=seen or {};if not n or seen[n.id]then return {}end;seen[n.id]=true
-  if physical[n.device]then return {n.device}end
+  if physical[n.device]or virtual[n.device]then return {n.device}end
   local found={};local function append(a)for _,v in ipairs(a)do found[v]=true end end
   if n.lower and n.lower~=n.device then append(carriers(map['if:'..n.lower],seen))end
   if n.info.netifd_device and n.info.netifd_device~=n.device then append(carriers(map['if:'..n.info.netifd_device],seen))end
@@ -55,7 +55,9 @@ function M.enrich(out,s,switches)
   return keys(found)
  end
  for _,n in ipairs(out.nodes)do if n.device then
-  n.info.physical_ports=carriers(n);n.info.transport_vlans=tags(n)
+  n.info.carrier_devices=carriers(n);n.info.physical_ports={};n.info.virtual_ports={}
+  for _,d in ipairs(n.info.carrier_devices)do local target=virtual[d]and n.info.virtual_ports or n.info.physical_ports;target[#target+1]=d end
+  n.info.transport_vlans=tags(n)
   if n.info.role~='uplink'and n.kind~='tunnel'and n.kind~='virtual'and not n.info.docker_carrier and #obj(n.info.addresses)>0 and (#n.info.physical_ports>0 or n.kind~='bridge')then
    for _,a in ipairs(n.info.addresses)do local ip=a:match('^([^/]+)');if ip and not M.contains('fe80::/10',ip)then n.info.role='access';n.info.role_evidence='本机逻辑接口及其直连地址前缀';break end end
   end
@@ -132,7 +134,7 @@ function M.enrich(out,s,switches)
   end
   if n.device and #obj(n.logical)>0 then n.info.owner_link=true end
  end
- out.counts.nodes=#out.nodes;out.capabilities.physical_nics=next(physical)~=nil
+ out.counts.nodes=#out.nodes;out.capabilities.physical_nics=false;for _,present in pairs(physical)do if present then out.capabilities.physical_nics=true;break end end
  out.warnings[1]='实线：已读取的本机接口归属、LLDP 或动态端口下游关系（不一概代表物理直连）；点线：无线关联；虚线：同网段/管理接入推测。'
  out.warnings[2]='VLAN 按 FDB ID→VID→bridgePort→ifIndex 关联，不把 FDB ID 当 VLAN，也不默认所有终端属于 VLAN 1。无法确定端口的同网段终端归总到 LAN；其他未定位节点默认收起。'
  return out

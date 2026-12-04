@@ -1,24 +1,15 @@
 # TGEEK OpenWrt Panel
 
-当前版本 **1.9.6**，同一源码提供 OpenWrt 24/IPK 和 25/APK。
+当前版本 **1.9.7**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
-| 系统 | 安装包 |
+| 环境 | 下载 |
 |---|---|
-| OpenWrt 24 / opkg | [1.9.6 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.6-1_all.ipk) |
-| OpenWrt 25 / apk | [1.9.6 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.6-r1.apk) |
+| OpenWrt 24 | [1.9.7 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.7-1_all.ipk) |
+| OpenWrt 25 | [1.9.7 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.7-r1.apk) |
+| PVE 宿主增强 | [TGEEK PVE 1.4.0](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.0-InstallKit.tar.gz) |
 
-[安装、升级、备份与回滚](TGEEK-Panel-1.9.6-Install.md) · [校验](TGEEK-Panel-1.9.6-SHA256SUMS) · [源码](source) · [源码归档](TGEEK-Panel-1.9.6-Source.tar.gz) · [验证记录](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.7-Install.md) · [PVE 安装与升级](TGEEK-PVE-1.4.0-Install.md) · [校验](TGEEK-Panel-1.9.7-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-## 1.9.6 修复内容
+本版增加页面大输出直读及 RPC 回退；保留单物理口多 VLAN/WAN 的独立线路；接入 PVE 同机虚拟网桥、VM/LXC 网卡和 VLAN；同 LAN 无实际归属时优先在唯一匹配的已发现交换机下临时归集，真实数据优先。裸机只需更新面板，PVE 场景还需更新 TGEEK 宿主采集器。
 
-修复合法高位桥端口编号被过滤的问题。旧版即使收到动态 MAC 与学习状态，也可能显示零条记录。本版按标准桥端口范围处理，保留已有采集和图节点数量上限。
-
-有明确端口映射时使用对应接口；缺少映射保留桥端口，不猜测机箱口号。动态转发表用于定位端口下游，静态 VLAN 配置不直接证明终端归属；Wi-Fi 与 Mesh 关系仍需关联记录。
-
-保留 1.9.5 的桌面预览、手机/全屏、本地运营商识别、设备筛选和刷新滚动。前端及其余采集不变，不增加菜单，不修改网络、主题、原生 LuCI 或其他插件配置。
-
-已通过实际 Lua 回放、模型回归、模拟采集和隔离双包检查。用户设备实测仍待进行。安装文档提供未生成有效采集目标时的只读检查方法。历史版本和原有独立文档继续保留。
-
-## 其他文档
-
-[PVE 安装与使用](TGEEK-PVE-Install.md) · [上一版说明](TGEEK-Panel-1.9.5-Install.md)
+已通过本地前端/实际 Lua/Python 回归及隔离双包检查，实际路由器/PVE/交换机/浏览器仍待验证。只改 TGEEK 文件，不改原版、主题、网络或其他插件配置，不重启网络/虚拟机。历史版本和原 PVE 文档继续保留。

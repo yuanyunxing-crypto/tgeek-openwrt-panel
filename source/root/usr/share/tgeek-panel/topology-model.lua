@@ -19,7 +19,7 @@ local function has(t,x)for _,v in ipairs(list(t))do if v==x then return true end
 M.dev=dev;M.mac=mac;M.ip=ip
 function M.build(s)
  s=obj(s);local now=tonumber(s.at)or 0
- local out={version='1.9.0',status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
+ local out={version='1.9.7',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
  local nodes,devices,localMacs,clients={},{},{},{}
  local function add(n)
   if nodes[n.id]then return nodes[n.id]end
@@ -29,15 +29,18 @@ function M.build(s)
  add({id='router',kind='router',label=text(obj(s.board).hostname)~='' and text(s.board.hostname)or 'OpenWrt',state='local',evidence='本机 system.board',info={model=text(obj(s.board).model),kernel=text(obj(s.board).kernel)}})
  local indices={}
  for _,v in ipairs(list(s.links))do v=obj(v);if dev(v.ifname)then if type(v.ifindex)=='number'then indices[v.ifindex]=v.ifname end end end
- local physical={}
- for d in (s.physical or ''):gmatch('([%w_.:@%-]+)\t[^\n]*')do physical[d]=true end
+ local physical,virtual={},{}
+ for line in (s.physical or ''):gmatch('[^\r\n]+')do
+  local d,driver=line:match('^([%w_.:@%-]+)\t([^\t]*)')
+  if d then virtual[d]=({virtio_net=true,vmxnet3=true,hv_netvsc=true,xen_netfront=true})[driver]or nil;physical[d]=not virtual[d]end
+ end
  local count=0
  for _,v in ipairs(list(s.links))do
   v=obj(v);local name=dev(v.ifname)
   if name and name~='lo' and count<64 then
    count=count+1;local kind=obj(v.linkinfo).info_kind;local subtype=({bridge='bridge',vlan='vlan',wireguard='tunnel',tun='tunnel',vxlan='tunnel',veth='virtual',dummy='virtual'})[kind]or 'port'
    local n=add({id='if:'..name,device=name,kind=subtype,label=name,state=(v.operstate=='UP' or v.operstate=='UNKNOWN' and has(v.flags,'LOWER_UP'))and 'up' or 'unknown',link='local',evidence='内核网络设备；不是下级设备的直连证明',info={physical=physical[name]or nil,mac=mac(v.address),device_kind=text(kind),operstate=text(v.operstate),mtu=tonumber(v.mtu),vlan=tonumber(obj(obj(v.linkinfo).info_data).id)}})
-   if n then devices[name]=n;n.parent='router';n.master=dev(v.master)or indices[v.master];n.lower=dev(v.link)or indices[v.link_index];localMacs[n.info.mac or '']=true end
+   if n then n.info.nic_virtual=virtual[name];devices[name]=n;n.parent='router';n.master=dev(v.master)or indices[v.master];n.lower=dev(v.link)or indices[v.link_index];localMacs[n.info.mac or '']=true end
   elseif name and name~='lo' then out.partial=true end
  end
  for _,n in pairs(devices)do

@@ -8,6 +8,7 @@ umask 077
 take() { name=$1; limit=$2; shift 2; (timeout 1 "$@" 2>/dev/null; printf '%s\n' "$?" > "$work/$name.status") | head -c "$((limit+1))" > "$work/$name"; }
 # Optional vendor requests run only for explicitly configured local targets.
 timeout 16 lua /usr/libexec/tgeek-topology-optional.lua "$work" ap &
+timeout 5 lua /usr/libexec/tgeek-topology-pve.lua "$work" &
 # Start at most four optional SNMP jobs in parallel with local reads.
 lua /usr/libexec/tgeek-topology-switches.lua "$work" 2>/dev/null || :
 for job in "$work"/switch-[0-3]; do
@@ -16,6 +17,7 @@ for job in "$work"/switch-[0-3]; do
 done
 take network 262144 ubus -t 1 call network.interface dump
 take board 65536 ubus -t 1 call system board
+take guest-id 128 cat /sys/class/dmi/id/product_uuid
 take links 262144 ip -j -d link show
 # Device-backed NICs only; bridge/VLAN/PPP are resolved from kernel + netifd.
 physical_count=0

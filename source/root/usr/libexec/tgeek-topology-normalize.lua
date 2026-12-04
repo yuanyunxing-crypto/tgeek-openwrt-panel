@@ -42,6 +42,17 @@ result=evidence.enrich(result,s,switches)
 local ap=dofile('/usr/share/tgeek-panel/topology-ap.lua')
 local aps=parse('aps',131072)or {}
 result=ap.merge(result,aps.snapshots,evidence.contains)
+local pve=dofile('/usr/share/tgeek-panel/topology-pve.lua')
+local pveData=parse('pve',262144)
+if pveData and pveData.available~=true then result.warnings[#result.warnings+1]='PVE 端点未提供当前网络拓扑；检查 TGEEK PVE exporter 1.4.0 及其快照任务，基础拓扑继续显示'end
+local pveBase=pveData and pveData.available==true and json.stringify(result)or nil
+local pveOK,merged=pcall(pve.merge,result,pveData,read('guest-id',128))
+if pveOK then result=merged else
+ if pveBase then result=json.parse(pveBase)end
+ result.capabilities.pve_topology=false;result.partial=true;result.warnings[#result.warnings+1]='PVE 可选网络资料不可解析，已保留基础拓扑'
+end
+local access=dofile('/usr/share/tgeek-panel/topology-access.lua')
+result=access.merge(result,evidence.contains)
 if tonumber(aps.attempted)and aps.attempted>0 and not result.capabilities.remote_ap then result.warnings[#result.warnings+1]='已配置 AP 未取得可关联的当前节点/终端资料；保留 LAN 接入，未虚构 Wi-Fi 或 Mesh 层级。ASUS/Linksys 适配为实验性，具体固件需实机验证。'end
 local operators=parse('operators',16384)or {};result.capabilities.operator_lookup=operators.enabled==true
 for _,n in ipairs(result.nodes)do if n.info.role=='uplink'then
@@ -68,4 +79,11 @@ end
 result.partial=result.partial or partial
 result.counts.nodes=#result.nodes;result.counts.clients=0;for _,n in ipairs(result.nodes)do if n.kind=='client'then result.counts.clients=result.counts.clients+1 end end
 local body=json.stringify(result)
+if #body>196608 and pveBase and result.capabilities.pve_topology then
+ result=json.parse(pveBase);result.partial=true;result.capabilities.pve_topology=false
+ result.warnings[#result.warnings+1]='PVE 展开超过结果预算，已保留基础拓扑'
+ result=access.merge(result,evidence.contains)
+ result=internet.enrich(result,s.network,parse('routes4',65536),parse('routes6',65536),s.links,checks)
+ result.counts.nodes=#result.nodes;body=json.stringify(result)
+end
 if #body>196608 then print('{"status":"unavailable","reason":"拓扑结果超出安全上限"}')else print(body)end
