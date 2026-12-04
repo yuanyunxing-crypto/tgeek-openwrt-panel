@@ -1,6 +1,6 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前已发布安装包版本 **1.6.8**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
+当前安装包版本 **1.7.0**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
 
 ## 1.7.0 滚动修复（OpenWrt 24 / 25）
 
@@ -8,16 +8,17 @@
 
 已安装 1.6.8 / 1.6.9，可使用带固定源码提交、SHA256 校验及备份回滚的[前端补丁](fixes/tgeek-scroll-fix-1.7.0.sh)。完整步骤见 [1.7.0 安装与修复说明](TGEEK-Panel-1.7.0-Install.md)。已通过内部与外层刷新模拟回归检查；真实浏览器与路由器仍需验收。
 
-源码位于 [source](source)。1.7.0 完整安装包已生成，尚未发布到 GitHub；以下保留 1.6.8 旧包下载入口，旧包不包含本次修复。
+源码位于 [source](source)。1.7.0 的 IPK、APK、安装说明和 SHA256 校验文件已同步至本仓库；以下链接直接下载仓库中的 1.7.0 文件。历史 Release v1.6.8 保留用于旧版本归档。
 
 ## 安装文件直接下载
 
 | 安装位置 | 文件 |
 | --- | --- |
-| OpenWrt 24.10 | [IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/luci-app-tgeek-panel_1.6.8-1_all.ipk) |
-| OpenWrt 25.12 | [APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/luci-app-tgeek-panel-1.6.8-r1.apk) |
+| OpenWrt 24.10 | [IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.7.0-1_all.ipk) |
+| OpenWrt 25.12 | [APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.7.0-r1.apk) |
 | PVE 宿主机 | [独立采集端安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz) |
-| 源码与双版本安装包 | [完整包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/TGEEK-Panel-1.6.8-Dual-OpenWrt24-25.tar.gz) |
+| 源码 | [共用源码与编译脚本](source) |
+| 安装包校验 | [SHA256SUMS](SHA256SUMS) |
 
 也可在本仓库文件列表直接下载 IPK、APK 和 PVE 安装包。
 
@@ -26,10 +27,10 @@
 ```sh
 cd /tmp
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  -o luci-app-tgeek-panel_1.6.8-1_all.ipk \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/luci-app-tgeek-panel_1.6.8-1_all.ipk'
-ls -lh luci-app-tgeek-panel_1.6.8-1_all.ipk
-opkg install /tmp/luci-app-tgeek-panel_1.6.8-1_all.ipk
+  -o luci-app-tgeek-panel_1.7.0-1_all.ipk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.7.0-1_all.ipk'
+ls -lh luci-app-tgeek-panel_1.7.0-1_all.ipk
+opkg install /tmp/luci-app-tgeek-panel_1.7.0-1_all.ipk
 /etc/init.d/rpcd restart
 ```
 
@@ -38,16 +39,16 @@ opkg install /tmp/luci-app-tgeek-panel_1.6.8-1_all.ipk
 ```sh
 cd /tmp
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  -o luci-app-tgeek-panel-1.6.8-r1.apk \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/luci-app-tgeek-panel-1.6.8-r1.apk'
-ls -lh luci-app-tgeek-panel-1.6.8-r1.apk
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.6.8-r1.apk
+  -o luci-app-tgeek-panel-1.7.0-r1.apk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.7.0-r1.apk'
+ls -lh luci-app-tgeek-panel-1.7.0-r1.apk
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.7.0-r1.apk
 /etc/init.d/rpcd restart
 ```
 
 APK 未以此前 DiskMan 的私钥签名，使用上述本地安装参数；不修改系统全局签名策略。安装后退出登录，从 `/cgi-bin/luci/` 重新登录并强制刷新浏览器。
 
-已经安装旧的 `luci-app-tgeek-flowmap` 扩展时，先确认主包安装成功，再用对应包管理器移除旧扩展，避免重复展示。完整步骤见 [面板安装/升级/卸载文档](TGEEK-Panel-1.6.8-Install.md)。
+已经安装旧的 `luci-app-tgeek-flowmap` 扩展时，先确认主包安装成功，再用对应包管理器移除旧扩展，避免重复展示。完整步骤见 [面板安装/升级说明](TGEEK-Panel-1.7.0-Install.md)。
 
 ## PVE 首次安装（只在 PVE 宿主机执行）
 
@@ -92,6 +93,6 @@ bash setup.sh
 
 ## 显示与验收说明
 
-1.6.7 页面已由用户确认正常；1.6.8 增加滚动位置保持，已通过本地检查，滚动效果需设备验收。24/25 共用同一源码与排版；保留 OAF6 dev_list 兼容、返回全部设备、网卡信息和原采集逻辑。PVE 采集程序仍为 1.3.8-6，无需因面板升级重装。
+1.7.0 已通过内部刷新与连续四轮外层刷新模拟回归检查；真实浏览器与设备滚动效果仍需验收。24/25 共用同一源码与排版；保留 OAF6 dev_list 兼容、返回全部设备、网卡信息和原采集逻辑。PVE 采集程序仍为 1.3.8-6，无需因面板升级重装。
 
 

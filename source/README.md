@@ -6,7 +6,9 @@
 
 1.6.9 只在应用模块每 3 秒绘制时恢复滚动位置。外层监控面板每 5 秒刷新硬件数据时，仍会把已挂载的应用模块移动到新的 DOM 树中，影响浏览器滚动状态。1.7.0 将应用模块与品牌页脚放在持久容器内，硬件刷新只更新硬件容器；应用模块继续按原周期独立采集、更新，并保留内部滚动位置。
 
-GitHub Release 最新安装包仍为 1.6.8，不包含本次修复。请使用本次对话提供的 1.7.0 完整安装包，或下方纯文本前端补丁。
+1.7.0 安装包已同步至仓库：[OpenWrt 24 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.7.0-1_all.ipk)、[OpenWrt 25 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.7.0-r1.apk)。校验文件：[SHA256SUMS](../SHA256SUMS)。历史 Release v1.6.8 不包含本次修复。
+
+下载完整包后按对应系统安装。1.7.0 两包载荷已核对，与同一份 18 个源文件完全一致。
 
 ## 已安装 1.6.8 / 1.6.9：应用前端补丁
 

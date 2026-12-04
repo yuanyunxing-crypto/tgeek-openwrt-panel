@@ -1,6 +1,2 @@
-b6359f2c2bfafe2e5502bffbbdd2a3fdd27f21ff773fbba844fe22bcec208fba  TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz
-b4d5d67e697fab7be689dc2aa811d7a2f8669f889bbfe3f9c6d11cf83eb5d4cd  TGEEK-PVE-Install.md
-fb2d0abf37871d6af5b6082f840f59fa3f120c437fc62c7079d334eabd4b5182  TGEEK-Panel-1.6.8-Dual-OpenWrt24-25.tar.gz
-8c9a29c1a226b3f3c3970133b42d6923412625b7d1cb0a409cead3bd15b4582f  TGEEK-Panel-1.6.8-Install.md
-153433bcd2714e6430759a58538e6a0646b7bbb1c6d4c8d8d74c0b9f5124a01f  luci-app-tgeek-panel-1.6.8-r1.apk
-d3002297d10f9dd22d461d1f20c37e3bc69f8c4e47b72603f5c44ba5fd82df9b  luci-app-tgeek-panel_1.6.8-1_all.ipk
+a77e39fca8b5722448590ebe4848c3743645c36dae9c8010a3f56358d003168e  luci-app-tgeek-panel-1.7.0-r1.apk
+efcbddc8635ab1a1c17f2deb11eff42df172871faf1533ec14f74d7c94bb24b9  luci-app-tgeek-panel_1.7.0-1_all.ipk
