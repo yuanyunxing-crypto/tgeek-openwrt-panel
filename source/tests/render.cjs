@@ -7,7 +7,7 @@ function setup(flags){
  const document={hidden:false,createElementNS:(ns,t)=>new Node(t),createTextNode:t=>({text:String(t)})};
  let calls=0,callback;const timers=[];
  const request={get:async(url)=>{calls++;assert.ok(url.startsWith('/admin/services/oaf/api/'));if(!flags.oaf)throw Error('OAF HTTP 404');if(flags.oafTimeout)throw Error('request timeout');return {ok:true,json:()=>url.includes('active_users')?{users:[{mac:'AA',ip:'192.168.1.2',hostname:'PC'}]}:{list:[{mac:'AA',name:'Chat'}],total_num:1}};}};
- const backend={exec:async(path,args)=>{calls++;assert.deepEqual(args,[]);
+ const backend={exec:async(path,args)=>{if(path==='/usr/libexec/tgeek-egress-snapshot')return flags.egressData?{code:0,stdout:JSON.stringify(flags.egressData)}:{code:127,stdout:''};calls++;assert.deepEqual(args,[]);
   if(path==='/usr/libexec/tgeek-overview-status')return {code:0,stdout:JSON.stringify({nikki:!!flags.proxy,oaf:flags.falseOafDiscovery?false:!!flags.oaf,mosdns:!!flags.dns,stats:flags.dns&&!flags.dnsTimeout?{total_queries:40,cached_queries:20,qps:2}:null,top:flags.dns&&!flags.dnsTimeout?{top_domains:[{domain:'example.test',count:9}]}:null})};
   assert.equal(path,'/usr/libexec/tgeek-overview-proxy');return {code:0,stdout:JSON.stringify(flags.proxyTimeout?{status:'local_api_unavailable'}:flags.proxy?{status:'ok',at:20,total:1,connections:[{id:'1',start:'s',ip:'192.168.1.2',chains:['Node','Policy'],up:100,down:200}]}:{status:'not_installed'})};}};
  const addon=new Function('baseclass','request','fs','poll','E','document','L','setTimeout',source)({extend:x=>x},request,backend,{add:f=>{callback=f;}},E,document,{url:p=>'/'+p},(fn,delay)=>{timers.push({fn,delay});return 1;});

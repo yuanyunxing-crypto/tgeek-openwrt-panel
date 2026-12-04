@@ -19,7 +19,7 @@ rm -f "$STAGE/lib/apk/packages/luci-app-tgeek-egress.conffiles" "$STAGE/lib/apk/
 mkdir "$STAGE/CONTROL"
 cat > "$STAGE/CONTROL/control" <<'CONTROL'
 Package: luci-app-tgeek-egress
-Version: 0.1.0-1
+Version: 0.1.1-1
 Architecture: all
 Maintainer: TGEEK
 Section: luci

@@ -7,7 +7,7 @@
 // Independent addon: never reads/modifies another include's counters or DOM.
 const label = v => typeof v === 'string' ? v.slice(0, 240) : '';
 const number = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
-const list = v => Array.isArray(v) ? v : [];
+const list = v => Array.isArray(v) ? v.filter(x=>x!==null&&x!==undefined) : [];
 function bytes(v) {
     if (number(v) === null) return '—';
     const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -52,7 +52,7 @@ function proxyRows(snapshot, previous) {
         }
         if(up!==null && down!==null) next.set(key,{up,down});
         const [policy,node]=route(c);
-        return {source:'proxy',ip:label(c.ip)||'来源未知',mac:'',name:'',app:'未关联应用',
+        return {source:'proxy',connectionId:label(c.id),started:label(c.start),ip:label(c.ip)||'来源未知',mac:'',name:'',app:'未关联应用',
             rule:label(c.rule)+(c.payload?' · '+label(c.payload):''),policy,node,
             target:label(c.host)||label(c.target)||'未提供',protocol:label(c.protocol),
             count:1,up,down,ur,dr};
@@ -94,9 +94,9 @@ function rankChart(rows,source,all,select) {
     return E('div',{class:'tgfm-rank'},shown.map((g,i)=>{
         const apps=[...g.apps].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
         const observed=g.rateSamples>0;
-        const value=source==='oaf'?g.count:observed?g.ur+g.dr:null;
-        const maximum=source==='oaf'?maxCount:maxRate;
-        const downWidth=source==='oaf'?100*g.count/maximum:observed?100*g.dr/maximum:0;
+        const value=source!=='proxy'?g.count:observed?g.ur+g.dr:null;
+        const maximum=source!=='proxy'?maxCount:maxRate;
+        const downWidth=source!=='proxy'?100*g.count/maximum:observed?100*g.dr/maximum:0;
         const upWidth=source==='proxy'&&observed?100*g.ur/maximum:0;
         return E('button',{class:'tgfm-rank-row',type:'button',title:'点击筛选 '+g.key,click:()=>select(g.key)},[
             E('span',{class:'tgfm-rank-number'},String(i+1)),
@@ -105,8 +105,8 @@ function rankChart(rows,source,all,select) {
                 E('span',{class:'tgfm-rank-track'},[
                     E('span',{class:'tgfm-down',style:'width:'+Math.min(100,downWidth)+'%'}),
                     E('span',{class:'tgfm-up',style:'width:'+Math.min(100,upWidth)+'%'})]),
-                E('small',{},source==='oaf'?g.count+' 条应用记录':observed?'↓ '+rate(g.dr)+'  ↑ '+rate(g.ur):'等待可比较的实时样本')]),
-            E('span',{class:'tgfm-rank-value'},source==='oaf'?g.count+' 条':rate(value))]);
+                E('small',{},source==='oaf'?g.count+' 条应用记录':source==='system'?g.count+' 条系统连接':observed?'↓ '+rate(g.dr)+'  ↑ '+rate(g.ur):'等待可比较的实时样本')]),
+            E('span',{class:'tgfm-rank-value'},source!=='proxy'?g.count+' 条':rate(value))]);
     }));
 }
 function distribution(rows,source) {
@@ -152,7 +152,7 @@ function dnsState(data) {
         qps:stats?dnsNumber(stats.qps):null};
 }
 function enabledSources(rows) {
-    return [['proxy','Nikki / Mihomo 连接'],['oaf','OAF 应用记录']].filter(([key])=>rows.some(r=>r.source===key));
+    return [['proxy','Nikki / Mihomo 连接'],['system','系统连接与出口'],['oaf','OAF 应用记录']].filter(([key])=>rows.some(r=>r.source===key));
 }
 function dnsRanking(title,items,color) {
     const max=Math.max(1,...items.map(i=>i.count));
@@ -193,11 +193,62 @@ function svg(tag, attrs, children) {
     for (const child of children||[]) node.appendChild(typeof child==='string'?document.createTextNode(child):child);
     return node;
 }
+// Optional read-only egress data; no API ports or credentials belong in the main UI.
+const egressRecords=v=>list(v).filter(x=>x&&typeof x==='object'&&!Array.isArray(x));
+function egressAge(data){return data&&Number.isFinite(data.sampled_at)?Date.now()/1000-data.sampled_at:Infinity;}
+function egressUsable(data){const age=egressAge(data);return !!data&&data.status==='ok'&&age>=0&&age<=90;}
+function routeEvidence(value,stale){
+    const v=value&&typeof value==='object'?value:{};
+    const inferred=v.status==='inferred'&&label(v.exit_device)!=='';
+    return {status:inferred?'inferred':'pending',device:inferred?label(v.exit_device):'',interfaces:list(v.exit_interfaces).map(label).filter(Boolean),
+        reason:label(v.reason)||(inferred?'当前路由推算，非实际出接口观测。':'缺少可关联的连接出口证据。'),evidence:list(v.evidence).map(label).filter(Boolean),
+        at:number(v.sampled_at),stale:!!stale};
+}
+function egressFor(row,data,error){
+    if(row.source==='oaf')return {status:'pending',device:'',interfaces:[],reason:'OAF 应用记录缺少连接五元组，不能确认该应用走哪个 WAN。',evidence:[],at:null,stale:false};
+    if(!egressUsable(data))return routeEvidence({reason:'出口采集不可用或已过期，请等待有效连接样本。'},true);
+    const stale=!!error||egressAge(data)>30;
+    if(row.source==='system')return routeEvidence(row.exitRecord,stale);
+    // An IP address or reused connection ID alone is not a safe join.
+    const matches=egressRecords(data.connections).filter(c=>c.source==='mihomo'&&row.connectionId&&row.started&&c.id==='proxy:'+row.connectionId&&c.started_at===row.started);
+    return matches.length===1?routeEvidence(matches[0],stale):routeEvidence({reason:'未找到连接 ID 与建立时间均匹配的出口样本，不按设备 IP 猜测。'},stale);
+}
+function egressSystemRows(data,names){
+    if(!egressUsable(data))return [];
+    return egressRecords(data.connections).filter(c=>c.source==='conntrack'&&label(c.device)).map(c=>({
+        source:'system',ip:label(c.device),mac:'',name:names&&names.get(c.device)||'',app:'未关联应用',
+        rule:c.status==='inferred'?'出口路由推算':'出口待确认',policy:'系统路由（非代理策略）',node:'非代理节点',target:label(c.target)||'未提供',protocol:label(c.protocol),
+        count:1,up:null,down:null,ur:null,dr:null,exitRecord:c
+    }));
+}
+function exitCaption(e){return (e&&e.stale?'过期 · ':'')+(e&&e.status==='inferred'?'推算：'+e.device:'出口待确认');}
+function egressPanel(data,error,selected,selectSystem){
+    const usable=egressUsable(data),stale=!!error||egressAge(data)>30;
+    const cards=egressRecords(data&&data.interfaces).filter(i=>egressRecords(i.defaults).length||i.role==='tunnel');
+    const at=data&&number(data.sampled_at)!==null?new Date(data.sampled_at*1000).toLocaleString():'未提供';
+    const systemAvailable=usable&&egressRecords(data.connections).some(c=>c.source==='conntrack');
+    const summaries=usable?egressRecords(data.devices).filter(d=>!selected||d.address===selected):[];
+    return E('section',{class:'tgfm-chart-card tgfm-egress-overview'},[
+        E('style',{},'.tgfm-egress-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px}.tgfm-egress-interface{border:1px solid #dfe4eb;border-radius:7px;padding:8px;overflow-wrap:anywhere}.tgfm-egress-interface small{display:block;margin:4px 0}.tgfm-egress-devices{max-height:150px;overflow:auto;margin-top:8px}.tgfm-egress-devices small{display:block;margin:4px 0}'),
+        E('div',{class:'tgfm-rank-heading'},[E('strong',{},'出口接口与连接判断 · 自动发现'),E('small',{},(stale?'过期／不可用 · ':'')+'采样：'+at)]),
+        E('p',{},usable?'接口地址不是公网出口检测结果；代理节点不等于 WAN。默认自动读取，无需填写 API 端口。':(error||'正在读取独立出口采集器；未安装时请安装 TGEEK Egress 扩展。')),
+        E('div',{class:'tgfm-egress-grid'},cards.slice(0,16).map(i=>E('div',{class:'tgfm-egress-interface'},[
+            E('strong',{},(label(i.remark)?label(i.remark)+' · ':'')+(label(i.name)||'接口')+' · '+(label(i.device)||'设备未知')),
+            E('small',{},(stale?'上次状态：':'')+(i.up===true?'已连接':i.up===false?'未连接':'状态未知')+(i.role==='tunnel'?' · VPN／隧道':i.role==='upstream_next_hop'?' · 桥接上联下一跳':' · 出口候选')),
+            ...egressRecords(i.addresses).map(a=>E('small',{},'IPv'+(a.family===6?'6':'4')+' 接口地址：'+label(a.address)+(number(a.prefix)!==null?'/'+a.prefix:''))),
+            ...egressRecords(i.defaults).map(r=>E('small',{},'IPv'+(r.family===6?'6':'4')+' 默认路由 · 表 '+(label(r.table)||'未提供')+' · '+(label(r.gateway)||'点对点／下一跳未提供')))
+        ]))),
+        E('div',{class:'tgfm-egress-devices'},summaries.slice(0,32).map(d=>E('small',{},(stale?'过期 · ':'')+label(d.address)+' · 连接推算出口：'+(list(d.exits).map(label).filter(Boolean).join(' / ')||'待确认')+'；这是设备的另行采样，不代表某条 OAF 应用记录的归属。'))),
+        E('div',{class:'tgfm-controls'},[E('button',{class:'cbi-button',disabled:systemAvailable?null:'',click:selectSystem},systemAvailable?'查看系统连接与出口':'系统连接暂未采到'),E('a',{class:'cbi-button',href:L.url('admin/tgeek/egress_settings')},'可选线路备注')]),
+        E('small',{},'本版只显示“路由推算／待确认”，没有实际出接口观测。缺少证据时保留未知，不改网络或代理配置。')
+    ]);
+}
+
 function graph(rows, mode, select, topology) {
     const paths=new Map();
     for(const r of rows) {
         const device=r.name ? r.name+' · '+(r.ip||r.mac) : r.ip||r.mac||'来源未知';
-        const stages=r.source==='oaf' ? (topology?[device,'OpenWrt（逻辑关系）',r.app]:[device,r.app]) : topology ? [device,'OpenWrt（逻辑关系）',r.policy,r.node] : [device,r.rule||'未识别规则',r.policy,r.node];
+        const stages=r.source==='system'?(topology?[device,'OpenWrt（逻辑关系）',r.target,exitCaption(r.egress)]:[device,r.target,r.protocol||'协议未知',exitCaption(r.egress)]):r.source==='oaf' ? (topology?[device,'OpenWrt（逻辑关系）',r.app,'出口待确认']: [device,r.app,'出口待确认']) : [...(topology?[device,'OpenWrt（逻辑关系）',r.policy,r.node]:[device,r.rule||'未识别规则',r.policy,r.node]),exitCaption(r.egress)];
         const key=JSON.stringify(stages);
         const value=mode==='bytes'?(number(r.up)===null||number(r.down)===null?0:r.up+r.down):1;
         const old=paths.get(key)||{stages,value:0,device:r.ip||r.mac}; old.value+=value; paths.set(key,old);
@@ -213,20 +264,20 @@ function graph(rows, mode, select, topology) {
     const gap=(width-230)/Math.max(1,stageCount-1);
     const x=i=>16+i*gap;
     const drawing=svg('svg',{viewBox:'0 0 '+width+' '+height,width,height,role:'img','aria-label':topology?'逻辑流量拓扑':'流量走向图',class:'tgfm-topology-svg',style:'display:block;width:1120px;max-width:100%;height:auto;margin:0 auto'});
-    (rows[0].source==='oaf'?(topology?['设备','路由器（逻辑关系）','OAF 识别应用']:['设备','OAF 识别应用']):['设备',topology?'路由器':'应用／规则','策略','节点']).forEach((title,i)=>
+    (rows[0].source==='system'?(topology?['设备','路由器（逻辑关系）','连接目标','出口判断']:['设备','连接目标','协议','出口判断']):rows[0].source==='oaf'?(topology?['设备','路由器（逻辑关系）','OAF 识别应用','出口（待确认）']:['设备','OAF 识别应用','出口（待确认）']):['设备',topology?'路由器':'应用／规则','策略','节点','出口判断']).forEach((title,i)=>
         drawing.appendChild(svg('text',{x:x(i),y:17,fill:'currentColor','font-size':11},[title])));
     const position=(i,name)=>32+cols[i].indexOf(name)*34;
     const maximum=Math.max(1,...selected.map(p=>p.value));
     for(const p of selected) for(let i=0;i<stageCount-1;i++) {
         const y1=position(i,p.stages[i])+11,y2=position(i+1,p.stages[i+1])+11;
         const path=svg('path',{d:'M '+(x(i)+9)+' '+y1+' C '+(x(i)+gap*.45)+' '+y1+', '+(x(i)+gap*.55)+' '+y2+', '+x(i+1)+' '+y2,
-            fill:'none',stroke:['#5d83ce','#76b5a0','#ad94ce'][i],'stroke-opacity':.23,'stroke-width':1.5+7*Math.sqrt(p.value/maximum)});
+            fill:'none',stroke:['#5d83ce','#76b5a0','#ad94ce','#5a9bba'][i],'stroke-opacity':.23,'stroke-width':1.5+7*Math.sqrt(p.value/maximum)});
         path.appendChild(svg('title',{},[p.stages.join(' → ')+' · '+(mode==='bytes'?bytes(p.value):p.value+' 条观测记录')]));
         drawing.appendChild(path);
     }
     cols.forEach((names,i)=>names.forEach(name=>{
         const y=position(i,name),g=svg('g',{},[]);
-        g.appendChild(svg('rect',{x:x(i),y,width:9,height:23,rx:2,fill:['#6577ba','#8cbb94','#d9ba70','#b78bb6'][i]}));
+        g.appendChild(svg('rect',{x:x(i),y,width:9,height:23,rx:2,fill:['#6577ba','#8cbb94','#d9ba70','#b78bb6','#5a9bba'][i]}));
         g.appendChild(svg('text',{x:x(i)+15,y:y+16,fill:'currentColor','font-size':12},[name.length>30?name.slice(0,29)+'…':name]));
         g.appendChild(svg('title',{},[name]));
         if(i===0){g.style.cursor='pointer';g.onclick=()=>{const p=selected.find(p=>p.stages[0]===name);select(p.device);};}
@@ -278,9 +329,22 @@ return baseclass.extend({
         if(!data||typeof data!=='object')throw new Error('OAF response');
         return data;
     },
+    async readEgress() {
+        if(this.egressBusy||Date.now()-(this.lastEgressAttempt||0)<15000)return false;
+        this.lastEgressAttempt=Date.now();this.egressBusy=true;
+        try {
+            const r=await fs.exec('/usr/libexec/tgeek-egress-snapshot',[]);
+            const data=r&&r.code===0?JSON.parse(r.stdout):null;
+            if(!data||data.status!=='ok')throw Error('no usable egress snapshot');
+            this.egressData=data;this.egressError='';
+        } catch(e) {this.egressError='出口采集暂不可用：请确认已安装独立采集扩展；原面板其他模块继续运行。';}
+        finally {this.egressBusy=false;}
+        return true;
+    },
     async refresh() {
         if(this.busy)return;
         this.busy=true;
+        this.readEgress().then(changed=>{if(changed&&!this.busy&&this.root&&this.root.isConnected&&this.details.open&&!this.paused&&!document.hidden)this.draw();}).catch(()=>{});
         try {
             const results=await Promise.allSettled([
                 this.capabilities&&this.capabilities.oaf===false&&!(this.frames.oaf&&this.frames.oaf.seen)?Promise.resolve(null):this.oaf('dashboard/get_active_users',{count:64}),
@@ -335,12 +399,14 @@ return baseclass.extend({
     },
     draw() {
         const change=()=>this.draw();
-        const sources=enabledSources(this.rows);
+        const names=new Map(this.users.filter(u=>u&&typeof u==='object').map(u=>[u.ip,label(u.nickname)||label(u.hostname)]));
+        const allRows=this.rows.concat(egressSystemRows(this.egressData,names)).map(r=>({...r,egress:egressFor(r,this.egressData,this.egressError)}));
+        const sources=enabledSources(allRows);
         const preferred = this.sourcePreference || 'oaf';
         const nextSource = sources.some(([key])=>key===preferred) ? preferred : sources.some(([key])=>key===this.source) ? this.source : sources.length ? sources[0][0] : '';
         if (nextSource !== this.source) {this.source=nextSource;this.device='';}
         const hasFlows=sources.length>0;
-        const subset=this.rows.filter(r=>r.source===this.source);
+        const subset=allRows.filter(r=>r.source===this.source);
         const devices=[...new Set(subset.map(r=>r.ip||r.mac))].filter(Boolean);
         if(this.device&&!devices.includes(this.device))this.device='';
         const rows=subset.filter(r=>!this.device||(r.ip||r.mac)===this.device);
@@ -350,7 +416,7 @@ return baseclass.extend({
             sources.map(([key,name])=>E('option',{value:key,selected:this.source===key?'':null},name)));
         const device=E('select',{'aria-label':'设备筛选',change:e=>selectDevice(e.target.value)},[
             E('option',{value:'',selected:!this.device?'':null},'所有观测设备'),...devices.map(ip=>E('option',{value:ip,selected:ip===this.device?'':null},ip))]);
-        if(this.source==='oaf')this.mode='count';
+        if(this.source!=='proxy')this.mode='count';
         const mode=E('select',{'aria-label':'图表权重',change:e=>{this.mode=e.target.value;change();}},[
             E('option',{value:'count',selected:this.mode==='count'?'':null},'线宽：连接／记录数'),
             ...(this.source==='proxy'?[E('option',{value:'bytes',selected:this.mode==='bytes'?'':null},'线宽：当前连接字节')]:[])]);
@@ -359,24 +425,24 @@ return baseclass.extend({
         const comparable=rows.filter(r=>number(r.ur)!==null&&number(r.dr)!==null);
         const observedRate=field=>comparable.length?comparable.reduce((n,r)=>n+r[field],0):null;
         const metrics=[['观测设备',new Set(rows.map(r=>r.ip||r.mac)).size],
-            [this.source==='proxy'?'当前连接（展示范围）':'应用记录（非连接数）',rows.length],
+            [this.source==='oaf'?'应用记录（非连接数）':'当前连接（展示范围）',rows.length],
             ...(comparable.length?[['实时观测下载／上传',rate(observedRate('dr'))+' / '+rate(observedRate('ur'))]]:[]),
             ...(up!==null&&down!==null?[['当前连接字节汇总',bytes(up+down)]]:[])];
         const deviceCount=deviceSummary(rows).length;
         const ranking=E('section',{class:'tgfm-chart-card'},[
-            E('div',{class:'tgfm-rank-heading'},[E('strong',{},this.source==='proxy'?'设备实时流量 Top 8':'设备应用记录 Top 8'),
-                E('small',{},this.source==='proxy'?'上传＋下载速率降序':'按应用记录数排序'),
+            E('div',{class:'tgfm-rank-heading'},[E('strong',{},this.source==='proxy'?'设备实时流量 Top 8':this.source==='system'?'设备系统连接 Top 8':'设备应用记录 Top 8'),
+                E('small',{},this.source==='proxy'?'上传＋下载速率降序':this.source==='system'?'按本轮系统连接数排序':'按应用记录数排序'),
                 ...(this.device?[E('button',{class:'cbi-button',click:resetDevice},'返回全部设备')]:[])]),
             rankChart(rows,this.source,this.showAll,selectDevice),
             ...(deviceCount>8?[E('button',{class:'cbi-button',click:()=>{this.showAll=!this.showAll;change();}},this.showAll?'只显示前 8 台':'查看全部 '+deviceCount+' 台')]:[])
         ]);
         const hourly=this.source==='oaf';
         const donutCard=E('section',{class:'tgfm-chart-card'},[
-            E('div',{class:'tgfm-rank-heading'},E('strong',{},hourly?'应用记录分布':'匹配规则分布')),donut(rows,this.source)]);
+            E('div',{class:'tgfm-rank-heading'},E('strong',{},hourly?'应用记录分布':this.source==='system'?'出口判断分布':'匹配规则分布')),donut(rows,this.source)]);
         const topology=E('section',{class:'tgfm-chart-card'},[
             E('div',{class:'tgfm-rank-heading'},[E('strong',{},'流量走向图谱'),
                 E('select',{'aria-label':'拓扑视图',change:e=>{this.tab=e.target.value;change();}},[
-                    E('option',{value:'summary',selected:this.tab!=='topology'?'':null},'设备 → 应用／规则 → 策略 → 节点'),
+                    E('option',{value:'summary',selected:this.tab!=='topology'?'':null},this.source==='system'?'设备 → 目标 → 协议 → 出口判断':this.source==='oaf'?'设备 → 应用记录 → 出口待确认':'设备 → 规则 → 策略 → 节点 → 出口判断'),
                     E('option',{value:'topology',selected:this.tab==='topology'?'':null},'逻辑网络关系')])]),
             graph(rows,this.mode,selectDevice,this.tab==='topology'),
             E('div',{class:'tgfm-interface-list'},list(this.proxy&&this.proxy.interfaces).map(i=>E('small',{},(label(i.name)||'接口')+' · '+(label(i.device)||'未知设备')+' · '+(i.up?'已启用':'未启用'))))]);
@@ -385,7 +451,10 @@ return baseclass.extend({
             E('div',{class:'tgfm-detail-scroll'},rows.slice(0,128).map(r=>E('div',{class:'tgfm-detail-item'},[
                 E('strong',{},(r.name||r.ip||r.mac)+' · '+(r.source==='oaf'?r.app:r.rule||'未识别规则')),
                 E('small',{},'目标：'+r.target+'  |  策略：'+r.policy+'  |  节点：'+r.node),
-                E('small',{},'下载 '+rate(r.dr)+' · 上传 '+rate(r.ur)+' · 当前连接字节 ↓ '+bytes(r.down)+' / ↑ '+bytes(r.up))])))
+                E('small',{},'下载 '+rate(r.dr)+' · 上传 '+rate(r.ur)+' · 当前连接字节 ↓ '+bytes(r.down)+' / ↑ '+bytes(r.up)),
+                E('small',{class:'tgfm-egress-judgment'},exitCaption(r.egress)+' · '+r.egress.reason),
+                ...r.egress.evidence.map(v=>E('small',{},'依据：'+v)),
+                E('small',{},'出口采样：'+(r.egress.at!==null?new Date(r.egress.at*1000).toLocaleString():'未提供'))])))
         ]);
         const next=E('div',{},[
             E('div',{class:'tgfm-controls'},[...(hasFlows?[source,device,mode]:[]),
@@ -394,16 +463,18 @@ return baseclass.extend({
                 E('button',{class:'cbi-button',click:()=>this.refresh()},'立即刷新')]),
             E('p',{},(this.dns.visible||hasFlows?'已显示：'+[...(this.dns.visible?['MosDNS']:[]),...sources.map(x=>x[1])].join(' · '):(Object.values(this.frames).some(f=>f&&f.seen)?'当前没有新的有效观测记录；已安装模块将继续自动采样。':'暂无可读的访问/流量模块数据，未安装或不可用模块已自动隐藏。'))+(this.paused?' · 已暂停':'')),
             ...((hasFlows||this.dns.stale||Object.values(this.frames).some(f=>f&&f.seen))?[E('p',{class:'tgfm-sample-status'},this.status)]:[]),
+            egressPanel(this.egressData,this.egressError,this.device,()=>{if(sources.some(([k])=>k==='system')){this.sourcePreference='system';this.source='system';this.device='';this.showAll=false;change();}}),
+            ...(this.source==='oaf'?[E('p',{class:'tgfm-egress-oaf-note'},'当前为 OAF 应用记录：缺少连接五元组，出口保持待确认。请切换“系统连接与出口”或“Nikki / Mihomo 连接”查看可关联的出口依据。')]:[]),
             ...(this.dns.visible?[dnsPanel(this.dns,this.dnsHistory)]:[]),
             ...(hasFlows?[E('div',{class:'tgfm-metrics'},metrics.map(([title,value])=>E('div',{class:'tgfm-metric'},[E('small',{},title),E('strong',{},String(value))]))),
             E('div',{class:'tgfm-analytics-grid'},[topology,E('div',{class:'tgfm-chart-grid'},[donutCard,ranking])]), detail]:[]),
             E('details',{class:'tgfm-note',...(this.noteOpen?{open:''}:{}),toggle:e=>{this.noteOpen=e.target.open;}},[E('summary',{},'数据来源与统计范围'),
-                E('small',{},'两个来源独立展示；OAF 应用记录不能直接关联 Mihomo 连接。当前连接字节不是长期累计，可能随连接关闭减少。'),
+                E('small',{},'各来源独立展示；OAF 应用记录不能按设备 IP 套用系统或 Mihomo 的出口。当前连接字节不是长期累计，可能随连接关闭减少。'),
                 E('small',{},'速率只汇总相邻样本可比较的连接；新建、重建、结束及未观测连接可能漏计。未知速率不当成零，排在可比较速率设备之后。'),
-                E('small',{},'逻辑拓扑不是物理布线图，节点不等于 WAN 出口，实际 WAN 归属未提供。')])]);
+                E('small',{},'图谱展示逻辑连接关系及出口判断；节点不等于 WAN。路由推算不是实际出接口观测，无法关联的记录保持待确认。')])]);
         // Capture at commit time: scrolling may continue while collection is in flight.
         const context=JSON.stringify([this.source,this.device,this.showAll===true]);
-        const selectors=['.tgfm-rank','.tgfm-scroll','.tgfm-detail-scroll','.tgfm-dns-ranks','.tgfm-chart-card'];
+        const selectors=['.tgfm-egress-devices','.tgfm-rank','.tgfm-scroll','.tgfm-detail-scroll','.tgfm-dns-ranks','.tgfm-chart-card'];
         const saved=[];
         if(this.scrollContext===context && this.body.querySelectorAll) {
             for(const selector of selectors) {

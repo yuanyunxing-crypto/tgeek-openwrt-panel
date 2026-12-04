@@ -1,5 +1,11 @@
 #!/bin/sh
 set -eu
+if [ "$(id -u)" != 0 ]; then
+    if command -v unshare >/dev/null 2>&1 && unshare -Ur true 2>/dev/null; then exec unshare -Ur sh "$0" "$@"; fi
+    if command -v fakeroot >/dev/null 2>&1; then exec fakeroot sh "$0" "$@"; fi
+    echo 'Build under root, fakeroot or an unprivileged user namespace.' >&2
+    exit 1
+fi
 cd "$(dirname "$0")"
 OUT=${1:-$PWD}
 mkdir -p "$OUT"
@@ -10,7 +16,7 @@ cp -a root/. "$STAGE/"
 mkdir "$STAGE/CONTROL"
 cat > "$STAGE/CONTROL/control" <<'CONTROL'
 Package: luci-app-tgeek-panel
-Version: 1.7.0-1
+Version: 1.7.1-1
 Architecture: all
 Maintainer: TGEEK
 Section: luci

@@ -12,10 +12,10 @@ cd "$(dirname "$0")"
 mkdir -p root/lib/apk/packages
 printf '%s\n' '/etc/config/tgeek_egress' > root/lib/apk/packages/luci-app-tgeek-egress.conffiles
 printf '/etc/config/tgeek_egress %s\n' "$(sha256sum root/etc/config/tgeek_egress | cut -d ' ' -f 1)" > root/lib/apk/packages/luci-app-tgeek-egress.conffiles_static
-apk mkpkg --info 'name:luci-app-tgeek-egress' --info 'version:0.1.0-r1' \
+apk mkpkg --info 'name:luci-app-tgeek-egress' --info 'version:0.1.1-r1' \
  --info 'arch:noarch' --info 'maintainer:TGEEK' \
  --info 'description:Read-only automatic egress discovery and evidence-based routing inference for TGEEK Panel' \
  --info 'depends:luci-app-tgeek-panel luci-base rpcd-mod-file lua luci-lib-jsonc coreutils-timeout ip-full curl' \
  --script post-install:scripts/post-install --script post-upgrade:scripts/post-install \
  --script post-deinstall:scripts/post-deinstall \
- --files root --output luci-app-tgeek-egress-0.1.0-r1.apk
+ --files root --output luci-app-tgeek-egress-0.1.1-r1.apk

@@ -1,11 +1,11 @@
 const fs=require('fs'),assert=require('assert/strict');
 const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/view/tgeek/dashboard.js','utf8');
-const E=(tag,attrs,children)=>({tag,attrs:attrs||{},children,isConnected:true,replaceChildren(...c){this.children=c;}});
+const E=(tag,attrs,children)=>({tag,attrs:attrs||{},children,isConnected:true,querySelector(){return null;},replaceChildren(...c){this.children=c;}});
 const nodes=x=>Array.isArray(x)?x.flatMap(nodes):x&&typeof x==='object'?[x,...nodes(x.children)]:[];
 let tick,reads=0,t=10;
-const page=new Function('view','fs','poll','panel','E','document',source)(
+const page=new Function('view','fs','poll','panel','E','document','window',source)(
  {extend:x=>x},{exec:async()=>{reads++;return {code:0,stdout:JSON.stringify({firmware:'OpenWrt 25.12.6 r33311-test',uptime_seconds:86400,disks:[]})};}},
- {add:fn=>{tick=fn;}},{load:async()=>({output:'TGEEK_TIME\t'+t,stale:false}),diskDetails:()=>E('div',{},[]),render:()=>E('div',{},[])},E,{body:{classList:{add(){}}},hidden:false});
+ {add:fn=>{tick=fn;}},{renderExtras:()=>[],load:async()=>({output:'TGEEK_TIME\t'+t,stale:false}),diskDetails:()=>E('div',{},[]),render:()=>E('div',{},[])},E,{body:{classList:{add(){}}},hidden:false},{scrollX:0,scrollY:0,scrollTo(){}});
 (async()=>{
  const data=await page.load();const root=page.render(data);
  const all=nodes(root),uptime=all.find(x=>x.attrs.class==='tgeek-system-uptime');

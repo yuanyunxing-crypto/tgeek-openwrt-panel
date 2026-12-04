@@ -121,7 +121,7 @@ function M.restoreMasks(nft,ipt)
 end
 function M.build(s,lookup)
  s=s or {};local now=s.at or 0
- local out={version='0.1.0',sampled_at=now,status='ok',interfaces={},rules={},connections={},devices={},warnings={},capabilities=s.capabilities or {},limits={connections=128,conntrack=512,route_lookups=8},observed_supported=false,physical_topology=false}
+ local out={version='0.1.1',sampled_at=now,status='ok',interfaces={},rules={},connections={},devices={},warnings={},capabilities=s.capabilities or {},limits={connections=128,conntrack=512,route_lookups=8},observed_supported=false,physical_topology=false}
  local function warn(v) out.warnings[#out.warnings+1]=v end
  local routes={};for _,f in ipairs({4,6}) do
   for _,r in ipairs(M.routes(s['routes'..f],f)) do routes[#routes+1]=r end

@@ -1,3 +1,5 @@
+> **新版入口：** 已推出 **Panel 1.7.1 + Egress 0.1.1 主面板集成版**，出口信息直接进入原界面，并修复空记录页面报错。请优先使用[新版配套安装说明](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.7.1-Install.md)，两个包都需升级。下文保留 0.1.0 的历史说明和配置备份步骤。
+
 # TGEEK Egress 0.1.0 · OpenWrt 24 / 25 独立出口扩展
 
 基于 TGEEK Panel 1.7.0 的独立扩展，原面板保持 1.7.0。扩展包名 `luci-app-tgeek-egress`，只增加自己的页面、采集器、配置和 ACL，不覆盖原面板、OpenWrt、LuCI、主题或其他插件文件。原逻辑图谱保留，新功能位于独立页面，不把推算路径标成物理布线图。

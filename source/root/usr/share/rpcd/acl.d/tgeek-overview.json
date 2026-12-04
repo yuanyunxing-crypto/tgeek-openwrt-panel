@@ -16,6 +16,9 @@
         ],
         "/usr/libexec/tgeek-overview-oaf6": [
           "exec"
+        ],
+        "/usr/libexec/tgeek-egress-snapshot": [
+          "exec"
         ]
       }
     }

@@ -1,0 +1,30 @@
+const fs=require('fs'),assert=require('assert/strict');
+const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/overview.js','utf8');
+const helpers=new Function(source.slice(0,source.indexOf('return baseclass.extend({'))+'\nreturn {egressFor,egressSystemRows,egressUsable,exitCaption};')();
+const snapshot=()=>({status:'ok',sampled_at:Date.now()/1000,interfaces:[null,{name:'fiber_custom',device:'eth7.99',remark:'企业线',up:true,addresses:[null,{family:4,address:'192.0.2.1',prefix:24}],defaults:[null,{family:4,table:'main'}]}],devices:[null,{address:'192.168.1.2',exits:['eth7.99']}],connections:[null,{id:'proxy:1',source:'mihomo',device:'192.168.1.2',started_at:'s',status:'inferred',exit_device:'eth7.99',sampled_at:Date.now()/1000,reason:'当前路由计算',evidence:['五元组']},{id:'ct',source:'conntrack',device:'192.168.1.2',target:'203.0.113.8:443',protocol:'tcp',status:'inferred',exit_device:'eth7.99',sampled_at:Date.now()/1000,reason:'当前内核路由',evidence:['入口接口']} ]});
+let d=snapshot();
+assert.equal(helpers.egressFor({source:'oaf',ip:'192.168.1.2'},d).status,'pending','OAF must not borrow same-device WAN');
+assert.equal(helpers.egressFor({source:'proxy',ip:'192.168.1.2'},d).status,'pending','IP-only join forbidden');
+assert.equal(helpers.egressFor({source:'proxy',connectionId:'1',started:'new-start'},d).status,'pending','reused ID forbidden');
+assert.equal(helpers.egressFor({source:'proxy',connectionId:'1',started:'s'},d).device,'eth7.99');
+assert.equal(helpers.egressFor({source:'proxy',connectionId:'1',started:'s'},d,'RPC failed').stale,true);
+assert.equal(helpers.egressSystemRows(d).length,1);
+d.sampled_at-=120;assert.equal(helpers.egressSystemRows(d).length,0);
+assert.equal(helpers.egressFor({source:'proxy',connectionId:'1',started:'s'},d).status,'pending');
+const test=fs.readFileSync(__dirname+'/render.cjs','utf8');
+const setup=new Function('require','__dirname',test.slice(0,test.indexOf('(async()=>'))+'\nreturn setup;')(require,__dirname);
+const collect=n=>!n||typeof n!=='object'?[]:[n,...(Array.isArray(n.children)?n.children:[n.children]).flatMap(collect)];
+(async()=>{
+ const flags={proxy:true,oaf:true,dns:false,egressData:snapshot()};const x=setup(flags);x.addon.render();await x.addon.startup;await new Promise(setImmediate);
+ let nodes=collect(x.addon.body);
+ assert.ok(nodes.some(n=>n.attrs?.class==='tgfm-chart-card tgfm-egress-overview'));
+ assert.ok(nodes.some(n=>n.tag==='option'&&n.attrs.value==='system'));
+ assert.ok(nodes.some(n=>n.attrs?.class==='tgfm-egress-oaf-note'));
+ nodes.find(n=>n.tag==='select'&&n.attrs?.['aria-label']==='可用数据模块').attrs.change({target:{value:'system'}});
+ assert.equal(x.addon.source,'system');nodes=collect(x.addon.body);
+ assert.ok(nodes.some(n=>n.tag==='strong'&&n.children==='设备系统连接 Top 8'));
+ assert.ok(nodes.some(n=>n.attrs?.class==='tgfm-egress-judgment'&&n.children.includes('eth7.99')));
+ // A broken extension does not alter main provider frames or fabricated associations.
+ x.addon.egressData.sampled_at-=120;x.addon.draw();assert.ok(x.addon.frames.proxy.rows.length);assert.ok(x.addon.frames.oaf.rows.length);
+ console.log('PASS: integrated outlet cards, system source, OAF pending, strict ID/start joins, stale expiry, null nested records and original modules remain independent');
+})().catch(e=>{console.error(e);process.exitCode=1;});

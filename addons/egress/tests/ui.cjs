@@ -13,6 +13,7 @@ const sample=()=>({status:'ok',sampled_at:Date.now()/1000,interfaces:[{name:'cus
 let polls=[],calls=0,next=sample(),fail=false;
 const page=new Function('view','fs','poll','E','document','L','window',source)({extend:x=>x},{exec:async(path,args)=>{assert.equal(path,'/usr/libexec/tgeek-egress-snapshot');assert.deepEqual(args,[]);calls++;if(fail)throw Error();return {code:0,stdout:JSON.stringify(next)};}},{add:(fn,n)=>polls.push([fn,n])},E,global.doc={hidden:false},{url:p=>'/'+p},{scrollX:0,scrollY:500,scrollTo(){}});
 (async()=>{
+ const fixture=sample();fixture.interfaces.unshift(null);fixture.interfaces[1].addresses=[null,{family:4,address:'192.0.2.1'}];fixture.interfaces[1].defaults=[null,{family:4,table:'main'}];fixture.connections.unshift(null);fixture.devices.unshift(null);next=fixture;
  const tree=page.render(await page.load());assert.equal(polls[0][1],15);
  page.output.querySelectorAll('.tgeek-egress-scroll')[1].scrollTop=150;
  page.output.querySelectorAll('.tgeek-egress-scroll')[1].scrollLeft=77;

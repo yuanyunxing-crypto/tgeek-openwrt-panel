@@ -5,7 +5,8 @@
 
 const labels={inferred:'路由推算',pending:'待确认',observed:'已观测'};
 const roles={egress_candidate:'出口候选',tunnel:'VPN／隧道',upstream_next_hop:'桥接上联下一跳',internal_or_unknown:'内网／用途待确认',unknown:'用途待确认'};
-const items=v=>Array.isArray(v)?v:[];
+const items=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
+const records=v=>items(v).filter(x=>typeof x==='object'&&!Array.isArray(x));
 const str=v=>typeof v==='string'?v:'';
 const when=v=>Number.isFinite(v)?new Date(v*1000).toLocaleString():'未提供';
 function parse(r){if(!r||r.code!==0)throw Error('采集命令执行失败');const d=JSON.parse(r.stdout);if(!d||typeof d!=='object')throw Error('采集响应格式异常');return d;}
@@ -24,7 +25,7 @@ return view.extend({
   const reset=E('button',{class:'cbi-button',click:()=>{this.device='';this.deviceSelect.value='';this.draw(true);}},'返回全部设备');
   this.root=E('div',{class:'tgeek-egress'},[
    E('style',{},'.tgeek-egress{max-width:1440px;margin:auto}.tgeek-egress h2{font-size:20px}.tgeek-egress-controls{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.tgeek-egress-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.tgeek-egress-card{border:1px solid #d4dce7;border-radius:9px;padding:12px;overflow-wrap:anywhere}.tgeek-egress-card h3{margin:0 0 8px;font-size:15px}.tgeek-egress-card p{margin:5px 0}.tgeek-egress small{opacity:.8}.tgeek-egress-scroll{max-height:440px;overflow:auto;overscroll-behavior:contain;margin:10px 0;border:1px solid #d4dce7;border-radius:8px}.tgeek-egress table{width:100%;min-width:800px;border-collapse:collapse}.tgeek-egress td,.tgeek-egress th{padding:8px;text-align:left;border-bottom:1px solid #dce1e8;vertical-align:top;max-width:380px;overflow-wrap:anywhere}.tgeek-egress th{position:sticky;top:0;background:var(--background-color,#fff);color:var(--text-color,#334155)}.tgeek-egress-evidence{font-size:12px;min-width:260px}.tgeek-egress-warnings{border-left:3px solid #9c7a36;padding:5px 12px}.tgeek-egress-stale{color:#a6691d}.tgeek-egress details{margin:12px 0}.tgeek-egress summary{cursor:pointer}.tgeek-egress tbody tr:hover{background:rgba(80,110,160,.06)}'),
-   E('h2',{},'出口与连接 · TGEEK Egress 0.1.0'),
+   E('h2',{},'出口与连接 · TGEEK Egress 0.1.1'),
    E('p',{},'自动发现本机接口与路由；连接结果按证据展示。本页不修改网络、路由、防火墙或代理配置。'),
    E('div',{class:'tgeek-egress-controls'},[this.deviceSelect,source,reset,pause,refresh,E('a',{class:'cbi-button',href:L.url('admin/tgeek/egress_settings')},'显示备注与适配设置')]),
    this.notice,this.output]);
@@ -44,21 +45,21 @@ return view.extend({
   const old=this.output.querySelectorAll('.tgeek-egress-scroll');
   const positions=Array.from(old,n=>[n.scrollTop,n.scrollLeft]);
   const pageX=window.scrollX,pageY=window.scrollY;
-  const connections=expired?[]:items(d.connections);
+  const connections=expired?[]:records(d.connections);
   const filtered=connections.filter(r=>(!this.device||r.device===this.device)&&(this.source==='all'||r.source===this.source));
   this.notice.className=stale?'tgeek-egress-stale':'';
   this.notice.textContent=(stale?'过期／不可用 · ':'')+'采样时间：'+when(d.sampled_at)+' · '+(this.error||str(d.reason)||'每 15 秒按需采样；窗口隐藏或暂停时停止请求')+(expired?' · 过期超过 90 秒，连接结果已隐藏':'');
   const optionValue=this.device;
-  this.deviceSelect.replaceChildren(E('option',{value:''},'所有观测设备'),...items(d.devices).map(x=>E('option',{value:str(x.address)},str(x.address))));
-  if(optionValue&&!items(d.devices).some(x=>x.address===optionValue))this.deviceSelect.appendChild(E('option',{value:optionValue},optionValue+'（本轮未采到）'));
+  this.deviceSelect.replaceChildren(E('option',{value:''},'所有观测设备'),...records(d.devices).map(x=>E('option',{value:str(x.address)},str(x.address))));
+  if(optionValue&&!records(d.devices).some(x=>x.address===optionValue))this.deviceSelect.appendChild(E('option',{value:optionValue},optionValue+'（本轮未采到）'));
   this.deviceSelect.value=optionValue; // Keep a manual filter even when the device temporarily disappears.
-  const interfaces=items(d.interfaces).map(i=>{
+  const interfaces=records(d.interfaces).map(i=>{
    const title=str(i.remark)?str(i.remark)+' · '+str(i.name):str(i.name)||str(i.device);
    return E('section',{class:'tgeek-egress-card'},[
     E('h3',{},title),E('p',{},(stale?'上次状态：':'')+(i.up===true?'已连接':i.up===false?'未连接':'状态未知')+' · '+(roles[i.role]||roles.unknown)),
     E('p',{},'逻辑接口：'+str(i.name)+' · 设备：'+str(i.device)),E('p',{},'协议：'+(str(i.proto)||'未提供')+' · 类型：'+(str(i.kind)||'未提供')),
-    ...items(i.addresses).map(a=>E('p',{},'IPv'+a.family+'：'+str(a.address)+(Number.isFinite(a.prefix)?'/'+a.prefix:'')+' · '+str(a.scope))),
-    ...[4,6].map(f=>{const r=items(i.defaults).filter(x=>x.family===f);return E('p',{},'IPv'+f+' 默认路由：'+(r.length?r.map(x=>(x.table==='main'?'主路由表':'策略表 '+str(x.table))+(x.gateway?'，下一跳 '+x.gateway:'，点对点／未提供下一跳')+(Number.isFinite(x.metric)?'，metric '+x.metric:'')).join('；'):'本轮未发现'));}),
+    ...records(i.addresses).map(a=>E('p',{},'IPv'+a.family+'：'+str(a.address)+(Number.isFinite(a.prefix)?'/'+a.prefix:'')+' · '+str(a.scope))),
+    ...[4,6].map(f=>{const r=records(i.defaults).filter(x=>x.family===f);return E('p',{},'IPv'+f+' 默认路由：'+(r.length?r.map(x=>(x.table==='main'?'主路由表':'策略表 '+str(x.table))+(x.gateway?'，下一跳 '+x.gateway:'，点对点／未提供下一跳')+(Number.isFinite(x.metric)?'，metric '+x.metric:'')).join('；'):'本轮未发现'));}),
     E('small',{},'接口地址不是公网出口检测结果；运营商备注仅作显示。')]);
   });
   const state=r=>(stale?'过期 · ':'')+(labels[r.status]||labels.pending);
@@ -71,7 +72,7 @@ return view.extend({
     E('td',{class:'tgeek-egress-evidence'},[E('div',{},str(r.reason)),...items(r.evidence).map(v=>E('div',{},'· '+str(v))),...(Number.isFinite(r.ct_mark)?[E('div',{},'连接 ctmark：0x'+r.ct_mark.toString(16)+'（不等同数据包 mark）')]:[]),E('small',{},'采样：'+when(r.sampled_at))])
    ])):E('tr',{},E('td',{colspan:4},expired?'连接快照已过期，请刷新。':'暂无匹配连接；未经过本机或未采到的连接无法展示。')))
   ]));
-  const summaries=E('div',{class:'tgeek-egress-scroll'},(expired?[]:items(d.devices)).map(x=>E('p',{},str(x.address)+' · 推算路径设备：'+(items(x.exits).map(str).join(' / ')||'待确认')+' · 推算 '+(x.inferred||0)+' 条，待确认 '+(x.pending||0)+' 条')));
+  const summaries=E('div',{class:'tgeek-egress-scroll'},(expired?[]:records(d.devices)).map(x=>E('p',{},str(x.address)+' · 推算路径设备：'+(items(x.exits).map(str).join(' / ')||'待确认')+' · 推算 '+(x.inferred||0)+' 条，待确认 '+(x.pending||0)+' 条')));
   const mode=d.mode||{},mwan=d.mwan||{},cap=d.capabilities||{},collection=d.collection||{};
   const notes=E('details',{},[E('summary',{},'能力检测与识别边界'),
    E('p',{},'IPv4 转发：'+(mode.ipv4_forwarding?'开启':'关闭／未知')+' · IPv6 转发：'+(mode.ipv6_forwarding?'开启':'关闭／未知')),
