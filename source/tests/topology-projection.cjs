@@ -35,7 +35,7 @@ assert.ok(physical.map.has('view:upstream:if:portW'));assert.equal(JSON.stringif
 for(const width of [320,480,768,1280,1920]){
  const l=layoutNodes(nodes,'',false,order,width,false,true);assert.equal(new Set(l.nodes.map(n=>n.x+':'+n.y)).size,l.nodes.length);for(const n of l.nodes)assert.ok(n.x>=64&&n.y>=33&&n.x+64<=l.width&&n.y+49<=l.height,'no card clipped');
 }
-assert.ok(source.includes('ResizeObserver'));assert.ok(source.includes('height:100dvh'));assert.ok(source.includes('(height-18)/this.layout.height'));
+assert.ok(source.includes('ResizeObserver'));assert.ok(source.includes('height:100dvh'));assert.ok(source.includes('w/layout.width'));assert.ok(source.includes('tgeek-nettop-surface'));assert.ok(source.includes('overflow:auto'));
 const trunk=structuredClone(nodes);trunk.find(n=>n.id==='if:br-local').info.transport_vlans=[1];trunk.find(n=>n.id==='if:dial').info.transport_vlans=[2];trunk.find(n=>n.id==='if:dial').info.physical_ports=['portL'];trunk.find(n=>n.id==='sw').info.local_attachments=[{local_interface:'if:portL',switch_port:'uplinkL',vlans:[1,2]}];
 const trunkLayout=layoutNodes(trunk,'',false,order,1600,false,true);assert.equal(trunkLayout.map.get('sw:vlan:2').parent,'if:dial','known VLAN tags disambiguate a shared physical trunk');assert.equal(trunkLayout.map.get('sw:vlan:1').parent,'sw');
-console.log('PASS: source immutability, actual NIC/PPP ownership, one shared chassis with separate WAN/LAN VLAN evidence, Docker peers/endpoints, AP precedence, no unknown lane, idle port pruning, narrow/wide non-overlapping geometry and both-axis viewport fit');
+console.log('PASS: source immutability, actual NIC/PPP ownership, one shared chassis with separate WAN/LAN VLAN evidence, Docker peers/endpoints, AP precedence, no unknown lane, idle port pruning, narrow/wide non-overlapping geometry and width-first viewport fit and scrolling');

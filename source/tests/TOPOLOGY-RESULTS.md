@@ -1,22 +1,22 @@
-# Panel 1.9.0 verification
+# Panel 1.9.1 viewport verification
 
-Baseline: main commit `4b2c5be136cfc3dd6c0f78d22d8e16d5f83fc899` (Panel 1.8.3). Only TGEEK-owned files changed. The retired Egress extension remains retired; no additional menu or native LuCI/theme/network/AP/switch changes.
+Baseline: `c2a995f52919841766a3f25f4eda78a314ae4480` (1.9.0). This patch changes TGEEK's dashboard/topology frontend only; collector, network configuration and optional adapter behavior are unchanged.
 
-Automated host checks, with simulated router/device inputs:
+The previous tests incorrectly retained the 1440px outer cap. The new regression removes that expectation and verifies the actual dashboard rule has no fixed maximum. At 1600px available content width, hardware cards flow into four columns and application chart cards into one row; narrower windows retain responsive stacking without replacing module nodes.
 
-- 17 Node scripts: existing hardware/PVE/network/OAF/Mihomo/MosDNS rendering, current-rate selection, persistent module mounting, device filters, two-layer scroll preservation, scrolling while requests are pending, hidden/pause/collapse gates, stale expiry.
-- Topology DOM doubles: null/cycle handling, text-only external data, query ancestors, peer LAN/WAN/Docker/tunnel branches, source immutability, physical PPP/bridge-to-NIC ownership without self-parent cycles, one chassis with separate VLAN roles, explicit trunk VLAN disambiguation, management IP, AP association stronger than FDB downstream, hidden unlocated/idle ports, geometry at 320/480/768/1280/1920 widths.
-- Fullscreen DOM doubles: modal/fallback, Esc, focus/body overflow restoration, repeated entry and delayed close isolation, refresh/scroll retention, ResizeObserver callback refitting width and height, manual zoom preserving graph coordinate space on resize. CSS viewport/container sizing inspected; no browser layout engine was available.
-- Lua 5.1 syntax and pure fixtures: local bridge/VLAN/PPPoE, non-main default routes, sysfs-backed NIC resolution, virtual NIC qualification, IPv4/IPv6 prefix fallback, private/CGNAT/invalid-IP exclusion, device hints, VLAN FDB-ID/VID and bridgePort/ifIndex distinction, ambiguous VID suppression, shared-switch dual attachments, LLDP hierarchy and FDB ambiguity/limits.
-- Actual normalizer with a test-only dkjson shim: missing/failing optional reads, nulls, Docker raw secret stripping, target validation and bounded worker reads. Actual shell SNMP worker tested with a fake CLI: nine fixed subtrees, snmpwalk fallback, credential-free argv, private auth config removed. No SNMP packets sent.
-- Actual optional Lua collectors tested with fake curl: external lookup off by default, only public addresses queried, 24h ownership cache, fixed Linksys/ASUS read actions, 60s authentication cache, stale AP association exclusion, raw secret/token redaction, configuration/URL/header injection rejection and temp cleanup. No vendor/RIPEstat requests or real credentials used in these tests.
-- IPK archive format, conffiles, full payload equality with APK and source, root ownership, 0600 for switches.json/access-points.json/topology.json. Real apk-tools v3 isolated install from 1.8.3 → 1.9.0, synthetic 1.9.1 upgrade preserves modified three configs, then uninstall removes collector/UI and retains modified config. Dependencies synthetic and package scripts disabled; no router services executed.
+18 Node regression scripts pass. New viewport fixtures cover 360/1024/1440/1920/2560/3440 CSS-pixel widths, near-full horizontal occupation, readable width-first zoom without using height as a shrink constraint, natural vertical overflow, more than six columns on wide monitors, source graph immutability, distinct node positions, and a Docker network lacking its carrier retaining unrelated router branches. Existing fullscreen/Esc, resize/manual zoom, refresh scroll, device filtering and hardware/PVE/OAF/Mihomo/MosDNS regressions pass.
 
-Not validated: actual OpenWrt 24/25 or ARM64 installs, SKS7300-8GPY4XGS / RG-NBS3100-48GT4SFP-P-E MIB responses, Docker daemon communication, Linksys 5300 / ASUS 3.0.0.6.102 firmware-specific APIs, real browser visual rendering. No claim of complete physical cabling, manufacturer/model accuracy from hostnames, or per-connection WAN egress.
+The fullscreen body now has an explicit flex wrapper and measured remaining height, avoiding reliance on the native details element's anonymous content box. The scrollable surface has explicit pixel width/height; zoom is allowed up to 400%, preserving its center and exposing overflow on both axes. Normal canvas height follows the window and shrinks for short content.
 
-ASUS/Linksys are optional experimental capability attempts. Missing authentication/API fields/current unique association causes downgrade, not guessed Wi-Fi/Mesh links. An ASN holder is an address ownership reference, not the contracted broadband operator or actual connection exit.
+Browser visual validation was attempted but the browser security policy rejected local file URLs. No local-file workaround was used. Native CSS rendering, scrollbars and specific LuCI theme integration remain to be verified on the user's browser/router. The Node DOM double and geometry tests are not an actual browser visual pass.
 
-Reproduce from source/:
+An optional standalone fixture can be generated and opened manually in an ordinary local browser; it uses production rendering code with synthetic records and no network/RPC:
+
+```sh
+node tests/browser-fixture.js /tmp/tgeek-panel-fixture.html
+```
+
+The prior model/normalizer and fake CLI/API checks, Lua 5.1 syntax, isolated APK upgrade/config retention/uninstall and IPK/APK complete payload/ownership checks remain applicable and are rerun for this release. Runtime uses luci.jsonc; Node/Python/dkjson are only test tools. Actual OpenWrt 24/25, ARM64, switch/AP/Docker communication and complete physical cabling are not asserted.
 
 ```sh
 for t in tests/*.cjs; do node "$t" || exit 1; done
@@ -25,8 +25,5 @@ lua tests/topology-networks.lua
 lua tests/topology-evidence.lua
 python3 tests/topology-normalize.py /path/to/lua /path/to/dkjson.lua
 python3 tests/topology-optional.py /path/to/lua /path/to/dkjson.lua
-# Build packages; isolated package test needs root or unshare -Ur and apk-tools v3
-python3 tests/packages.py /path/to/apk /path/to/1.8.3.apk
+python3 tests/packages.py /path/to/apk /path/to/1.9.0.apk
 ```
-
-Runtime uses luci.jsonc and LuCI JS; Node/Python/dkjson are test-only. No credentials included in source or release fixtures.

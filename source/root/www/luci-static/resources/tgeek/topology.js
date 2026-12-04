@@ -44,7 +44,7 @@ function projectNodes(input,logicalView){
   const docker=nodes.filter(n=>n.kind==='docker_network');
   if(docker.length){
    add({id:'view:docker',parent:'router',kind:'docker_service',label:'Docker',state:'sampled',link:'membership',info:{sources:['本机 Docker 网络清单']},evidence:'宿主逻辑组件；外网出口由目标、路由与代理决定'});
-   for(const n of docker){const original=n.parent;carriers.add(original);n.info.sampled_parent=original;n.parent='view:docker';if(docker.filter(d=>(d.info.sampled_parent||d.parent)===original).length===1)for(const c of children(original))if(c.kind!=='docker_network')c.parent=n.id;}
+   for(const n of docker){const original=n.parent;carriers.add(original);n.info.sampled_parent=original;n.parent='view:docker';if(original!=='router'&&map.get(original)?.device&&docker.filter(d=>(d.info.sampled_parent||d.parent)===original).length===1)for(const c of children(original))if(c.kind!=='docker_network')c.parent=n.id;}
   }
   // A physical NIC with one logical owner can attach its observed downstreams
   // to that owner. A trunk with several logical owners is never guessed.
@@ -117,9 +117,10 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  function measure(n,budget){
   const source=children.get(n.id)||[];
   if(!source.length)return {n,kids:[],width:154,height:82};
-  const cols=Math.max(1,Math.min(source.length,6,Math.floor((budget-24)/154))),wrap=source.length>cols;
-  const weights=source.map(c=>Math.sqrt(count(c))),total=weights.reduce((a,b)=>a+b,0);
-  const kids=source.map((c,i)=>measure(c,Math.max(154,(budget-(wrap?24:0))*(wrap?1/cols:weights[i]/total))));
+  const cols=Math.max(1,Math.min(source.length,Math.floor((budget-24)/154))),wrap=source.length>cols;
+  const weights=source.map(c=>count(c)),total=weights.reduce((a,b)=>a+b,0);
+  const spare=Math.max(0,budget-source.length*154);
+  const kids=source.map((c,i)=>measure(c,wrap?Math.max(154,(budget-24)/cols):154+spare*weights[i]/total));
   const widths=Array(cols).fill(0),heights=[];
   kids.forEach((child,i)=>{const col=i%cols,row=Math.floor(i/cols);widths[col]=Math.max(widths[col],child.width);heights[row]=Math.max(heights[row]||0,child.height);});
   return {n,kids,wrap,cols,widths,heights,width:Math.max(154,widths.reduce((a,b)=>a+b,0)+(wrap?24:0)),height:112+heights.reduce((a,b)=>a+b,0)+Math.max(0,heights.length-1)*24};
@@ -134,6 +135,20 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  place(tree,20,36);
  const extraEdges=[];if(!logicalView)for(const sw of nodes.filter(n=>n.kind==='switch'))for(const a of records(sw.info.local_attachments))if(positioned.has(a.local_interface)&&positioned.has(a.switch_port))extraEdges.push({from:a.local_interface,to:a.switch_port,label:'动态端口下游'+(arr(a.vlans).length?' · VLAN '+arr(a.vlans).join('/'):'')});
  return {extraEdges,nodes:[...positioned.values()],width:Math.max(320,tree.width+40),height:Math.max(240,tree.height+54),map:positioned,zones:[{x:8,y:8,width:tree.width+24,height:tree.height+38,label:logicalView?'逻辑接入 · 按真实采集关系展开':'物理接口与端口下游 · 按证据展开'}],hiddenVirtual:suppressed.size,hiddenUnlocated:unlocated.size,hiddenIdlePorts:idlePorts.size};
+}
+// Width is the primary fit constraint. Height guides packing, never squeezes
+// the whole graph into tiny nodes; overflow remains scrollable on both axes.
+function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView){
+ const w=Math.max(280,width-22),h=Math.max(180,height-18);
+ let best;
+ for(const factor of [.65,.85,1,1.2,1.5,1.9,2.5]){
+  const budget=Math.max(320,w*factor),layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView);
+  const zoom=Math.min(2,w/layout.width),renderedHeight=layout.height*zoom;
+  const overflow=Math.max(0,renderedHeight/h-1),fill=Math.min(1,renderedHeight/h),widthFill=Math.min(1,layout.width*zoom/w);
+  const score=Math.min(1.1,zoom)*(0.92+0.08*fill)*widthFill/(1+overflow*0.13);
+  if(!best||score>best.score)best={layout,zoom,budget,score};
+ }
+ return best;
 }
 function svg(tag,attrs,children){
  const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -154,13 +169,14 @@ return baseclass.extend({
   this.virtualButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>{this.showVirtual=!this.showVirtual;this.virtualButton.textContent=this.showVirtual?'收起虚拟接口':'显示虚拟接口';this.virtualButton.setAttribute('aria-pressed',String(this.showVirtual));this.draw(true);}},'显示虚拟接口');
   this.fullscreenButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>this.toggleFullscreen()},'全屏查看');
   this.foldButton=E('button',{class:'cbi-button',click:()=>{this.hideClients=!this.hideClients;this.foldButton.textContent=this.hideClients?'展开终端':'收起终端';this.draw(true);}},'收起终端');
-  this.details=E('details',{open:''},[E('summary',{},'网络拓扑 · 自动发现'),
-   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应画布'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新')]),
+  this.content=E('div',{class:'tgeek-nettop-content'},[
+   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新')]),
    this.message,this.viewport,this.detail,
    E('small',{class:'tgeek-nettop-legend'},'实线：本机接口归属、LLDP 或动态端口下游；点线：无线关联；虚线：网段/管理接入推测。加深线条表示该接口采样有流量；端口下游不等于终端物理直连。'),
-   E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.0-Install.md#switch',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
+   E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.1-Install.md#switch',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
+  this.details=E('details',{open:''},[this.heading=E('summary',{},'网络拓扑 · 自动发现'),this.content]);
   this.root=E('section',{class:'tgeek-nettop'},[
-   E('style',{},'.tgeek-nettop{border:1px solid #d4dce7;border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop-fullscreen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:#fff;color:#334155;z-index:2147483647;overflow:auto}.tgeek-nettop-fullscreen::backdrop{background:#fff}.tgeek-nettop-fullscreen>.tgeek-nettop{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;margin:0}.tgeek-nettop-fullscreen>.tgeek-nettop>details[open]{display:flex;flex-direction:column;min-height:0;flex:1}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{flex:1;height:auto!important;min-height:140px}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:90px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-notes{max-height:100px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-toolbar{flex-shrink:0;max-height:24dvh;overflow:auto;margin:6px 0}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-legend{max-height:32px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:min(90px,15dvh)}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:0;width:min(100%,280px);box-sizing:border-box;flex:1 1 180px}.tgeek-nettop-toolbar button{max-width:100%;white-space:normal}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:clamp(300px,62vh,820px);height:clamp(300px,62dvh,820px);width:100%;min-width:0;box-sizing:border-box;overflow:auto;position:relative;border:1px solid #e0e7f0;border-radius:9px;background:#fff;overscroll-behavior:contain;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-viewport svg{display:block;margin:0 auto;max-width:none!important}.tgeek-nettop-detail{border:1px solid #e0e7f0;border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:#2f5496;stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{height:clamp(280px,60vh,620px)}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
+   E('style',{},'.tgeek-nettop{border:1px solid #d4dce7;border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop-fullscreen{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:#fff;color:#334155;z-index:2147483647;overflow:auto}.tgeek-nettop-fullscreen::backdrop{background:#fff}.tgeek-nettop-fullscreen>.tgeek-nettop{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;margin:0}.tgeek-nettop-fullscreen>.tgeek-nettop>details[open]{display:block;height:100%;min-height:0}.tgeek-nettop-fullscreen .tgeek-nettop-content{height:calc(100dvh - 74px);display:flex;flex-direction:column;min-height:0;width:100%}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{flex:1 1 0;height:0!important;min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:90px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-notes{max-height:100px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-toolbar{flex-shrink:0;max-height:24dvh;overflow:auto;margin:6px 0}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-legend{max-height:32px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:min(90px,15dvh)}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:0;width:min(100%,280px);box-sizing:border-box;flex:1 1 180px}.tgeek-nettop-toolbar button{max-width:100%;white-space:normal}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:var(--tgeek-nettop-height,calc(100vh - 240px));height:var(--tgeek-nettop-height,calc(100dvh - 240px));min-height:280px;width:100%;min-width:0;box-sizing:border-box;overflow:auto;position:relative;border:1px solid #e0e7f0;border-radius:9px;background:#fff;overscroll-behavior:contain;scrollbar-gutter:stable;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-content{min-width:0}.tgeek-nettop-content>[role="status"]{flex-shrink:0;max-height:36px;overflow:auto}.tgeek-nettop-surface{position:relative;min-width:100%;min-height:100%}.tgeek-nettop-viewport svg{display:block;margin:0;max-width:none!important}.tgeek-nettop-detail{border:1px solid #e0e7f0;border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:#2f5496;stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{min-height:260px}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
   this.observeSize();
   this.details.addEventListener('toggle',()=>{if(this.details.open&&!document.hidden)this.refresh();});
   poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh();},30);
@@ -205,19 +221,36 @@ return baseclass.extend({
   if(typeof shell.close==='function'&&shell.open)shell.close();shell.remove();
   if(this.pageOverflow.value)document.body.style.setProperty('overflow',this.pageOverflow.value,this.pageOverflow.priority);else document.body.style.removeProperty('overflow');
   this.fullscreenButton.textContent='全屏查看';this.fullscreenButton.setAttribute('aria-pressed','false');this.fullscreenButton.focus({preventScroll:true});
-  this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.resizeCanvas(true);
+  this.content.style.removeProperty('height');this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.resizeCanvas(true);
  },
  observeSize(){
   this.onResize=()=>this.resizeCanvas();
   if(typeof ResizeObserver!=='undefined'){this.sizeObserver=new ResizeObserver(this.onResize);this.sizeObserver.observe(this.viewport);}
-  else if(typeof window!=='undefined')window.addEventListener('resize',this.onResize);
+  if(typeof window!=='undefined')window.addEventListener('resize',this.onResize);
+ },
+ sizeFullscreen(){
+  if(!this.fullscreenShell||!this.root.getBoundingClientRect)return;
+  const root=this.root.getBoundingClientRect(),content=this.content.getBoundingClientRect();
+  const h=Math.max(100,Math.floor(root.bottom-content.top-14));
+  if(this.content.style.height!==h+'px')this.content.style.height=h+'px';
+ },
+ canvasSize(){
+  const width=this.viewport.clientWidth||900;
+  const height=this.fullscreenShell?(this.viewport.clientHeight||390):typeof window!=='undefined'?Math.max(280,window.innerHeight-240):(this.viewport.clientHeight||390);
+  return {width,height};
  },
  resizeCanvas(force=false){
+  this.sizeFullscreen();
   const w=this.viewport.clientWidth,h=this.viewport.clientHeight;if(!w||!h)return;
   const old=this.viewportSize;if(!force&&old&&old.w===w&&old.h===h)return;this.viewportSize={w,h};
   if(!this.layout)return;
   if(this.autoFit)this.draw(true);
-  else{const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();if(old){this.viewport.scrollLeft=Math.max(0,left+(old.w-w)/2);this.viewport.scrollTop=Math.max(0,top+(old.h-h)/2);}}
+  else{
+   if(old&&old.w===w&&old.h===h){const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;return;}
+   const offset=this.surfaceOffset||{x:0,y:0};
+   const x=(this.viewport.scrollLeft+(old?old.w:w)/2-offset.x)/this.zoom,y=(this.viewport.scrollTop+(old?old.h:h)/2-offset.y)/this.zoom;
+   this.paint();this.viewport.scrollLeft=Math.max(0,x*this.zoom+this.surfaceOffset.x-w/2);this.viewport.scrollTop=Math.max(0,y*this.zoom+this.surfaceOffset.y-h/2);
+  }
  },
  async refresh(){
   if(this.busy||Date.now()-this.lastAttempt<30000)return;this.busy=true;this.lastAttempt=Date.now();
@@ -236,9 +269,12 @@ return baseclass.extend({
   for(const n of nodes)if(!this.order.has(n.id))this.order.set(n.id,this.nextOrder++);
   if(this.order.size>2048){const ids=new Set(nodes.map(n=>n.id));for(const id of this.order.keys())if(!ids.has(id))this.order.delete(id);}
   const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
-  if(autoFit||this.autoFit||!this.layoutWidth)this.layoutWidth=this.viewport.clientWidth||1200;
-  this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth,this.showVirtual,this.logicalView);
-  this.paint();if(autoFit)this.fit();else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
+  if(autoFit||!this.layout){
+   this.autoFit=true;const size=this.canvasSize(),choice=adaptiveLayout(nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView);
+   this.layout=choice.layout;this.layoutWidth=choice.budget;this.zoom=choice.zoom;
+   if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
+  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView);
+  this.paint();if(autoFit){this.viewport.scrollLeft=0;this.viewport.scrollTop=0;}else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
   if(!nodes.some(n=>n.id===this.selected))this.selected='router';this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};
   this.notes.replaceChildren(...arr(this.data.warnings).map(w=>E('small',{},text(w))),E('small',{},'显示 '+this.layout.nodes.length+' 个图示节点 · 采集节点 '+nodes.length+' 个'+(this.layout.hiddenIdlePorts?' · 已收起 '+this.layout.hiddenIdlePorts+' 个未关联终端的交换机端口':'')+(this.layout.hiddenUnlocated?' · 未定位已收起 '+this.layout.hiddenUnlocated+' 个节点':'')+(this.layout.hiddenVirtual?' · 已收起 '+this.layout.hiddenVirtual+' 个虚拟/隧道节点':'')+(this.data.partial?' · 部分数据达到采集上限':'')),...Object.keys(cap).sort().map(k=>E('small',{},k+'：'+(cap[k]?'本轮可读':'未提供／不可用'))));
@@ -270,18 +306,21 @@ return baseclass.extend({
    const select=()=>{this.selected=n.id;const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.showDetail();};
    g.addEventListener('click',select);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});drawing.appendChild(g);
   }
-  this.viewport.replaceChildren(drawing);
+  const w=this.viewport.clientWidth||900,h=this.viewport.clientHeight||390,rw=Math.ceil(l.width*z),rh=Math.ceil(l.height*z);
+  this.surfaceOffset={x:Math.max(0,(w-rw)/2),y:Math.max(0,(h-rh)/2)};
+  drawing.setAttribute('style','position:absolute;left:'+this.surfaceOffset.x+'px;top:'+this.surfaceOffset.y+'px;width:'+rw+'px;height:'+rh+'px');
+  this.viewport.replaceChildren(E('div',{class:'tgeek-nettop-surface',style:'width:'+Math.max(w,rw)+'px;height:'+Math.max(h,rh)+'px'},[drawing]));
  },
  fit(){
-  if(!this.layout)return;this.autoFit=true;
-  const width=this.viewport.clientWidth||900,height=this.viewport.clientHeight||390;
-  this.zoom=Math.max(.005,Math.min(1.3,(width-22)/this.layout.width,(height-18)/this.layout.height));this.paint();
-  this.viewport.scrollTop=0;this.viewport.scrollLeft=0;
+  if(!this.data)return;this.autoFit=true;this.draw(true);
  },
  scale(delta){
   if(!this.layout)return;
-  this.autoFit=false;const old=this.zoom,left=this.viewport.scrollLeft,top=this.viewport.scrollTop,w=this.viewport.clientWidth||900,h=this.viewport.clientHeight||390;
-  this.zoom=Math.max(.12,Math.min(2,this.zoom+delta));this.paint();this.viewport.scrollLeft=(left+w/2)/old*this.zoom-w/2;this.viewport.scrollTop=(top+h/2)/old*this.zoom-h/2;
+  this.autoFit=false;
+  const old=this.zoom,w=this.viewport.clientWidth||900,h=this.viewport.clientHeight||390,pad=this.surfaceOffset||{x:0,y:0};
+  const x=(this.viewport.scrollLeft+w/2-pad.x)/old,y=(this.viewport.scrollTop+h/2-pad.y)/old;
+  this.zoom=Math.max(.12,Math.min(4,this.zoom+delta));this.paint();
+  this.viewport.scrollLeft=Math.max(0,x*this.zoom+this.surfaceOffset.x-w/2);this.viewport.scrollTop=Math.max(0,y*this.zoom+this.surfaceOffset.y-h/2);
  },
  showDetail(){
   const n=this.layout&&this.layout.map.get(this.selected);if(!n){this.detail.replaceChildren(E('span',{},'点击节点查看来源与连接依据'));return;}

@@ -1,10 +1,10 @@
-# TGEEK Panel 1.9.0 source
+# TGEEK Panel 1.9.1 source
 
 同一源码生成 OpenWrt 24 的 IPK 和 25 的 APK（all/noarch，目标 x86/64、ARM64，实机待验证）。
 
-[安装、备份和回滚](../TGEEK-Panel-1.9.0-Install.md) · [验证范围](tests/TOPOLOGY-RESULTS.md)
+[安装、备份和回滚](../TGEEK-Panel-1.9.1-Install.md) · [验证范围](tests/TOPOLOGY-RESULTS.md)
 
-- 主面板及全屏拓扑按实际容器和浏览器宽高适配；手动缩放、画布位置、设备筛选及原有内外刷新保持。
+- 移除监控页最外层 1440px 宽度上限；宽屏按可用空间平铺硬件与应用卡片。普通与全屏拓扑均先适应宽度，再自然排列高度；手动缩放、画布位置、设备筛选及原有内外刷新保持。
 - 以 netifd、内核所有表的默认路由、设备下层和 sysfs 网卡证据识别接口；不写死 eth0/eth1、接口名或表编号。不提供每条连接实际 WAN 识别。
 - 逻辑图中 LAN、WAN、Docker 和已采集隧道同级。明确的本机接口归属为实线。物理接口图按实际设备网卡展开，虚拟机网卡不冒充宿主物理口。
 - 唯一 MAC/VLAN/FDB-ID/bridgePort/ifIndex 对应时，把终端放入实际 VLAN 和端口。共享交换机只显示一个机箱；WAN VLAN 切片可显示在 WAN 下，保留所属交换机说明。

@@ -47,9 +47,9 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  const root=component.render();assert.equal(component.render(),root);await component.startup;assert.equal(calls,1);assert.ok(component.layout);
  const host=E('main',{},[root]);document.body.appendChild(host);
  component.autoFit=true;component.viewport.clientWidth=1000;component.viewport.clientHeight=700;resize();
- assert.ok(component.layout.width*component.zoom<=978.1);assert.ok(component.layout.height*component.zoom<=682.1,'fit must use height and width');
+ assert.ok(component.layout.width*component.zoom<=978.1);assert.ok(component.layout.height*component.zoom>0,'height flows independently of width fit');
  component.viewport.clientWidth=480;component.viewport.clientHeight=300;resize();
- assert.ok(component.layout.width*component.zoom<=458.1);assert.ok(component.layout.height*component.zoom<=282.1,'shrinking browser refits both axes');
+ assert.ok(component.layout.width*component.zoom<=458.1);assert.ok(component.layout.height*component.zoom>0,'tall content stays scrollable instead of squeezing the width');
  component.autoFit=false;component.zoom=.8;component.viewport.scrollLeft=120;component.viewport.scrollTop=100;
  const frozenWidth=component.layoutWidth;component.viewport.clientWidth=700;component.viewport.clientHeight=390;resize();
  assert.equal(component.zoom,.8);assert.equal(component.layoutWidth,frozenWidth,'manual zoom keeps graph coordinates through browser resize');
@@ -70,5 +70,5 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  component.lastAttempt=0;document.hidden=true;await callback();assert.equal(calls,2);document.hidden=false;component.paused=true;await callback();assert.equal(calls,2);component.paused=false;component.details.open=false;await callback();assert.equal(calls,2);component.details.open=true;
  failed=true;await component.refresh();assert.equal(calls,3);assert.ok(component.message.textContent.includes('过期'));assert.ok(component.layout);
  component.data.sampled_at=Date.now()/1000-200;component.draw();assert.equal(component.viewport.children[0].tag,'p');assert.equal(component.detail.children.length,0);
- console.log('PASS: topology cycles/nulls, search ancestors, collapse, injection-safe SVG text, both scroll axes during refresh, zoom, hidden/pause/closed gates and stale expiry; fullscreen entry/exit/Escape, refresh state, fallback, repeated entry and body style restoration');
+ console.log('PASS: topology cycles/nulls, search ancestors, collapse, injection-safe SVG text, both scroll axes during refresh, width-first zoom/resize, hidden/pause/closed gates and stale expiry; fullscreen entry/exit/Escape, refresh state, fallback, repeated entry and body style restoration');
 })().catch(e=>{console.error(e);process.exitCode=1;});
