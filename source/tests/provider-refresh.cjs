@@ -1,0 +1,27 @@
+const fs=require('fs'),assert=require('assert/strict');
+const testSource=fs.readFileSync(__dirname+'/render.cjs','utf8');
+const setup=new Function('require','__dirname',testSource.slice(0,testSource.indexOf('(async()=>'))+'\nreturn setup;')(require,__dirname);
+const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/overview.js','utf8');
+const frame=new Function(source.slice(0,source.indexOf('return baseclass.extend({'))+'\nreturn providerFrame;')();
+(async()=>{
+ const flags={oaf:true,proxy:true,dns:true,falseOafDiscovery:true};const a=setup(flags);
+ a.addon.render();await a.addon.startup;await a.addon.refresh();
+ assert.equal(a.addon.rows.length,2,'successful OAF overrides false discovery');
+ flags.oafTimeout=true;await a.addon.refresh();
+ assert.equal(a.addon.rows.filter(r=>r.source==='oaf').length,1);
+ assert.equal(a.addon.frames.oaf.status,'stale');assert.equal(a.addon.frames.proxy.status,'ok');
+ assert.equal(a.addon.dns.visible,true);assert.ok(a.addon.status.includes('上次有效数据'));
+ flags.proxyTimeout=true;flags.dnsTimeout=true;await a.addon.refresh();
+ assert.equal(a.addon.rows.length,2);assert.equal(a.addon.frames.proxy.status,'stale');
+ assert.ok(a.addon.rows.filter(r=>r.source==='proxy').every(r=>r.ur===null&&r.dr===null));
+ assert.equal(a.addon.dns.stale,true);assert.equal(a.addon.dns.qps,null);
+ assert.ok(!a.addon.dns.metrics.some(m=>/QPS/i.test(m[0])));
+ flags.oafTimeout=false;flags.proxyTimeout=false;flags.dnsTimeout=false;await a.addon.refresh();
+ assert.equal(a.addon.frames.oaf.status,'ok');assert.equal(a.addon.frames.proxy.status,'ok');assert.ok(!a.addon.dns.stale);
+ const first=frame(null,'ok',[{ur:3,dr:4}],1000);
+ assert.equal(frame(first,'error',[],2000).rows[0].ur,null);
+ assert.equal(frame(first,'error',[],92000).rows.length,0,'stale cache expires after 90 seconds');
+ assert.equal(frame(first,'ok',[],2000).rows.length,0,'valid empty frame clears immediately');
+ assert.equal(frame(first,'absent',[],2000).seen,false);
+ console.log('PASS: repeated 24 refresh, false detection override, independent provider failure, stale QPS/rate suppression, recovery, valid-empty and expiry');
+})().catch(e=>{console.error(e);process.exitCode=1;});

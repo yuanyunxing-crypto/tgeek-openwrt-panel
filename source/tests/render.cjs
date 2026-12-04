@@ -1,0 +1,51 @@
+const fs=require('fs'),assert=require('assert/strict');
+class Node {constructor(tag){this.tag=tag;this.children=[];this.style={};this.isConnected=true;this.open=false;this.handlers={};} appendChild(n){this.children.push(n);return n;} setAttribute(){} addEventListener(k,f){this.handlers[k]=f;} replaceChildren(...c){this.children=c;}}
+const E=(tag,attrs,children)=>{const n=new Node(tag);n.attrs=attrs||{};n.open=Object.hasOwn(n.attrs,'open');n.children=children||[];return n;};
+const collect=n=>typeof n==='object'&&n?[n,...(Array.isArray(n.children)?n.children:n.children?[n.children]:[]).flatMap(collect)]:[];
+const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/overview.js','utf8');
+function setup(flags){
+ const document={hidden:false,createElementNS:(ns,t)=>new Node(t),createTextNode:t=>({text:String(t)})};
+ let calls=0,callback;const timers=[];
+ const request={get:async(url)=>{calls++;assert.ok(url.startsWith('/admin/services/oaf/api/'));if(!flags.oaf)throw Error('OAF HTTP 404');if(flags.oafTimeout)throw Error('request timeout');return {ok:true,json:()=>url.includes('active_users')?{users:[{mac:'AA',ip:'192.168.1.2',hostname:'PC'}]}:{list:[{mac:'AA',name:'Chat'}],total_num:1}};}};
+ const backend={exec:async(path,args)=>{calls++;assert.deepEqual(args,[]);
+  if(path==='/usr/libexec/tgeek-overview-status')return {code:0,stdout:JSON.stringify({nikki:!!flags.proxy,oaf:flags.falseOafDiscovery?false:!!flags.oaf,mosdns:!!flags.dns,stats:flags.dns&&!flags.dnsTimeout?{total_queries:40,cached_queries:20,qps:2}:null,top:flags.dns&&!flags.dnsTimeout?{top_domains:[{domain:'example.test',count:9}]}:null})};
+  assert.equal(path,'/usr/libexec/tgeek-overview-proxy');return {code:0,stdout:JSON.stringify(flags.proxyTimeout?{status:'local_api_unavailable'}:flags.proxy?{status:'ok',at:20,total:1,connections:[{id:'1',start:'s',ip:'192.168.1.2',chains:['Node','Policy'],up:100,down:200}]}:{status:'not_installed'})};}};
+ const addon=new Function('baseclass','request','fs','poll','E','document','L','setTimeout',source)({extend:x=>x},request,backend,{add:f=>{callback=f;}},E,document,{url:p=>'/'+p},(fn,delay)=>{timers.push({fn,delay});return 1;});
+ return {addon,document,timers,get calls(){return calls;},tick:()=>callback()};
+}
+(async()=>{
+ const flags={proxy:true,oaf:true,dns:true};const all=setup(flags);const root=all.addon.render();
+ assert.equal(all.calls,4);assert.equal(all.addon.details.open,true);assert.equal(all.addon.render(),root);
+ await all.addon.startup;await new Promise(setImmediate);
+ assert.equal(all.timers.length,1);assert.equal(all.timers[0].delay,3000);
+ assert.ok(collect(all.addon.body).some(n=>n.attrs?.class==='tgfm-chart-card tgfm-dns-module'));
+ assert.equal(all.addon.rows.length,2);
+ assert.equal(all.addon.source,'oaf','OAF defaults when both providers have data');
+ const select=collect(all.addon.body).find(n=>n.tag==='select'&&n.attrs?.['aria-label']==='可用数据模块');
+ select.attrs.change({target:{value:'proxy'}});
+ assert.equal(all.addon.source,'proxy');all.addon.draw();assert.equal(all.addon.source,'proxy','manual selection survives render');
+ all.addon.sourcePreference=null;
+ const saved=all.addon.rows;all.addon.rows=saved.filter(r=>r.source==='proxy');all.addon.draw();assert.equal(all.addon.source,'proxy');
+ all.addon.rows=saved;all.addon.draw();assert.equal(all.addon.source,'oaf','OAF becomes default when delayed data arrives');
+ all.timers[0].fn();await new Promise(setImmediate);assert.equal(all.calls,8);
+ all.addon.details.open=false;await all.tick();assert.equal(all.calls,8);
+ all.addon.details.open=true;all.addon.paused=true;await all.tick();assert.equal(all.calls,8);
+ all.addon.paused=false;all.document.hidden=true;await all.tick();assert.equal(all.calls,8);
+ flags.proxy=false;flags.oaf=false;flags.dns=false;all.document.hidden=false;await all.addon.refresh();
+ assert.equal(all.addon.rows.length,0);assert.equal(all.addon.dns.visible,false,'previously available module disappears when data goes away');
+ const p24=setup({proxy:true,dns:true});p24.addon.render();await p24.addon.startup;
+ assert.equal(p24.addon.rows.length,1);assert.equal(p24.addon.dns.visible,true);
+ await p24.addon.refresh();assert.equal(p24.addon.rows.length,1,'skipped null OAF must not clear proxy');
+ assert.equal(p24.addon.dns.visible,true,'skipped null OAF must not clear DNS');
+ const none=setup({});none.addon.render();await none.addon.startup;
+ assert.equal(none.addon.rows.length,0);assert.equal(none.addon.dns.visible,false);
+ assert.equal(collect(none.addon.body).filter(n=>n.attrs?.class==='tgfm-chart-grid').length,0);
+ const before=none.calls;await none.addon.refresh();assert.equal(none.calls-before,1,'absent providers only repeat lightweight discovery');
+ const dns=setup({dns:true});dns.addon.render();await dns.addon.startup;
+ assert.equal(dns.addon.source,'');assert.equal(dns.addon.dns.visible,true);
+ assert.ok(collect(dns.addon.body).some(n=>n.attrs?.class==='tgfm-chart-card tgfm-dns-module'));
+ const oaf=setup({oaf:true});oaf.addon.render();await oaf.addon.startup;
+ assert.equal(oaf.addon.source,'oaf');assert.equal(oaf.addon.dns.visible,false);
+ assert.equal(collect(oaf.addon.body).filter(n=>n.tag==='table').length,0);
+ console.log('PASS: default open, warmup, all/none/DNS-only/OAF-only modules, unavailable provider skipping, source auto-selection, pause/hidden/collapsed gates');
+})().catch(e=>{console.error(e);process.exitCode=1;});

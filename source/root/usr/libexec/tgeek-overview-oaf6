@@ -1,0 +1,34 @@
+#!/usr/bin/lua
+-- Fixed read-only OAF6 device/application snapshot. No arguments or writes.
+if #arg~=0 then os.exit(2) end
+local json=require 'luci.jsonc'
+local function emit(v) io.write(json.stringify(v)) end
+local p=io.popen('PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus -t 2 call appfilter dev_list 2>/dev/null')
+if not p then emit({status='unavailable'});return end
+local raw=p:read(1048577) or '';p:close()
+if #raw>1048576 then emit({status='too_large'});return end
+local ok,data=pcall(json.parse,raw)
+if not ok or type(data)~='table' or type(data.devlist)~='table' then emit({status='unavailable'});return end
+local function text(v) return type(v)=='string' and v:sub(1,256) or '' end
+local records,seen={},{}
+for _,dev in ipairs(data.devlist) do
+ if type(dev)=='table' and type(dev.applist)=='table' then
+  local mac=text(dev.mac):lower()
+  local ip=text(dev.ip)
+  local name=text(dev.nickname)
+  if name=='' then name=text(dev.hostname) end
+  if name=='*' then name='' end
+  for _,app in ipairs(dev.applist) do
+   if type(app)=='table' and tonumber(app.id) then
+    local key=(mac~='' and mac or ip)..'|'..tostring(app.id)
+    if not seen[key] then
+     records[#records+1]={mac=mac,ip=ip,hostname=name,appid=tonumber(app.id),appname=text(app.name)}
+     seen[key]=true
+    end
+   end
+   if #records>=2048 then break end
+  end
+ end
+ if #records>=2048 then break end
+end
+emit({status='ok',list=records})

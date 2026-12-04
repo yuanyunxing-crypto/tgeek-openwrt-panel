@@ -1,0 +1,81 @@
+#!/usr/bin/lua
+-- Read-only inventory: no SMART commands, network requests or serial numbers.
+if #arg > 0 then os.exit(1) end
+local json = require 'luci.jsonc'
+local function read(path)
+ local f=io.open(path,'r'); if not f then return nil end
+ local s=f:read('*a'); f:close(); return s and s:match('^%s*(.-)%s*$')
+end
+local function paths(command)
+ local p=io.popen(command); local t={}; if p then for l in p:lines() do t[#t+1]=l end; p:close() end; return t
+end
+local cpuinfo=read('/proc/cpuinfo') or ''
+local model=cpuinfo:match('model name%s*:%s*([^\n]+)') or cpuinfo:match('Hardware%s*:%s*([^\n]+)') or '系统未提供'
+local threads,cores,packages=0,{},{}
+for _,p in ipairs(paths('ls -d /sys/devices/system/cpu/cpu[0-9]* 2>/dev/null')) do
+ local online=read(p..'/online')
+ if online~='0' then
+  threads=threads+1
+  local pkg=read(p..'/topology/physical_package_id'); local core=read(p..'/topology/core_id')
+  if pkg and tonumber(pkg) and tonumber(pkg)>=0 then
+   packages[pkg]=true
+   if core and tonumber(core) and tonumber(core)>=0 then cores[pkg..':'..core]=true end
+  end
+ end
+end
+if threads==0 then for line in cpuinfo:gmatch('[^\n]+') do if line:match('^processor%s*:') then threads=threads+1 end end end
+local function count(t) local n=0;for _ in pairs(t) do n=n+1 end;return n end
+local vendor=read('/sys/class/dmi/id/sys_vendor') or ''
+local product=read('/sys/class/dmi/id/product_name') or ''
+local dmi=(vendor..' '..product):lower()
+local virtual=dmi:find('qemu',1,true) or dmi:find('kvm',1,true) or dmi:find('vmware',1,true) or dmi:find('virtual',1,true) or dmi:find('xen',1,true)
+local disks={}
+for _,p in ipairs(paths('ls -d /sys/block/sd* /sys/block/nvme*n* /sys/block/vd* /sys/block/mmcblk* 2>/dev/null')) do
+ local name=p:match('([^/]+)$')
+ if name and not name:match('p%d+$') and read(p..'/size') then
+  local devmodel=read(p..'/device/model') or read(p..'/device/name') or name
+  local rota=read(p..'/queue/rotational')
+  local link=io.popen('readlink -f '..p..' 2>/dev/null');local target=(link and link:read('*l')) or '';if link then link:close() end
+  local bus=name:match('^nvme') and 'NVMe' or name:match('^vd') and 'VirtIO' or target:find('/usb',1,true) and 'USB' or target:find('/ata',1,true) and 'SATA / ATA' or name:match('^mmcblk') and 'MMC' or '系统块设备'
+  local kind=(virtual or bus=='VirtIO') and '虚拟磁盘（非宿主机实物信息）' or rota=='1' and '机械磁盘' or rota=='0' and '非旋转设备 / 固态' or '类型未提供'
+  disks[#disks+1]={name=name,model=devmodel,bytes=(tonumber(read(p..'/size')) or 0)*512,bus=bus,kind=kind}
+ end
+end
+-- Enumerate device-backed NICs only; no probes, external services or PCI tools.
+local nics={}
+for _,p in ipairs(paths('ls -d /sys/class/net/*/device 2>/dev/null')) do
+ local name=p:match('/net/([^/]+)/device$')
+ if name and name:match('^[%w_.:-]+$') then
+  local base='/sys/class/net/'..name
+  local links=paths('readlink -f '..base..'/device/driver 2>/dev/null')
+  local driver=(links[1] or ''):match('([^/]+)$') or ''
+  local isvirtual=driver:match('^virtio') or driver:match('^vmxnet') or driver:match('^xen') or driver:match('^hv_')
+  nics[#nics+1]={name=name,mac=read(base..'/address'),driver=driver,vendor=read(p..'/vendor'),device=read(p..'/device'),virtual=not not isvirtual}
+ end
+end
+-- Parse release metadata as data; never source a shell file.
+local function release_fields(text)
+ local out={}
+ for line in (text or ''):gmatch('[^\r\n]+') do
+  local key,value=line:match('^([%w_]+)=(.*)$')
+  if key then
+   local first,last=value:sub(1,1),value:sub(-1)
+   if (first=="'" or first=='"') and last==first then value=value:sub(2,-2) end
+   out[key]=value
+  end
+ end
+ return out
+end
+local release=release_fields(read('/etc/openwrt_release'))
+local osrelease=release_fields(read('/etc/os-release'))
+local firmware=release.DISTRIB_DESCRIPTION or osrelease.PRETTY_NAME
+if not firmware or firmware=='' then
+ local fields={}
+ for _,key in ipairs({'DISTRIB_ID','DISTRIB_RELEASE','DISTRIB_REVISION'}) do
+  if release[key] and release[key]~='' then fields[#fields+1]=release[key] end
+ end
+ firmware=#fields>0 and table.concat(fields,' ') or nil
+end
+local uptime=tonumber((read('/proc/uptime') or ''):match('^(%d+%.?%d*)'))
+local mem=tonumber((read('/proc/meminfo') or ''):match('MemTotal:%s*(%d+)'))
+io.write(json.stringify({firmware_major=tonumber((release.DISTRIB_RELEASE or osrelease.VERSION_ID or ''):match('^(%d+)')),firmware=firmware,uptime_seconds=uptime,cpu=model,threads=threads,cores=count(cores),packages=count(packages),memory_bytes=mem and mem*1024 or nil,vendor=vendor,product=product,virtual=not not virtual,disks=disks,nics=nics}))

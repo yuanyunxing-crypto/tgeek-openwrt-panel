@@ -1,0 +1,376 @@
+#!/bin/sh
+# TGEEK OpenWrt Panel full installation backend v1.3.7
+[ "$#" -eq 0 ] || exit 2
+export LC_ALL=C
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+if command -v sensors >/dev/null 2>&1; then
+    sensors 2>/dev/null
+    sensor_status=$?
+else
+    sensor_status=127
+fi
+# Raw kernel readings bypass sensors.conf labels, ignore rules and compute scaling.
+# Match V1.0.7 CPU discovery: explicit CPU drivers/types only; never ACPI/NVMe.
+for hwmon in /sys/class/hwmon/hwmon*; do
+    [ -r "$hwmon/name" ] || continue
+    read -r name < "$hwmon/name" || continue
+    case "$name" in
+        coretemp|k10temp|zenpower|cpu_thermal|cpu-thermal|soc_thermal|nvme|drivetemp|acpitz|soc_dts[0-9]*|nct*|it87*) ;;
+        *) continue ;;
+    esac
+    for input in "$hwmon"/temp*_input; do
+        [ -r "$input" ] || continue
+        read -r value < "$input" || continue
+        label= critical=
+        if [ -r "${input%_input}_label" ]; then read -r label < "${input%_input}_label"; fi
+        if [ -r "${input%_input}_crit" ]; then read -r critical < "${input%_input}_crit"; fi
+        if [ -z "$label" ]; then
+            case "$name:${input##*/}" in
+                nvme:temp1_input) label=Composite ;;
+                drivetemp:temp1_input) label=Temperature ;;
+                acpitz:temp1_input|soc_dts*:temp1_input) label=temp1 ;;
+                cpu_thermal:*|cpu-thermal:*|soc_thermal:*) label=CPU ;;
+            esac
+        fi
+        [ -n "$label" ] || continue
+        # A missing coretemp label cannot safely identify package vs core number.
+        awk -v driver="$name" -v chip="${hwmon##*/}" -v label="$label" \
+            -v value="$value" -v critical="$critical" -v input="${input##*/}" 'BEGIN {
+            if (value !~ /^-?[0-9]+$/) exit
+            printf "TGEEK_TEMP\t%s\t%s\t%s\t%s\t%s\t%s\n", driver,chip,label,value,critical,input
+        }'
+    done
+done
+for zone in /sys/class/thermal/thermal_zone*; do
+    [ -r "$zone/type" ] && [ -r "$zone/temp" ] || continue
+    read -r kind < "$zone/type" || continue
+    case "$kind" in x86_pkg_temp|cpu-thermal|cpu_thermal|soc-thermal|soc_thermal|cpu|CPU) ;; *) continue ;; esac
+    read -r value < "$zone/temp" || continue
+    printf 'TGEEK_TEMP\tthermal_cpu\t%s\t%s\t%s\t\ttemp\n' "${zone##*/}" "$kind" "$value"
+done
+
+printf '\nTGEEK_SENSORS_EXIT=%s\n' "$sensor_status"
+read -r sample_time _ < /proc/uptime
+printf 'TGEEK_TIME\t%s\n' "$sample_time"
+
+
+# CPU-only helper is shared by full RPC and the fast CPU refresh endpoint.
+if [ -x /usr/libexec/tgeek-panel-cpu ]; then
+    /usr/libexec/tgeek-panel-cpu
+else
+    printf 'TGEEK_CPU_UNAVAILABLE\nTGEEK_MEM_UNAVAILABLE\n'
+fi
+
+# Find WAN/LAN logical interfaces by firewall zones; support any number and names.
+tgeek_wans= tgeek_lans= tgeek_all=
+tgeek_add_role() {
+    role=$1 iface=$2
+    [ -n "$iface" ] || return 0
+    case "$iface" in *[!a-zA-Z0-9_.-]* ) return 0 ;; esac
+    case " $tgeek_all " in *" $iface "*) ;; *) tgeek_all="${tgeek_all:+$tgeek_all }$iface" ;; esac
+    if [ "$role" = wan ]; then
+        case " $tgeek_wans " in *" $iface "*) ;; *) tgeek_wans="${tgeek_wans:+$tgeek_wans }$iface" ;; esac
+    else
+        case " $tgeek_lans " in *" $iface "*) ;; *) tgeek_lans="${tgeek_lans:+$tgeek_lans }$iface" ;; esac
+    fi
+}
+tgeek_zone_index=0
+while :; do
+    tgeek_zone=$(uci -q get "firewall.@zone[$tgeek_zone_index].name") || break
+    tgeek_nets=$(uci -q get "firewall.@zone[$tgeek_zone_index].network" 2>/dev/null) || tgeek_nets=
+    tgeek_masq=$(uci -q get "firewall.@zone[$tgeek_zone_index].masq" 2>/dev/null) || tgeek_masq=
+    case "$tgeek_zone" in
+        lan|lan[0-9]*|lan_*|*_lan) tgeek_role=lan ;;
+        wan|wan[0-9]*|wan_*|*_wan) tgeek_role=wan ;;
+        *) if [ "$tgeek_masq" = 1 ]; then tgeek_role=wan; else tgeek_role=; fi ;;
+    esac
+    if [ -n "$tgeek_role" ]; then
+        for tgeek_net in $tgeek_nets; do tgeek_add_role "$tgeek_role" "$tgeek_net"; done
+    fi
+    tgeek_zone_index=$((tgeek_zone_index + 1))
+done
+# A network can be missing from firewall configuration on older installs.
+for tgeek_net in wan lan; do
+    if ubus call "network.interface.$tgeek_net" status >/dev/null 2>&1; then
+        tgeek_add_role "$tgeek_net" "$tgeek_net"
+    fi
+done
+# Additional logical WAN interfaces with conventional names, even without a zone.
+for obj in $(ubus list 'network.interface.*' 2>/dev/null); do
+    tgeek_net=${obj#network.interface.}
+    case "$tgeek_net" in wan[0-9]*|wan_*) tgeek_add_role wan "$tgeek_net" ;; esac
+done
+
+lan_neighbors=
+for iface in $tgeek_all; do
+    data=$(ubus call "network.interface.$iface" status 2>/dev/null) || continue
+    device=$(printf '%s' "$data" | jsonfilter -e '@.device')
+    l3=$(printf '%s' "$data" | jsonfilter -e '@.l3_device')
+    up=$(printf '%s' "$data" | jsonfilter -e '@.up')
+    age=$(printf '%s' "$data" | jsonfilter -e '@.uptime')
+    proto=$(printf '%s' "$data" | jsonfilter -e '@.proto')
+    ipv4=$(printf '%s' "$data" | jsonfilter -e '@["ipv4-address"][0].address')
+    index= rx= tx= members=
+    case " $tgeek_lans " in *" $iface "*) tgeek_is_lan=1 ;; *) tgeek_is_lan=0 ;; esac
+    case "$l3" in
+        ''|*[!a-zA-Z0-9_.:-]*) ;;
+        *)
+            if [ "$tgeek_is_lan" = 1 ] && [ "$up" = true ]; then
+                one_lan_neighbors=$(
+                    { LC_ALL=C ip -4 neigh show dev "$l3"; LC_ALL=C ip -6 neigh show dev "$l3"; } 2>/dev/null |
+                        awk '{ for (i=2; i<NF; i++) if ($i=="lladdr") {
+                            printf "TGEEK_NEIGH\t%s\t%s\t%s\n", tolower($(i+1)), $1, $NF
+                            break
+                        } }'
+                    if [ -r /proc/net/arp ]; then
+                        awk -v dev="$l3" 'NR>1 && $6==dev && $3!="0x0" && $4!="00:00:00:00:00:00" {
+                            printf "TGEEK_NEIGH\t%s\t%s\tARP\n", tolower($4), $1
+                        }' /proc/net/arp
+                    fi
+                    leasefile=$(uci -q get 'dhcp.@dnsmasq[0].leasefile') || leasefile=/tmp/dhcp.leases
+                    if [ -f "$leasefile" ] && [ -r "$leasefile" ]; then
+                        lan_ip=$(printf '%s' "$data" | jsonfilter -e '@["ipv4-address"][0].address')
+                        lan_mask=$(printf '%s' "$data" | jsonfilter -e '@["ipv4-address"][0].mask')
+                        awk -v ip="$lan_ip" -v mask="$lan_mask" '
+                            function ipnum(value, oct, i, number) {
+                                if (split(value, oct, /[.]/)!=4) return -1
+                                for (i=1;i<=4;i++) {
+                                    if (oct[i] !~ /^[0-9]+$/ || oct[i]>255) return -1
+                                    number=number*256+oct[i]
+                                }
+                                return number
+                            }
+                            BEGIN {
+                                base=ipnum(ip)
+                                if (base<0 || mask !~ /^[0-9]+$/ || mask<1 || mask>32) exit
+                                size=2^(32-mask)
+                            }
+                            NF>=4 {
+                                addr=ipnum($3)
+                                if (addr<0 || addr==base || int(addr/size)!=int(base/size)) next
+                                printf "TGEEK_NEIGH\t%s\t%s\tDHCP\n", tolower($2), $3
+                                if ($4!="*") printf "TGEEK_LEASE\t%s\t%s\n", tolower($2), $4
+                            }' "$leasefile"
+                    fi
+                )
+                printf '%s\n' "$one_lan_neighbors"
+                lan_neighbors="${lan_neighbors}${lan_neighbors:+
+}${one_lan_neighbors}"
+            fi
+            path=/sys/class/net/$l3
+            { read -r index < "$path/ifindex"; } 2>/dev/null
+            { read -r rx < "$path/statistics/rx_bytes"; } 2>/dev/null
+            { read -r tx < "$path/statistics/tx_bytes"; } 2>/dev/null
+            ;;
+    esac
+    case "$device" in
+        ''|*[!a-zA-Z0-9_.:-]*) ;;
+        *) for port in "/sys/class/net/$device/brif/"*; do
+            [ -e "$port" ] || continue
+            members="${members:+$members, }${port##*/}"
+        done ;;
+    esac
+    case " $tgeek_wans " in *" $iface "*) printf 'TGEEK_WAN\t%s\n' "$iface" ;; esac
+    printf 'TGEEK_IF\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$iface" "$device" "$l3" "$up" "$age" "$index" "$rx" "$tx" "$members"
+    printf 'TGEEK_IF_INFO\t%s\t%s\t%s\n' "$iface" "$proto" "$ipv4"
+done
+
+# V1.3.8-5: read-only physical link resolution, distinct from PPPoE bandwidth.
+# Emit every logical WAN/LAN's backing device and a *real* hardware MAC for PVE mapping.
+# /sys/class/net/X/iflink -> ifindex resolves stacked VLAN devices without name assumptions.
+tgeek_physical_link() {
+    cur=$1; chain=$1; n=0
+    while [ "$n" -lt 8 ]; do
+        n=$((n+1))
+        case "$cur" in ''|*[!a-zA-Z0-9_.:-]*) return 1;; esac
+        [ -d "/sys/class/net/$cur" ] || return 1
+        path="/sys/class/net/$cur"
+        if [ -e "$path/device" ]; then
+            # Only real PCI/USB device-backed NICs are authoritative. Virtio gets PVE mapping.
+            driver=$(readlink "$path/device/driver" 2>/dev/null) || driver=
+            [ "${driver##*/}" = virtio_net ] && return 1
+            link= speed= duplex= mac=
+            { read -r link < "$path/carrier"; } 2>/dev/null
+            { read -r speed < "$path/speed"; } 2>/dev/null
+            { read -r duplex < "$path/duplex"; } 2>/dev/null
+            { read -r mac < "$path/address"; } 2>/dev/null
+            case "$link:$speed:$duplex" in 1:*:full|1:*:half) ;; *) speed= ;; esac
+            case "$speed" in ''|*[!0-9]*|0|4294967295) speed= ;; esac
+            printf 'TGEEK_LINK\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$cur" "$link" "$speed" "$duplex" "$mac"
+            return 0
+        fi
+        # For VLAN / macvlan / other one-parent links, follow the kernel iflink.
+        ifindex= iflink=
+        { read -r ifindex < "$path/ifindex"; } 2>/dev/null
+        { read -r iflink < "$path/iflink"; } 2>/dev/null
+        [ -n "$iflink" ] && [ "$iflink" != "$ifindex" ] || return 1
+        parent=
+        for candidate in /sys/class/net/*; do
+            [ -r "$candidate/ifindex" ] || continue
+            { read -r candidate_index < "$candidate/ifindex"; } 2>/dev/null
+            if [ "$candidate_index" = "$iflink" ]; then parent=${candidate##*/}; break; fi
+        done
+        [ -n "$parent" ] && [ "$parent" != "$cur" ] || return 1
+        cur=$parent
+    done
+    return 1
+}
+for logical in $tgeek_all; do
+    # UCI device is the PPPoE underlay, whereas l3_device is the PPP interface.
+    dev=$(uci -q get "network.$logical.device" 2>/dev/null) || dev=
+    case "$dev" in ''|*[!a-zA-Z0-9_.:-]*) continue;; esac
+    # Preserve enough information for the guest-side virtio-to-PVE MAC match.
+    rootdev=$dev; hops=0
+    while [ "$hops" -lt 8 ]; do
+        hops=$((hops+1))
+        [ -r "/sys/class/net/$rootdev/iflink" ] || break
+        { read -r a < "/sys/class/net/$rootdev/ifindex"; } 2>/dev/null
+        { read -r b < "/sys/class/net/$rootdev/iflink"; } 2>/dev/null
+        [ -n "$b" ] && [ "$a" != "$b" ] || break
+        next=
+        for candidate in /sys/class/net/*; do
+            [ -r "$candidate/ifindex" ] || continue
+            { read -r candidate_index < "$candidate/ifindex"; } 2>/dev/null
+            [ "$candidate_index" = "$b" ] && { next=${candidate##*/}; break; }
+        done
+        [ -n "$next" ] && [ "$next" != "$rootdev" ] || break
+        rootdev=$next
+    done
+    mac=
+    [ -r "/sys/class/net/$rootdev/address" ] && { read -r mac < "/sys/class/net/$rootdev/address"; } 2>/dev/null
+    printf 'TGEEK_LINK_BASE\t%s\t%s\t%s\t%s\n' "$logical" "$dev" "$rootdev" "$mac"
+    # Always resolve the real underlay, even if a VLAN itself reports 1000 Mbps.
+    tgeek_physical_link "$dev" || :
+done
+
+# Keep per-flow counters in RAM. Only cumulative per-device counters cross RPC.
+# Conntrack estimates only routed/visible flows (offload and LAN switching can bypass them).
+# Safety: 8s wall time / 100k lines / 8 MiB state / 48 KiB output / 256 devices.
+# State is atomically replaced only after a complete successful scan; failures keep old state.
+flow_acct=/proc/sys/net/netfilter/nf_conntrack_acct
+if [ "$(cat "$flow_acct" 2>/dev/null)" = 1 ] && [ -r /proc/net/nf_conntrack ]; then
+    (
+        umask 077
+        flow_dir=/var/run/tgeek-panel-flows
+        mkdir -p "$flow_dir" && mkdir "$flow_dir/lock" || exit 1
+        trap 'rm -f "$flow_dir/lock/state" "$flow_dir/lock/report"; rmdir "$flow_dir/lock"' EXIT
+        trap 'exit 1' HUP INT TERM
+        local_addresses=$(ip -o addr show 2>/dev/null | awk '$3 == "inet" || $3 == "inet6" {sub(/\/.*/, "", $4); print $4}')
+        # Read uptime after acquiring the lock so concurrent RPCs cannot reverse sample order.
+        read -r flow_time _ < /proc/uptime
+        # Bound wall-clock time; never publish a truncated or timed-out snapshot.
+        timeout -s TERM 8 awk -F '\t' -v addresses="$local_addresses" -v neighbors="$lan_neighbors" \
+            -v previous="$flow_dir/state" -v next_state="$flow_dir/lock/state" -v now="$flow_time" '
+            BEGIN {
+                n=split(addresses, addr, /[[:space:]]+/)
+                for (i=1;i<=n;i++) localip[addr[i]]=1
+                n=split(neighbors, lines, /\n/)
+                for (i=1;i<=n;i++) {
+                    split(lines[i], fields, /\t/)
+                    ip=fields[3]; mac=fields[2]
+                    if (ip=="") continue
+                    if ((ip in owner) && owner[ip]!=mac) owner[ip]=""
+                    else owner[ip]=mac
+                    present[mac]=1
+                }
+                epoch=now
+                while ((getline < previous)>0) {
+                    if ($1=="S") { epoch=$2; stamp=$3 }
+                    if ($1=="F") { oldmac[$2]=$3; oldrx[$2]=$4; oldtx[$2]=$5 }
+                    if ($1=="D" && ($2 in present || ($5 ~ /^[0-9.]+$/ && now >= $5 && now-$5 <= 86400))) {
+                        rx[$2]=$3+0; tx[$2]=$4+0; last_seen[$2]=($2 in present) ? now : $5;
+                        tracked[$2]=1
+                    }
+                }
+                close(previous)
+                printf "S\t%s\t%s\n", epoch, now > next_state
+            }
+            {
+                n=split($0, parts, /[[:space:]]+/)
+                count=0; source=""; reply=""; key=""; first=""; second=""
+                for (i=1;i<=n;i++) {
+                    field=parts[i]
+                    if (field ~ /^src=/) {
+                        count++
+                        if (count==1) source=substr(field,5)
+                        if (count==2) reply=substr(field,5)
+                    }
+                    if (field ~ /^(src|dst|sport|dport|id|type|code|zone)=/) key=key "|" field
+                    if (field ~ /^bytes=/ && count==1) first=substr(field,7)
+                    if (field ~ /^bytes=/ && count==2) second=substr(field,7)
+                }
+                flow_count++
+                # Process the entire conntrack table up to a separate safety ceiling.
+                # A normal multi-WAN host with 4k-10k flows must not fail here.
+                if (flow_count > 100000) { overflow=1; exit 12 }
+                if (count!=2 || (source in localip) || (reply in localip) ||
+                    (owner[source]!="" && owner[reply]!="") ||
+                    first !~ /^[0-9]+$/ || second !~ /^[0-9]+$/) next
+                mac=owner[source]!="" ? owner[source] : owner[reply]
+                if (mac=="") next
+                key=parts[3] key
+                if (key in seen) next
+                seen[key]=1
+                received=owner[source]!="" ? second : first
+                sent=owner[source]!="" ? first : second
+                if (stamp!="" && now>stamp && now-stamp<=30 && oldmac[key]==mac &&
+                    received+0>=oldrx[key]+0 && sent+0>=oldtx[key]+0) {
+                    rx[mac]+=received-oldrx[key]
+                    tx[mac]+=sent-oldtx[key]
+                }
+                printf "F\t%s\t%s\t%s\t%s\n", key, mac, received, sent > next_state
+            }
+            END {
+                if (overflow) exit 12
+                if (overflow) exit 12
+                printf "TGEEK_DEVICE_SAMPLE\t%s\t%s\n", epoch, now
+                printf "TGEEK_DEVICE_STATUS\tcomplete\t%d\n", flow_count
+                for (mac in present) { tracked[mac]=1; last_seen[mac]=now }
+                for (mac in tracked) {
+                    total_devices++
+                    if (total_devices > 256) { overflow=1; break }
+                    printf "D\t%s\t%.0f\t%.0f\t%.0f\n", mac, rx[mac], tx[mac], last_seen[mac] > next_state
+                    if (mac in present)
+                        printf "TGEEK_DEVICE_BYTES\t%s\t%.0f\t%.0f\n", mac, rx[mac], tx[mac]
+                }
+                if (overflow) exit 12
+                if (close(next_state)!=0) exit 1
+            }' /proc/net/nf_conntrack > "$flow_dir/lock/report" || exit 1
+        [ "$(wc -c < "$flow_dir/lock/report")" -le 49152 ] || exit 1
+        [ "$(wc -c < "$flow_dir/lock/state")" -le 8388608 ] || exit 1
+        mv -f "$flow_dir/lock/state" "$flow_dir/state" || exit 1
+        cat "$flow_dir/lock/report"
+    ) 2>/dev/null || printf 'TGEEK_DEVICE_UNAVAILABLE\n'
+fi
+
+for path in /sys/class/net/*; do
+    [ -e "$path/device" ] || continue
+    driver=$(readlink "$path/device/driver" 2>/dev/null) || driver=
+    [ "${driver##*/}" != virtio_net ] || continue
+    carrier= speed= duplex=
+    { read -r carrier < "$path/carrier"; } 2>/dev/null
+    if [ "$carrier" = 1 ]; then
+        { read -r speed < "$path/speed"; } 2>/dev/null
+        { read -r duplex < "$path/duplex"; } 2>/dev/null
+    fi
+    printf 'TGEEK_PORT\t%s\t%s\t%s\t%s\n' "${path##*/}" "$carrier" "$speed" "$duplex"
+done
+
+# Optional PVE exporter, configurable via /etc/config/tgeek-panel.
+pve_enabled=$(uci -q get tgeek-panel.main.pve_enabled 2>/dev/null) || pve_enabled=
+pve_url=$(uci -q get tgeek-panel.main.pve_url 2>/dev/null) || pve_url=
+pve_token=$(uci -q get tgeek-panel.main.pve_token 2>/dev/null) || pve_token=
+if [ "$pve_enabled" = 1 ] && [ -n "$pve_url" ] && [ "${#pve_token}" -ge 32 ]; then
+    case "$pve_url" in
+        http://*|https://*)
+            if data=$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY; timeout 4 wget -q -O - --header="Authorization: Bearer $pve_token" "$pve_url" 2>/dev/null); then
+                printf 'TGEEK_PVE\t%s\n' "$data"
+            else
+                printf 'TGEEK_PVE\tERROR\n'
+            fi ;;
+        *) printf 'TGEEK_PVE\tERROR\n' ;;
+    esac
+fi
+exit 0

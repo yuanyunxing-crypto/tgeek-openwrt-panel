@@ -1,0 +1,16 @@
+const fs=require('fs'),assert=require('assert/strict');
+const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/panel.js','utf8');
+const E=(tag,attrs,children)=>({tag,attrs:attrs||{},children});
+const panel=new Function('baseclass','fs','poll','overview','E','document',source)({extend:x=>x},{},{add(){},remove(){}},{render:()=>E('div',{},[])},E,{querySelector:()=>null});
+assert.ok(!source.includes('CPU 温度曲线'));
+assert.ok(!source.includes("compactFold('cpu-local-disks'"));
+assert.ok(source.includes('.tgeek-overview-columns{align-items:start}'));
+assert.ok(source.includes("compactFold('cpu-local-trend'"));
+assert.ok(source.includes("compactFold('cpu-pve-trend'"));
+let out=JSON.stringify(panel.diskDetails({output:'TGEEK_DISK\tnvme0\tNVMe\tSSD\t35900\tcurrent\n',stale:false}));
+assert.ok(out.includes('35.9°C')&&out.includes('OpenWrt 本机温度'));
+out=JSON.stringify(panel.diskDetails({output:'TGEEK_PVE\t'+JSON.stringify({host:'pve-example',sensors:'',temperatures:{nvme:44.5}}),stale:true}));
+assert.ok(out.includes('PVE 宿主机温度')&&out.includes('44.5°C')&&out.includes('上次有效数据'));
+const methods=new Function('E','document',source.slice(0,source.indexOf('return baseclass.extend({'))+'\nreturn {compactFold};')(E,{querySelector:()=>null});
+for(const key of ['cpu-local-scope','cpu-pve-scope','lan-scope'])assert.ok(!Object.hasOwn(methods.compactFold(key,'note',[]).attrs,'open'));
+console.log('PASS: natural-height columns, compact CPU trends restored, notes closed, relocated live/stale local/PVE disk temperatures');

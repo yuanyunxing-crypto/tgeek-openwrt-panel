@@ -1,0 +1,26 @@
+{
+  "tgeek-panel": {
+    "description": "Read TGEEK hardware and network monitoring data",
+    "read": {
+      "ubus": {
+        "file": [
+          "exec"
+        ]
+      },
+      "file": {
+        "/usr/libexec/tgeek-panel-sensors": [
+          "exec"
+        ],
+        "/usr/libexec/tgeek-panel-cpu": [
+          "exec"
+        ],
+        "/usr/libexec/tgeek-panel-pve": [
+          "exec"
+        ],
+        "/usr/libexec/tgeek-panel-hardware": [
+          "exec"
+        ]
+      }
+    }
+  }
+}

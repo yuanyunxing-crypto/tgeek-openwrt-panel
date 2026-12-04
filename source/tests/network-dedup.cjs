@@ -1,0 +1,15 @@
+const fs=require('fs'),assert=require('assert/strict');
+const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/panel.js','utf8');
+const E=(tag,attrs,children)=>({tag,attrs:attrs||{},children});
+const render=new Function('E','document',source.slice(0,source.indexOf('return baseclass.extend({'))+'\nreturn networkCards;')(E,{querySelector:()=>null});
+const dev=(name,l3,isWan)=>({name,l3,isWan,up:'true',age:60,ipv4:'192.168.2.1',proto:'static',rx:100,tx:200,down:1,upload:2});
+const net=details=>({details,wanTotals:[100,200]});
+const nodes=x=>Array.isArray(x)?x.flatMap(nodes):x&&typeof x==='object'?[x,...nodes(x.children)]:[];
+let out=nodes(render(net([dev('lan','eth0',false),dev('wan','pppoe-wan',true),dev('wan_6','pppoe-wan',true)]),false,null));
+assert.equal(out.filter(x=>x.attrs.class==='tgeek-traffic-rates').length,0);
+assert.equal(out.filter(x=>x.attrs.class==='tgeek-net-card').length,2);
+assert.equal(JSON.stringify(out).includes('IPv4 地址'),false);
+out=nodes(render(net([dev('wan','pppoe-wan',true),dev('wan2','pppoe-wan2',true)]),false,null));
+assert.equal(out.filter(x=>x.attrs.class==='tgeek-traffic-rates').length,1);
+assert.ok(JSON.stringify(out).includes('WAN 合计下载'));
+console.log('PASS: single WAN and IPv6 alias not duplicated; multi-WAN aggregate retained; address/time once');

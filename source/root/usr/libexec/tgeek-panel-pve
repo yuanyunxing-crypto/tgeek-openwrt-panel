@@ -1,0 +1,31 @@
+#!/bin/sh
+# TGEEK PVE lightweight on-demand metrics request; invoked only by active LuCI page.
+# No background service, cron job, network restart or persistent state.
+set -u
+# OpenWrt guest memory is independent of PVE exporter memory.
+# Only read local /proc/meminfo; no service, cron or persistent collector.
+awk '
+  /^MemTotal:/ { total=$2 }
+  /^MemAvailable:/ { available=$2; found=1 }
+  END {
+    if (total>0 && found && available>=0 && available<=total)
+      printf "TGEEK_MEM\t%.2f\n", 100*(total-available)/total
+    else print "TGEEK_MEM_UNAVAILABLE"
+  }
+' /proc/meminfo
+pve_enabled=$(uci -q get tgeek-panel.main.pve_enabled 2>/dev/null) || pve_enabled=
+pve_url=$(uci -q get tgeek-panel.main.pve_url 2>/dev/null) || pve_url=
+pve_token=$(uci -q get tgeek-panel.main.pve_token 2>/dev/null) || pve_token=
+[ "$pve_enabled" = 1 ] && [ -n "$pve_url" ] && [ "${#pve_token}" -ge 32 ] || exit 0
+case "$pve_url" in
+    http://*|https://*)
+        if data=$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY; timeout 4 wget -q -O - --header="Authorization: Bearer $pve_token" "$pve_url" 2>/dev/null); then
+            case "$data" in
+                *'"host"'*) printf 'TGEEK_PVE\t%s\n' "$data" ;;
+                *) printf 'TGEEK_PVE\tERROR\n' ;;
+            esac
+        else
+            printf 'TGEEK_PVE\tERROR\n'
+        fi ;;
+    *) printf 'TGEEK_PVE\tERROR\n' ;;
+esac

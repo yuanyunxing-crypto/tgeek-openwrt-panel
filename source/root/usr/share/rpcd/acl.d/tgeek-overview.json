@@ -1,0 +1,23 @@
+{
+  "tgeek-overview": {
+    "description": "Read the fixed local Mihomo connection snapshot",
+    "read": {
+      "ubus": {
+        "file": [
+          "exec"
+        ]
+      },
+      "file": {
+        "/usr/libexec/tgeek-overview-proxy": [
+          "exec"
+        ],
+        "/usr/libexec/tgeek-overview-status": [
+          "exec"
+        ],
+        "/usr/libexec/tgeek-overview-oaf6": [
+          "exec"
+        ]
+      }
+    }
+  }
+}

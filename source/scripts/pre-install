@@ -1,0 +1,34 @@
+#!/bin/sh
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+set -eu
+# Preserve code only, never copy UCI/API credentials into a distributable backup.
+dir=/root/tgeek-panel-backups
+mkdir -p "$dir"
+backup=$(mktemp -d "$dir/pre-unified-1.5.5-r1.XXXXXX")
+for path in \
+ /usr/libexec/tgeek-panel-sensors \
+ /usr/libexec/tgeek-panel-cpu \
+ /usr/libexec/tgeek-panel-disks \
+ /usr/libexec/tgeek-panel-pve \
+ /usr/share/rpcd/acl.d/tgeek-panel.json \
+ /usr/share/tgeek-panel/version \
+ /usr/share/tgeek-panel/configure-pve.sh \
+ /usr/share/tgeek-panel/verify.sh \
+ /www/luci-static/resources/view/status/include/15_tgeek_temperature.js \
+ /www/luci-static/resources/view/status/include/16_tgeek_flowmap.js \
+ /usr/libexec/tgeek-flowmap-proxy \
+ /usr/libexec/tgeek-flowmap-status \
+ /usr/libexec/tgeek-flowmap-normalize.lua \
+ /usr/share/rpcd/acl.d/tgeek-flowmap.json \
+ /www/luci-static/resources/tgeek/overview.js \
+ /usr/libexec/tgeek-overview-proxy \
+ /usr/libexec/tgeek-overview-status \
+ /usr/libexec/tgeek-overview-normalize.lua \
+ /usr/share/rpcd/acl.d/tgeek-overview.json
+do
+    [ -f "$path" ] || continue
+    mkdir -p "$backup$(dirname "$path")"
+    cp -p "$path" "$backup$path"
+done
+echo 'complete' > "$backup/.complete"
+printf '升级前代码备份：%s\n' "$backup"

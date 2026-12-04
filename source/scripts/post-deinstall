@@ -1,0 +1,5 @@
+#!/bin/sh
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+echo 'TGEEK Panel removed. No network, PVE or application configuration was changed.'
+echo 'Run /etc/init.d/rpcd restart and refresh LuCI.'
+exit 0

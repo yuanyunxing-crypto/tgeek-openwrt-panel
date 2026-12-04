@@ -1,0 +1,77 @@
+#!/bin/sh
+# Read-only, on-demand OpenWrt disk temperature collector.
+# NVMe: sysfs/hwmon; SATA/mSATA: smartctl SMART, never wake sleeping drives.
+[ "$#" -eq 0 ] || exit 2
+export LC_ALL=C
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# A separate record for every NVMe controller. Only composite temp is a drive temp.
+for h in /sys/class/hwmon/hwmon*; do
+    [ -r "$h/name" ] || continue
+    read -r driver < "$h/name" || continue
+    [ "$driver" = nvme ] || continue
+    t="$h/temp1_input"
+    [ -r "$t" ] || continue
+    read -r milli < "$t" || continue
+    case "$milli" in ''|*[!0-9]*) continue ;; esac
+    [ "$milli" -ge 1000 ] && [ "$milli" -le 120000 ] || continue
+    controller=$(readlink -f "$h/device" 2>/dev/null || :)
+    controller=${controller##*/}
+    case "$controller" in nvme[0-9]*) ;; *) controller=${h##*/} ;; esac
+    printf 'TGEEK_DISK\t%s\tNVMe\t%s\t%s\tcurrent\n' "$controller" "$controller" "$milli"
+done
+# The ATA SMART scanner is optional; DiskMan commonly installs smartmontools.
+command -v smartctl >/dev/null 2>&1 || exit 0
+D=/tmp/tgeek-panel-disk-smart
+CACHE="$D/cache"
+mkdir -p "$D" || exit 0
+NOW=$(date +%s)
+case "$NOW" in ''|*[!0-9]*) exit 0 ;; esac
+last=0
+if [ -r "$CACHE" ]; then
+    IFS= read -r last < "$CACHE" || last=0
+    case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    age=$((NOW-last))
+    if [ "$age" -ge 0 ] && [ "$age" -le 900 ]; then
+        # An older record is labelled stale, not passed off as live.
+        awk -F '\t' -v a="$age" 'NR>1 && $1=="TGEEK_DISK" && NF>=6 {
+            if (a>240) $6="cached";
+            OFS="\t"; print $1,$2,$3,$4,$5,$6
+        }' "$CACHE"
+    fi
+fi
+[ $((NOW-last)) -ge 240 ] || exit 0
+# Schedule at most one bounded refresh from a page-triggered call. No daemon/cron.
+(
+    umask 077
+    mkdir "$D/lock" 2>/dev/null || exit 0
+    trap 'rmdir "$D/lock" 2>/dev/null || :' EXIT HUP INT TERM
+    tmp="$D/cache.$$"
+    trap 'rm -f "$tmp"; rmdir "$D/lock" 2>/dev/null || :' EXIT HUP INT TERM
+    printf '%s\n' "$NOW" > "$tmp" || exit 0
+    n=0
+    for f in /sys/block/sd*; do
+        [ -e "$f" ] || continue
+        dev=${f##*/}
+        [ -b "/dev/$dev" ] || continue
+        n=$((n+1)); [ "$n" -le 24 ] || break
+        model=$(cat "$f/device/model" 2>/dev/null | tr '\t\r\n' '   ' | sed 's/  */ /g;s/^ //;s/ $//' | cut -c1-64)
+        [ -n "$model" ] || model="$dev"
+        # -n standby prevents waking spinning HDDs; smartctl exit bits may be nonzero even with valid data.
+        smart=$(timeout 8 smartctl -n standby -A "/dev/$dev" 2>/dev/null || :)
+        [ -n "$smart" ] || continue
+        temp=$(printf '%s\n' "$smart" | awk '
+          $1==194 || $1==190 {
+            x=$10; if (x ~ /^[0-9]+$/ && x>=1 && x<=120) {print x; exit}
+          }
+          /^Current Drive Temperature:/ || /^Temperature:/ {
+            for (i=2;i<=NF;i++) if ($i ~ /^[0-9]+$/ && $i>=1 && $i<=120) {print $i; exit}
+          }
+        ')
+        case "$temp" in ''|*[!0-9]*) continue ;; esac
+        [ "$temp" -ge 1 ] && [ "$temp" -le 120 ] || continue
+        # SATA and mSATA both use ATA/SATA and cannot always be distinguished reliably.
+        printf 'TGEEK_DISK\t%s\tSATA/mSATA\t%s\t%s\tcurrent\n' "$dev" "$model" "$((temp*1000))" >> "$tmp"
+    done
+    mv -f "$tmp" "$CACHE"
+) </dev/null >/dev/null 2>&1 &
+exit 0

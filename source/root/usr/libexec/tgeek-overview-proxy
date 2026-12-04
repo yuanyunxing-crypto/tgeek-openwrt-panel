@@ -1,0 +1,26 @@
+#!/bin/sh
+# Fixed read-only local API; no caller-controlled URL, method, token or command.
+[ "$#" -eq 0 ] || exit 2
+export LC_ALL=C
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+[ -f /etc/init.d/nikki ] || { echo '{"status":"not_installed"}'; exit 0; }
+command -v curl >/dev/null && command -v lua >/dev/null || { echo '{"status":"missing_dependency"}'; exit 0; }
+port=$(uci -q get nikki.mixin.api_port 2>/dev/null) || port=9090
+case "$port" in ''|*[!0-9]*) port=9090 ;; esac
+[ "$port" -ge 1 ] && [ "$port" -le 65535 ] || { echo '{"status":"invalid_port"}'; exit 0; }
+token=$(uci -q get nikki.mixin.api_secret 2>/dev/null) || token=
+# Never put a secret in argv, logs, the RPC response or browser storage.
+[ "$token" = "$(printf '%s' "$token" | tr -d '\r\n')" ] || { echo '{"status":"invalid_token"}'; exit 0; }
+tmp=$(mktemp -d /tmp/tgeek-flowmap.XXXXXX) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+ubus -t 1 call network.interface dump > "$tmp/network" 2>/dev/null || :
+if [ -n "$token" ]; then printf 'Authorization: Bearer %s\n' "$token" > "$tmp/header"; else : > "$tmp/header"; fi
+if ! curl --disable --silent --fail --noproxy '*' --proto '=http' --connect-timeout 1 --max-time 3 \
+    --max-filesize 1048576 --header "@$tmp/header" \
+    "http://127.0.0.1:$port/connections" -o "$tmp/body" 2>/dev/null; then
+    lua /usr/libexec/tgeek-overview-normalize.lua "$tmp/missing" "$tmp/network" 2>/dev/null || echo '{"status":"local_api_unavailable"}'
+    exit 0
+fi
+lua /usr/libexec/tgeek-overview-normalize.lua "$tmp/body" "$tmp/network" 2>/dev/null || echo '{"status":"parse_failed"}'

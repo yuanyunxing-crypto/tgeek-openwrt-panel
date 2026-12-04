@@ -1,0 +1,13 @@
+const fs=require('fs'),a=require('assert/strict');
+const s=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/panel.js','utf8');
+const code=s.slice(s.indexOf('function nicPanel('),s.indexOf('function parseLocalCpu('));
+const E=(tag,attrs,children)=>({tag,attrs,children});
+const render=new Function('E',code+';return nicPanel;')(E);
+const hw={nics:[{name:'eth0',driver:'igc',mac:'00:11:22:33:44:55',vendor:'0x8086',device:'0x125c',virtual:false}]};
+const net={portDetails:[{name:'eth0',carrier:'1',speed:'2500',duplex:'full'}]};
+let out=JSON.stringify(render(hw,net,false));a.ok(out.includes('2500 Mbps'));a.ok(out.includes('全双工'));a.ok(out.includes('igc'));a.ok(out.includes('PCI 0x8086:0x125c'));
+a.ok(!JSON.stringify(render(hw,net,true)).includes('2500 Mbps'));
+a.ok(!JSON.stringify(render(hw,{portDetails:[]},false)).includes('2500 Mbps'));
+hw.nics[0].virtual=true;a.ok(JSON.stringify(render(hw,net,false)).includes('虚拟网卡'));
+a.equal(render({},net,false),null);
+console.log('PASS: NIC identity, negotiated speed, duplex, missing/stale suppression, virtual label and optional inventory');
