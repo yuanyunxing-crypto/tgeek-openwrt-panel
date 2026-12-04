@@ -36,18 +36,41 @@ local function octetMac(index)
  return #b==6 and table.concat(b,':')or nil
 end
 function M.decode(meta,t)
- local s={address=str(meta.address),label=str(meta.label),ports={},bridge={},fdb={},neighbors={}}
+ local s={address=str(meta.address),label=str(meta.label),ports={},bridge={},fdb={},neighbors={},vlans={},fdb_vlans={}}
  s.name=str(t['1.3.6.1.2.1.1.5.0']);s.description=str(t['1.3.6.1.2.1.1.1.0']);s.mac=mac(t['1.3.6.1.2.1.17.1.1.0'])
  local function port(i)if not i:match('^%d+$')then return nil end;s.ports[i]=s.ports[i]or {index=i};return s.ports[i]end
- local fields={[2]='name',[6]='mac',[8]='status',[10]='rx32',[16]='tx32',[5]='speed'}
+ local fields={[3]='iftype',[2]='name',[6]='mac',[8]='status',[10]='rx32',[16]='tx32',[5]='speed'}
  for col,key in pairs(fields)do column(t,'1.3.6.1.2.1.2.2.1.'..col..'.',function(i,v)local p=port(i);if p then p[key]=key=='name'and str(v)or key=='mac'and mac(v)or num(v)end end)end
  for col,key in pairs({[1]='ifname',[6]='rx64',[10]='tx64',[15]='speed_mbps'})do column(t,'1.3.6.1.2.1.31.1.1.1.'..col..'.',function(i,v)local p=port(i);if p then p[key]=key=='ifname'and str(v)or num(v)end end)end
  column(t,'1.3.6.1.2.1.17.1.4.1.2.',function(i,v)if num(v)then s.bridge[i]=tostring(v)end end)
+ local function portBits(bits)
+  local out={};if type(bits)~='string'or #bits>256 then return out end
+  for i=1,#bits do local byte=bits:byte(i);for bit=0,7 do if math.floor(byte/2^(7-bit))%2==1 then
+   local bp=tostring((i-1)*8+bit+1);out[#out+1]=s.bridge[bp]and {bridge_port=bp,ifindex=s.bridge[bp]}or {bridge_port=bp}
+  end end end
+  return out
+ end
+ local latest={}
+ column(t,'1.3.6.1.2.1.17.7.1.4.2.1.3.',function(i,v)
+  local time,id=i:match('^(%d+)%.(%d+)$');local vid=tonumber(id)
+  if time and vid and vid>=1 and vid<=4094 and num(v)and (not latest[id]or tonumber(time)>latest[id])then
+   latest[id]=tonumber(time);s.vlans[id]={id=vid,fdb_id=v,name=str(t['1.3.6.1.2.1.17.7.1.4.3.1.1.'..id]),ports=portBits(t['1.3.6.1.2.1.17.7.1.4.2.1.4.'..i]),untagged=portBits(t['1.3.6.1.2.1.17.7.1.4.2.1.5.'..i])}
+  end
+ end)
+ -- If the current VLAN table is unavailable, static membership stays labelled static.
+ column(t,'1.3.6.1.2.1.17.7.1.4.3.1.1.',function(id,v)
+  local vid=tonumber(id);if vid and vid>=1 and vid<=4094 and not s.vlans[id]then s.vlans[id]={id=vid,name=str(v),static=true,ports=portBits(t['1.3.6.1.2.1.17.7.1.4.3.1.2.'..id]),untagged=portBits(t['1.3.6.1.2.1.17.7.1.4.3.1.4.'..id])}end
+ end)
+ column(t,'1.3.6.1.2.1.17.7.1.4.5.1.1.',function(bp,v)local idx=s.bridge[bp];if idx and s.ports[idx]and num(v)and v>=1 and v<=4094 then s.ports[idx].pvid=v end end)
+ local mi=t['1.3.6.1.2.1.4.20.1.2.'..s.address]
+ if num(mi)and mi>0 then s.management_ifindex=tostring(mi);local p=s.ports[s.management_ifindex];if p then s.management_interface=p.ifname or p.name;s.management_iftype=p.iftype end end
  local function learn(base,statusBase,q)
   column(t,base,function(i,v)
    local mindex=q and i:match('^%d+%.(.+)$')or i;local m=mindex and octetMac(mindex);local state=t[statusBase..i]
    -- Only learned dynamic entries. FDB ID is NOT a VLAN ID.
-   local p=num(v)and s.bridge[tostring(v)];if m and state==3 and p and s.ports[p]then s.fdb[m]=s.fdb[m]or {};s.fdb[m][p]=true end
+   local p=num(v)and s.bridge[tostring(v)];if m and state==3 and p and s.ports[p]then s.fdb[m]=s.fdb[m]or {};s.fdb[m][p]=true
+    if q then local fid=tonumber(i:match('^(%d+)%.'));for id,vl in pairs(s.vlans)do if vl.fdb_id==fid then s.fdb_vlans[m]=s.fdb_vlans[m]or {};s.fdb_vlans[m][id]=s.fdb_vlans[m][id]or {};s.fdb_vlans[m][id][p]=true end end end
+   end
   end)
  end
  learn('1.3.6.1.2.1.17.4.3.1.2.','1.3.6.1.2.1.17.4.3.1.3.',false)
@@ -80,7 +103,7 @@ function M.merge(out,switches)
  local routerMac={};for _,n in ipairs(out.nodes)do if n.device and n.info.mac then routerMac[n.info.mac]=n.id end end
  for i,s in ipairs(switches)do
   s.id='switch:'..s.address;s.portids={}
-  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and 'SNMP'or '配置目标'},sampled_at=out.sampled_at}})
+  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and 'SNMP'or '配置目标'},sampled_at=out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype}})
   s.management_interfaces={}
   for _,c in ipairs(out.nodes)do if c.kind=='client'then
    local found=false;for _,address in ipairs(c.info.addresses or {})do if address==s.address then found=true end end
@@ -105,8 +128,21 @@ function M.merge(out,switches)
   for _,idx in ipairs(keys(s.ports))do
    local p=s.ports[idx];if totalPorts>=96 then out.partial=true;break end
    local label=p.ifname and p.ifname~=''and p.ifname or p.name and p.name~=''and p.name or 'ifIndex '..idx
-   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence='SNMP IF-MIB 接口表；接口不一定是机箱物理端口',info={ifindex=idx,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,sources={'SNMP IF-MIB'}}})
+   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence='SNMP IF-MIB 接口表；接口不一定是机箱物理端口',info={ifindex=idx,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,sources={'SNMP IF-MIB'}}})
    if n then totalPorts=totalPorts+1;s.portids[idx]=n.id end
+  end
+ end
+ -- VLAN members are logical switch objects. They do not establish WAN/LAN roles.
+ local vlanCount=0
+ for _,sw in ipairs(switches)do
+  for _,id in ipairs(keys(sw.vlans or {}))do
+   if vlanCount>=32 then out.partial=true;break end
+   local v=sw.vlans[id];local members,untagged={},{}
+   local function label(p)local iface=p.ifindex and sw.ports[p.ifindex];return iface and (iface.ifname or iface.name or 'ifIndex '..p.ifindex)or 'bridge-port '..p.bridge_port..'（未映射）'end
+   for _,p in ipairs(v.ports)do members[#members+1]=label(p)end
+   for _,p in ipairs(v.untagged)do untagged[#untagged+1]=label(p)end
+   local n=add({id=sw.id..':vlan:'..id,parent=sw.id,kind='switch_vlan',label='VLAN '..id..(v.name~=''and ' · '..v.name or ''),state='sampled',link='membership',evidence=v.static and 'Q-BRIDGE 静态 VLAN 配置；不是当前流量观测'or 'Q-BRIDGE 当前 VLAN 表；不推测其 WAN/LAN 用途',info={vlan=v.id,fdb_id=v.fdb_id,ports=members,untagged_ports=untagged,sources={'SNMP Q-BRIDGE-MIB'}}})
+   if n then vlanCount=vlanCount+1 end
   end
  end
  -- A unique router-MAC FDB port AND management-neighbor interface can
@@ -183,7 +219,7 @@ function M.merge(out,switches)
  end end
  local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
  out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
- out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
+ out.counts.vlans=vlanCount;out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
  local readable=0;for _,s in ipairs(switches)do if s.available then readable=readable+1 end end
  out.counts.readable_switches=readable;out.capabilities.remote_snmp=readable>0
  out.warnings[2]='默认采集本机信息；配置交换机后增强读取远端接口、LLDP 与 MAC 表，缺失关系仍保留未知。不进行网络扫描或手动层级配置。'

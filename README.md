@@ -1,29 +1,30 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前版本 **TGEEK Panel 1.8.2**，支持 OpenWrt 24/IPK 与 25/APK。
+当前版本 **TGEEK Panel 1.8.3**，支持 OpenWrt 24/IPK 与 25/APK。
 
 ## 下载
 
 | 系统 | 主面板 |
 |---|---|
-| OpenWrt 24 / opkg | [1.8.2 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.8.2-1_all.ipk) |
-| OpenWrt 25 / apk | [1.8.2 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.8.2-r1.apk) |
+| OpenWrt 24 / opkg | [1.8.3 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.8.3-1_all.ipk) |
+| OpenWrt 25 / apk | [1.8.3 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.8.3-r1.apk) |
 
-[安装、SNMP 接入、备份恢复与回滚](TGEEK-Panel-1.8.2-Install.md) · [本版校验](TGEEK-Panel-1.8.2-SHA256SUMS) · [源码](source) · [验证范围](source/tests/TOPOLOGY-RESULTS.md)
+[安装、只读接入、备份恢复与回滚](TGEEK-Panel-1.8.3-Install.md) · [本版校验](TGEEK-Panel-1.8.3-SHA256SUMS) · [源码](source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-## 1.8.2 线路图优化
+## 1.8.3 逻辑接入与交换机管理
 
-- 有终端关联的 LAN 分支作为主干居中展开；其他本机接口、待定位目标独立分区，不画成同一条物理布线。
-- 虚拟/隧道接口默认收起，可一键显示，搜索可揭示匹配项。终端多行排列，全屏/Esc、搜索、缩放、暂停、滚动保持继续保留。
-- LLDP 依据优先。缺少 LLDP 时，仅在管理邻居接口与本机 MAC 的唯一动态 FDB 端口一致、且同一接入网络只有一个此类交换机候选时，显示虚线“接入网络推断”。这不证明物理直连，多交换机不猜先后。
-- 合并交换机管理地址的单地址重复图标；没有读到 SNMP 的目标明确显示“SNMP 未读通”，不会因为有名称就标成功。
-- 移除部分 Net-SNMP 客户端不认识的可选配置项，认证仍仅保留在本地私有文件。
+- 默认逻辑图中，LAN、WAN、Docker、Nikki/已读到的本机隧道位于软路由下方同级。Docker 网络和容器端点挂在 Docker 下；WAN 分支连接“上联网络（运营商未识别）”。
+- 可切换“采集关系”。同一台交换机承载多个 VLAN 时，逻辑接入位置不代表整台机箱的物理上下级。管理地址可达与物理直连分开标识。
+- 读取 Q-BRIDGE VLAN、成员/无标签端口、PVID 和 FDB-ID 映射；不根据 VLAN1/VLAN2 的数字猜 LAN/WAN 用途，不把 FDB-ID 当 VLAN-ID。
+- 交换机卡片直接显示管理 IP；可读时通过 IPv4 IP-MIB/IF-MIB 显示管理地址绑定接口。VLAN/SVI 不等于专用物理管理口，缺失时不猜。
+- 本机 Docker CLI 通过明确的本地 socket 只读采集网络驱动和端点。bridge/host/macvlan/ipvlan 接入可区分，未有连接证据时不把容器固定判成 LAN/WAN；当前默认路由只显示为候选。
+- 保留全屏/Esc、多行排列、搜索、设备筛选、缩放/滚动保持，不增加二级菜单。
 
-交换机适配采用标准只读 SNMPv2c，明确填写管理 IPv4 地址和只读认证后自动判断关系；不扫描子网、不猜凭据、不硬编码网卡/端口号。兮克 SKS7300-8GPY4XGS、锐捷 RG-NBS3100-48GT4SFP-P-E 的实际数据范围仍需实机验证，独立 AP/Mesh 的无线关联还需要其自身数据。
+默认路由来自当前 main 表，非连接实际出口；隧道默认路由不冒充运营商，不访问第三方查询运营商或公网 IP。SNMP 仅使用明确配置的 IPv4 管理地址和只读认证，不扫描或猜凭据。
 
-只修改 TGEEK 自己的文件，保留 OAF、Nikki/Mihomo、MosDNS、硬件网络监控及原设备筛选、滚动修复。不修改 OpenWrt、原生 LuCI、主题、其他插件、网络/VLAN/路由/防火墙/DNS。**已取消的 Egress 出口匹配不恢复，不新增二级菜单。**
+只改 TGEEK 自身文件，不修改 OpenWrt、原生 LuCI、主题、交换机、其他插件及网络/VLAN/路由/防火墙/DNS。保留原有硬件、网络、OAF、Nikki/Mihomo、MosDNS 功能，已取消的 Egress 出口匹配不恢复。
 
-16 组 Node 脚本、Lua 5.1 模型、实际归一化器/worker 模拟、隔离 IPK/APK 载荷与升级/配置保留检查通过；未完成真实交换机、路由器/ARM64 和浏览器视觉验证。系统升级可能需要重装插件，详见恢复步骤。保留历史版本与文档，不强制覆盖他人提交。
+16 组 Node 回归脚本、Lua 5.1 VLAN/管理接口/Docker/路由模型、归一化器和九子树 worker 模拟、隔离双包升级/配置保留验证通过；实际交换机/Docker/路由器/ARM64 与浏览器视觉尚未验证。历史版本保留，系统升级恢复说明见安装文档。
 
 ## PVE 首次安装（只在 PVE 宿主机执行）
 

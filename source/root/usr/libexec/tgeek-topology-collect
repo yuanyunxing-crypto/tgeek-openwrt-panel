@@ -10,11 +10,23 @@ take() { name=$1; limit=$2; shift 2; (timeout 1 "$@" 2>/dev/null; printf '%s\n' 
 lua /usr/libexec/tgeek-topology-switches.lua "$work" 2>/dev/null || :
 for job in "$work"/switch-[0-3]; do
     [ -d "$job" ] || continue
-    timeout 16 /usr/libexec/tgeek-topology-snmp "$job" &
+    timeout 21 /usr/libexec/tgeek-topology-snmp "$job" &
 done
 take network 262144 ubus -t 1 call network.interface dump
 take board 65536 ubus -t 1 call system board
 take links 262144 ip -j -d link show
+take routes4 65536 ip -j -4 route show default
+take routes6 65536 ip -j -6 route show default
+# Query the local Docker socket explicitly; never use a configured remote context.
+take docker-list 16384 docker -H unix:///var/run/docker.sock network ls --format '{{.ID}}'
+count=0
+while IFS= read -r netid; do
+    case "$netid" in ''|*[!a-fA-F0-9]*) continue ;; esac
+    [ "${#netid}" -le 64 ] || continue
+    if [ "$count" -ge 4 ]; then : > "$work/partial"; break; fi
+    take "docker-$count" 131072 docker -H unix:///var/run/docker.sock network inspect "$netid"
+    count=$((count+1))
+done < "$work/docker-list"
 take neighbors 524288 ip -j neigh show
 take fdb 524288 bridge -j fdb show
 take lldp 262144 lldpctl -f json

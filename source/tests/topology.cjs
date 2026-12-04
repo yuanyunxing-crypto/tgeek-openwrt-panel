@@ -28,11 +28,21 @@ assert.ok(new Set(packed.nodes.filter(n=>n.kind==='client').map(n=>n.y)).size>=3
 assert.ok(packed.nodes.filter(n=>n.kind==='client').every(n=>n.parent==='router'&&n.edge),'wrapping keeps original parents and routes edges around previous rows');
 assert.equal(new Set(packed.nodes.map(n=>n.x+':'+n.y)).size,packed.nodes.length,'cards do not overlap');
 const network=normalizeNodes({nodes:[{id:'router',kind:'router'},{id:'lan',parent:'router',kind:'port',label:'LAN',info:{}},{id:'wan',parent:'router',kind:'port',label:'eth9',info:{}},{id:'tun',parent:'router',kind:'tunnel',label:'proxy-tunnel',info:{}},{id:'sw',parent:'lan',kind:'switch',info:{}},...Array.from({length:18},(_,i)=>({id:'endpoint'+i,parent:'sw',kind:'client',info:{}})),{id:'unknown',parent:'router',kind:'group',info:{}},{id:'target',parent:'unknown',kind:'switch',state:'unavailable',info:{}}]});
-const lanes=layoutNodes(network,'',false,new Map(),1600);
+const lanes=layoutNodes(network,'',false,new Map(),1600,false,false);
 assert.equal(lanes.map.get('router').x,lanes.map.get('lan').x,'LAN main trunk stays centered under router');
 assert.equal(lanes.map.get('sw').x,lanes.map.get('lan').x,'located switch follows the LAN trunk');
 assert.equal(lanes.map.get('target').parent,'unknown','layout cannot fabricate a target attachment');assert.ok(lanes.map.get('unknown').edgeHidden);assert.equal(lanes.map.get('target').zone,'side');assert.equal(lanes.map.get('wan').zone,'side');assert.equal(lanes.map.has('tun'),false);assert.equal(lanes.hiddenVirtual,1);
 assert.ok(layoutNodes(network,'',false,new Map(),1600,true).map.has('tun'),'virtual interface toggle restores data');assert.ok(layoutNodes(network,'proxy-tunnel',false,new Map(),1600).map.has('tun'),'search can reveal hidden virtual interfaces');
+const sliced=normalizeNodes({nodes:[{id:'router',kind:'router'},{id:'custom-lan',parent:'router',kind:'port',info:{}},{id:'custom-wan',parent:'router',kind:'port',info:{role:'uplink',role_evidence:'current default route'}},{id:'targets',parent:'router',kind:'group',info:{}},{id:'shared-switch',parent:'targets',kind:'switch',info:{addresses:['192.168.2.253'],management_access:'custom-lan'}}]});
+const logical=layoutNodes(sliced,'',false,new Map(),1200,false,true),observed=layoutNodes(sliced,'',false,new Map(),1200,false,false);
+assert.equal(logical.map.get('custom-wan').parent,'router');assert.equal(logical.map.get('custom-wan').y,logical.map.get('custom-lan').y,'LAN/WAN are peer interfaces below router');assert.ok(logical.map.get('view:upstream:custom-wan').y>logical.map.get('custom-wan').y,'WAN leads to external network marker');
+assert.equal(logical.map.get('shared-switch').parent,'custom-lan');assert.equal(logical.map.get('shared-switch').link,'logical');assert.equal(observed.map.get('shared-switch').parent,'targets');assert.equal(sliced.find(n=>n.id==='shared-switch').parent,'targets','projection never mutates sampled evidence');
+assert.equal(logical.nodes.filter(n=>n.kind==='switch').length,1,'one chassis remains one switch');
+for(const n of logical.nodes)assert.ok(n.x>=64,'uplink cards cannot clip the left edge');
+const peers=normalizeNodes({nodes:[{id:'router',kind:'router'},{id:'L',parent:'router',kind:'port',info:{}},{id:'pc',parent:'L',kind:'client',info:{}},{id:'Wcarrier',parent:'router',kind:'port',info:{}},{id:'W',parent:'Wcarrier',kind:'port',info:{role:'uplink'}},{id:'dockBridge',parent:'router',kind:'bridge',info:{docker_carrier:true}},{id:'docknet',parent:'dockBridge',kind:'docker_network',info:{driver:'bridge'}},{id:'container1',parent:'docknet',kind:'container',info:{}},{id:'proxyTun',parent:'router',kind:'tunnel',label:'Nikki',info:{}}]});
+const peerLayout=layoutNodes(peers,'',false,new Map(),1600,false,true);
+for(const id of ['L','W','view:docker','proxyTun']){assert.equal(peerLayout.map.get(id).parent,'router');assert.equal(peerLayout.map.get(id).y,peerLayout.map.get('L').y,'LAN/WAN/Docker/Nikki share one logical level');}
+assert.equal(peerLayout.map.get('docknet').parent,'view:docker');assert.equal(peerLayout.map.get('container1').parent,'docknet');assert.equal(peerLayout.map.has('dockBridge'),false);assert.equal(peerLayout.map.has('Wcarrier'),false);
 const component=new Function('baseclass','fs','poll','E','document',source)({extend:x=>x},api,{add:(f,sec)=>{assert.equal(sec,30);callback=f;}},E,document);
 (async()=>{
  const root=component.render();assert.equal(component.render(),root);await component.startup;assert.equal(calls,1);assert.ok(component.layout);

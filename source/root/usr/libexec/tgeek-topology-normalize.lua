@@ -21,7 +21,7 @@ for i=0,3 do
  local meta=parse(prefix..'meta',1024)
  if meta then
   local t={}
-  for _,name in ipairs({'system','interfaces','ifx','bridge','fdb','qfdb','lldp'})do
+  for _,name in ipairs({'system','interfaces','ifx','bridge','fdb','qfdb','lldp','vlans','management'})do
    local b=read(prefix..name,131072)
    if b then for oid,v in pairs(snmp.parse(b))do t[oid]=v end else result.partial=true end
   end
@@ -31,5 +31,9 @@ for i=0,3 do
 end
 if #switches>0 then result=snmp.merge(result,switches)end
 local configError=read('switch-error',1024);if configError then result.warnings[#result.warnings+1]=configError end
+local networkModel=dofile('/usr/share/tgeek-panel/topology-networks.lua')
+local docker={}
+for i=0,3 do local d=parse('docker-'..i,131072);if d then for _,n in ipairs(d)do docker[#docker+1]=n end end end
+result=networkModel.merge(result,{routes4=parse('routes4',65536),routes6=parse('routes6',65536),docker=docker})
 local body=json.stringify(result)
 if #body>196608 then print('{"status":"unavailable","reason":"拓扑结果超出安全上限"}')else print(body)end

@@ -33,3 +33,9 @@ Compact sibling layout: 18 clients wrap into at least 3 rows within a 1000px can
 ## 1.8.2 lane and inference update
 
 16 Node scripts pass, including centered router/LAN/located-switch trunk, independent information lane without a fake router cable, virtual-interface toggle/search and wrapping/scroll/fullscreen regressions. Lua 5.1 fixtures cover strict management-neighbor plus unique router-MAC FDB inference, uplink exclusion, duplicate single-address target removal, multi-switch ambiguity and unreadable target state. Actual normalizer/worker simulations and isolated IPK/APK payload/upgrade/config retention checks pass. Removed unsupported optional Net-SNMP config token. No real-device or browser visual validation performed.
+
+## 1.8.3 logical peers, VLAN and management update
+
+16 Node scripts pass. Latest user direction supersedes the intermediate upstream-above-router design: LAN, WAN, Docker and tunnels are peer branches below router; a WAN child is the external-network marker. Docker networks/endpoints appear below Docker. Logical projection does not mutate the sampled topology; management-only attachment is dashed and not physical proof.
+
+Lua 5.1 fixtures pass for main-route role detection with custom names/tunnel exclusion, Docker bridge/host/macvlan attachment, no Labels/Env leakage, same chassis with VLAN1/2, Q-BRIDGE bitmap and PVID, FDB-ID/VLAN-ID distinction, IPv4 management ifIndex mapped to logical SVI. Actual normalizer/worker fixtures now cover nine subtrees. Isolated IPK/APK install/upgrade/payload/private-config checks pass. No actual Docker daemon, switch, router/ARM64 or browser visual validation performed.

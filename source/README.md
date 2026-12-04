@@ -1,34 +1,21 @@
-# TGEEK Panel 1.8.2 source
+# TGEEK Panel 1.8.3 source
 
-同一源码构建 OpenWrt 24/IPK 和 25/APK，目标 x86/64、ARM64。自动拓扑直接集成现有面板，不新增二级菜单；原出口匹配保持取消。标准只读 SNMPv2c 适配按能力检测，兮克/锐捷实机尚待验证。
+同一源码构建 OpenWrt 24/IPK、25/APK（all/noarch，目标 x86/64 与 ARM64，实机待验证）。
 
-- [完整安装、交换机接入、备份恢复、卸载回滚](../TGEEK-Panel-1.8.2-Install.md)
-- [测试范围与限制](tests/TOPOLOGY-RESULTS.md)
+[安装、交换机配置、备份恢复与回滚](../TGEEK-Panel-1.8.3-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
 
-## 构建
+默认逻辑接入图：LAN、WAN、Docker、Nikki/本机隧道在软路由下同级。Docker 网络/端点在 Docker 下，WAN 连接上联示意。可切换原始采集关系；逻辑示意不改变原始证据、不宣称物理布线。
 
-从当前目录运行（宿主机需 tar/gzip 等基础构建工具；APK 需 apk-tools v3 的 mkpkg 功能）：
+- topology-model.lua：本机接口、邻居、租约、hostapd/已有 LLDP。
+- topology-snmp.lua：只读交换机、VLAN/PVID/FDB/LLDP、管理 IP 绑定接口，严格区分 bridge-port/ifIndex/FDB-ID/VLAN-ID。
+- topology-networks.lua：当前 main 默认路由候选、本机 Docker 网络驱动/接入关系；不读取容器环境，不判定无连接证据的实际 WAN。
+- topology.js：默认同级逻辑分支、采集关系切换、管理 IP、全屏与位置保持。
+
+仅修改 TGEEK 自身文件，不改网络、交换机、其他插件配置，不恢复已取消的 Egress 出口匹配。可选数据缺失时降级，不猜 VLAN 用途或专用管理物理口。
+
+构建需宿主 tar/gzip 等；APK 需 apk-tools v3/mkpkg。非 root 优先 unshare -Ur 或 fakeroot。脚本确保私有配置为 0600，不要把实际凭据打进包。
 
 ```sh
 sh build-ipk.sh
 sh build.sh
 ```
-
-脚本需要 root/fakeroot 所有权；非 root 时优先使用可用的 `unshare -Ur`，或 fakeroot，均不可用则报错。不会要求在路由器上构建。只读配置样板默认 `[]`，构建时确保 `/etc/tgeek-panel/switches.json` 为 0600；实际凭据不得纳入源码或发布包。
-
-## 实现
-
-- `root/usr/libexec/tgeek-panel-topology`：无参数 RPC 入口、缓存、防重入、总超时。
-- `tgeek-topology-collect`：固定本机只读采集与最多 4 个可选交换机任务。
-- `tgeek-topology-switches.lua` / `tgeek-topology-snmp`：私有认证、固定只读 OID、优先 bulkwalk 并兼容 walk。
-- `root/usr/share/tgeek-panel/topology-model.lua`：本机关系与终端分组。
-- `topology-snmp.lua`：数值 OID 解析、LLDP 身份关联与保守 FDB 归属。
-- `root/www/luci-static/resources/tgeek/topology.js`：SVG 画布、搜索缩放、依据详情及独立刷新。
-
-无远端交换机数据时不还原其内部布线。可达管理地址不等于物理直连，FDB ID 不等于 VLAN ID，端口编号不等于 ifIndex，OAF/代理记录不用于拼接假物理关系。
-
-1.8.2 新增全屏查看、退出全屏和 Esc 返回，保持当前缩放与滚动位置。
-
-同层节点过多时按画布宽度分成多行，减少横向跨度；换行只改变布局，不改变真实父子关系。
-
-1.8.2 将接入网络主干与其他接口/待定位信息分区，默认收起虚拟接口；无 LLDP 时允许严格受限的 MAC/管理邻居交叉推断（虚线）。未读通目标明确标注，不强制关联所有终端。

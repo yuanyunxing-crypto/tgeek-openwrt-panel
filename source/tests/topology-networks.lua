@@ -1,0 +1,17 @@
+local path=arg[1]or 'root/usr/share/tgeek-panel/'
+local model=dofile(path..'topology-model.lua');local snmp=dofile(path..'topology-snmp.lua');local networks=dofile(path..'topology-networks.lua')
+local function get(out,id)for _,n in ipairs(out.nodes)do if n.id==id then return n end end end
+local s={at=1000,links={{ifname='br-local',ifindex=1,linkinfo={info_kind='bridge'}},{ifname='fiber.22',ifindex=2,linkinfo={info_kind='vlan',info_data={id=22}}},{ifname='proxyTun',ifindex=3,linkinfo={info_kind='tun'}},{ifname='dock-br',ifindex=4,linkinfo={info_kind='bridge'}}},network={interface={{interface='isp-custom',device='fiber.22',l3_device='fiber.22'},{interface='site-custom',device='br-local',l3_device='br-local'}}}}
+local n={Id='abc123',Name='apps',Driver='bridge',Options={['com.docker.network.bridge.name']='dock-br'},Labels={secret='NEVER_RETURN'},Containers={['def456']={Name='service',IPv4Address='172.19.0.2/16',Env={'PASSWORD=NEVER_RETURN'}}}}
+local result=networks.merge(model.build(s),{routes4={{dst='default',dev='fiber.22'},{dst='default',dev='proxyTun'}},routes6={},docker={n,{Id='aab1',Name='lan-container',Driver='macvlan',Options={parent='br-local'}},{Id='aab2',Name='host',Driver='host'}}})
+assert(get(result,'if:fiber.22').info.role=='uplink');assert(get(result,'if:proxyTun').info.role==nil,'tunnel default must not become an ISP')
+assert(get(result,'docker:abc123').parent=='if:dock-br');assert(get(result,'docker:aab1').parent=='if:br-local');assert(get(result,'docker:aab2').parent=='router')
+assert(get(result,'docker:abc123:container:def456').info.addresses[1]=='172.19.0.2/16');assert(not get(result,'docker:abc123').info.Labels);assert(not get(result,'docker:abc123:container:def456').info.Env)
+assert(get(result,'docker:abc123').info.default_candidates[1]=='fiber.22')
+-- VLAN 1 and VLAN 2 share one chassis, not two switch objects or guessed roles.
+local t={['1.3.6.1.2.1.1.5.0']='core',['1.3.6.1.2.1.2.2.1.2.100']='portA',['1.3.6.1.2.1.2.2.1.2.200']='portB',['1.3.6.1.2.1.2.2.1.2.300']='vlan1.1',['1.3.6.1.2.1.2.2.1.3.300']=53,['1.3.6.1.2.1.17.1.4.1.2.1']=100,['1.3.6.1.2.1.17.1.4.1.2.2']=200,['1.3.6.1.2.1.17.7.1.4.2.1.3.0.1']=50,['1.3.6.1.2.1.17.7.1.4.2.1.4.0.1']=string.char(192),['1.3.6.1.2.1.17.7.1.4.2.1.5.0.1']=string.char(128),['1.3.6.1.2.1.17.7.1.4.2.1.3.0.2']=60,['1.3.6.1.2.1.17.7.1.4.2.1.4.0.2']=string.char(64),['1.3.6.1.2.1.17.7.1.4.2.1.5.0.2']=string.char(64),['1.3.6.1.2.1.17.7.1.4.5.1.1.1']=1,['1.3.6.1.2.1.17.7.1.4.5.1.1.2']=2,['1.3.6.1.2.1.4.20.1.2.192.168.2.253']=300,['1.3.6.1.2.1.17.7.1.2.2.1.2.50.2.0.0.0.0.1']=1,['1.3.6.1.2.1.17.7.1.2.2.1.3.50.2.0.0.0.0.1']=3}
+local sw=snmp.decode({address='192.168.2.253',label='switch'},t)
+assert(sw.vlans['1'].fdb_id==50 and sw.vlans['2'].fdb_id==60);assert(sw.vlans['1'].ports[1].ifindex=='100'and sw.vlans['1'].ports[2].ifindex=='200');assert(sw.vlans['1'].untagged[1].ifindex=='100');assert(sw.ports['200'].pvid==2)
+assert(sw.management_interface=='vlan1.1'and sw.management_ifindex=='300'and sw.management_iftype==53);assert(sw.fdb_vlans['02:00:00:00:00:01']['1']['100'])
+result=snmp.merge(model.build(s),{sw});assert(result.counts.switches==1 and result.counts.vlans==2);assert(get(result,sw.id).info.addresses[1]=='192.168.2.253');assert(get(result,sw.id).info.management_interface=='vlan1.1');assert(get(result,sw.id..':vlan:2').info.vlan==2)
+print('PASS: custom route interfaces, tunnel exclusion, Docker driver attachment and credential exclusion, shared-chassis VLAN bitmap/PVID/FDB-ID mapping and logical management interface')
