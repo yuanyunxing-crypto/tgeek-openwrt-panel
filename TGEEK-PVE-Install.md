@@ -1,4 +1,4 @@
-# TGEEK PVE 数据采集端：独立安装说明（面板 1.6.7）
+# TGEEK PVE 数据采集端：独立安装说明（面板 1.6.8）
 
 采集程序沿用原 1.3.8-6，兼容新版统一面板。安装器补齐网卡映射/CPU 检查工具的部署，并增加保留 Token 的地址修改工具。发行包不包含任何真实 Token 或用户配置。
 
@@ -17,7 +17,7 @@
 cd /tmp
 curl -4 -fL --connect-timeout 10 --max-time 120 \
   -o TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.7/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
 ls -lh TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz
 ```
 
@@ -67,7 +67,7 @@ systemctl disable --now tgeek-pve-monitor.service
 
 ## B. OpenWrt 配置（只在 OpenWrt 执行）
 
-先按 [面板 1.6.7 安装说明](TGEEK-Panel-1.6.7-Install.md) 安装对应 IPK/APK。24 用 IPK，25 用 APK，不要把 PVE 压缩包当作 opkg/apk 包。然后：
+先按 [面板 1.6.8 安装说明](TGEEK-Panel-1.6.8-Install.md) 安装对应 IPK/APK。24 用 IPK，25 用 APK，不要把 PVE 压缩包当作 opkg/apk 包。然后：
 
 ```sh
 # 更换地址时只修改 PVE_IP。这里不填写 OpenWrt 自己的地址。

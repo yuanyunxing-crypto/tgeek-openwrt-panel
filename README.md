@@ -1,15 +1,15 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前版本 **1.6.7**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
+当前版本 **1.6.8**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
 
 ## 安装文件直接下载
 
 | 安装位置 | 文件 |
 | --- | --- |
-| OpenWrt 24.10 | [IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.7/luci-app-tgeek-panel_1.6.7-1_all.ipk) |
-| OpenWrt 25.12 | [APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.7/luci-app-tgeek-panel-1.6.7-r1.apk) |
-| PVE 宿主机 | [独立采集端安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.7/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz) |
-| 源码与双版本安装包 | [完整包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.7/TGEEK-Panel-1.6.7-Dual-OpenWrt24-25.tar.gz) |
+| OpenWrt 24.10 | [IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/luci-app-tgeek-panel_1.6.8-1_all.ipk) |
+| OpenWrt 25.12 | [APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/luci-app-tgeek-panel-1.6.8-r1.apk) |
+| PVE 宿主机 | [独立采集端安装包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz) |
+| 源码与双版本安装包 | [完整包](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/TGEEK-Panel-1.6.8-Dual-OpenWrt24-25.tar.gz) |
 
 也可在本仓库文件列表直接下载 IPK、APK 和 PVE 安装包。
 
@@ -18,10 +18,10 @@
 ```sh
 cd /tmp
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  -o luci-app-tgeek-panel_1.6.7-1_all.ipk \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.7/luci-app-tgeek-panel_1.6.7-1_all.ipk'
-ls -lh luci-app-tgeek-panel_1.6.7-1_all.ipk
-opkg install /tmp/luci-app-tgeek-panel_1.6.7-1_all.ipk
+  -o luci-app-tgeek-panel_1.6.8-1_all.ipk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/luci-app-tgeek-panel_1.6.8-1_all.ipk'
+ls -lh luci-app-tgeek-panel_1.6.8-1_all.ipk
+opkg install /tmp/luci-app-tgeek-panel_1.6.8-1_all.ipk
 /etc/init.d/rpcd restart
 ```
 
@@ -30,16 +30,16 @@ opkg install /tmp/luci-app-tgeek-panel_1.6.7-1_all.ipk
 ```sh
 cd /tmp
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  -o luci-app-tgeek-panel-1.6.7-r1.apk \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.7/luci-app-tgeek-panel-1.6.7-r1.apk'
-ls -lh luci-app-tgeek-panel-1.6.7-r1.apk
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.6.7-r1.apk
+  -o luci-app-tgeek-panel-1.6.8-r1.apk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/luci-app-tgeek-panel-1.6.8-r1.apk'
+ls -lh luci-app-tgeek-panel-1.6.8-r1.apk
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.6.8-r1.apk
 /etc/init.d/rpcd restart
 ```
 
 APK 未以此前 DiskMan 的私钥签名，使用上述本地安装参数；不修改系统全局签名策略。安装后退出登录，从 `/cgi-bin/luci/` 重新登录并强制刷新浏览器。
 
-已经安装旧的 `luci-app-tgeek-flowmap` 扩展时，先确认主包安装成功，再用对应包管理器移除旧扩展，避免重复展示。完整步骤见 [面板安装/升级/卸载文档](TGEEK-Panel-1.6.7-Install.md)。
+已经安装旧的 `luci-app-tgeek-flowmap` 扩展时，先确认主包安装成功，再用对应包管理器移除旧扩展，避免重复展示。完整步骤见 [面板安装/升级/卸载文档](TGEEK-Panel-1.6.8-Install.md)。
 
 ## PVE 首次安装（只在 PVE 宿主机执行）
 
@@ -47,7 +47,7 @@ APK 未以此前 DiskMan 的私钥签名，使用上述本地安装参数；不�
 cd /tmp
 curl -4 -fL --connect-timeout 10 --max-time 120 \
   -o TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.7/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.6.8/TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz'
 ls -lh TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz
 tar -xzf TGEEK-PVE-Exporter-1.3.8-6-InstallKit.tar.gz
 cd tgeek-pve-exporter-1.3.8-6
@@ -59,6 +59,8 @@ bash setup.sh
 **PVE 已正常采集的设备无需因为升级面板而重装。** 采集程序沿用 1.3.8-6，安装工具补齐辅助命令及保留 Token 的地址修改方式。
 
 ## 本版主要变化
+
+- 1.6.8 保留 LAN 列表与页面滚动位置；刷新时保持现有设备顺序，新设备追加末尾，流量和在线状态继续更新。
 
 - 24/25 共用同一套紧凑 UI，面板最大宽度 1440px 居中，窄屏自适应。
 - 按内容计算高度，左右自动等高，长列表内部滚动；硬件来源说明与 LAN 统计说明贴在各自框底部。CPU 曲线使用独立绘图区并限制边界，修复横向溢出。
@@ -80,6 +82,7 @@ bash setup.sh
 
 钛极科技 · TGEEK · 智生活 高效率 · www.tgeektech.com · support@tgeektech.com
 
-## 1.6.7 验收说明
+## 显示与验收说明
 
-用户已确认本版页面显示正常。24/25 共用同一源码与排版；保留 OAF6 dev_list 兼容、返回全部设备、网卡信息和原采集逻辑。PVE 采集程序仍为 1.3.8-6，无需因面板升级重装。
+1.6.7 页面已由用户确认正常；1.6.8 增加滚动位置保持，已通过本地检查，滚动效果需设备验收。24/25 共用同一源码与排版；保留 OAF6 dev_list 兼容、返回全部设备、网卡信息和原采集逻辑。PVE 采集程序仍为 1.3.8-6，无需因面板升级重装。
+
