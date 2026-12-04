@@ -46,7 +46,8 @@ function M.decode(meta,t)
  -- bridgePort is a separate namespace. Keep it usable for FDB/VLAN joins
  -- even when firmware omits dot1dBasePortIfIndex, without inventing a NIC.
  local function bridgePort(bp)
-  if not bp:match('^%d+$')or tonumber(bp)<1 or tonumber(bp)>2048 then return end
+  -- RFC 4188 dot1dBasePort is 1..65535, independent of capture/graph caps.
+  if not bp:match('^%d+$')or tonumber(bp)<1 or tonumber(bp)>65535 then return end
   local idx=s.bridge[bp]
   if not idx then idx='bp'..bp;s.bridge[bp]=idx;s.ports[idx]={index=idx,name='桥端口 '..bp..'（物理口未映射）',mapping='bridge_only'}end
   s.ports[idx].bridge_port=bp
