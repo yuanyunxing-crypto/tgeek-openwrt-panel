@@ -39,18 +39,20 @@ for i=0,3 do local d=parse('docker-'..i,131072);if d then for _,n in ipairs(d)do
 result=networkModel.merge(result,{routes4=parse('routes4',65536),routes6=parse('routes6',65536),docker=docker})
 local evidence=dofile('/usr/share/tgeek-panel/topology-evidence.lua')
 result=evidence.enrich(result,s,switches)
+local downstream=dofile('/usr/share/tgeek-panel/topology-downstream.lua')
+result=downstream.merge(result)
 local ap=dofile('/usr/share/tgeek-panel/topology-ap.lua')
 local aps=parse('aps',131072)or {}
 result=ap.merge(result,aps.snapshots,evidence.contains)
 local pve=dofile('/usr/share/tgeek-panel/topology-pve.lua')
 local pveData=parse('pve',262144)
-if pveData and pveData.available~=true then result.warnings[#result.warnings+1]='PVE 端点未提供当前网络拓扑；检查 TGEEK PVE exporter 1.4.0 及其快照任务，基础拓扑继续显示'end
 local pveBase=pveData and pveData.available==true and json.stringify(result)or nil
 local pveOK,merged=pcall(pve.merge,result,pveData,read('guest-id',128))
 if pveOK then result=merged else
  if pveBase then result=json.parse(pveBase)end
  result.capabilities.pve_topology=false;result.partial=true;result.warnings[#result.warnings+1]='PVE 可选网络资料不可解析，已保留基础拓扑'
 end
+result=downstream.merge(result)
 local access=dofile('/usr/share/tgeek-panel/topology-access.lua')
 result=access.merge(result,evidence.contains)
 if tonumber(aps.attempted)and aps.attempted>0 and not result.capabilities.remote_ap then result.warnings[#result.warnings+1]='已配置 AP 未取得可关联的当前节点/终端资料；保留 LAN 接入，未虚构 Wi-Fi 或 Mesh 层级。ASUS/Linksys 适配为实验性，具体固件需实机验证。'end

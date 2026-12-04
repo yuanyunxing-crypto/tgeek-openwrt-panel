@@ -27,4 +27,19 @@ with tempfile.TemporaryDirectory()as tmp:
  (sysnet/'fabricB'/'brif'/'fwpr101p1').unlink()
  result=network.topology(sysnet,config,now=1002,links=links,addresses=addr,vlans=vlans);assert result['guests'][0]['nics'][1]['attached']is False
  assert network.command_json(['/nonexistent/optional-command'])is None
+ # VM snapshots/PENDING sections must never override current bridge, MAC or UUID.
+ (q/'101.conf').write_text((q/'101.conf').read_text()+'\n[PENDING]\nnet0: virtio=02:00:00:00:ff:ee,bridge=wrong-fabric\n[old-snapshot]\nname: wrong-name\nsmbios1: uuid=00000000-0000-0000-0000-000000000000\nnet1: virtio=02:00:00:00:ff:ef,bridge=wrong-fabric\n')
+ (q/'303.conf').write_text('name: ubuntu-A\nnet0: e1000-82545em=02:00:00:00:00:30,bridge=fabricA\n')
+ (q/'404.conf').write_text('name: ubuntu-B\nnet0: model=pcnet,macaddr=02:00:00:00:00:40,bridge=fabricA,link_down=1\n')
+ (l/'202.conf').write_text((l/'202.conf').read_text()+'\n[historical]\nnet0: name=eth0,bridge=wrong-fabric,hwaddr=02:00:00:00:ff:ff\n')
+ snapshot=network.config_snapshot(q,l,now=1004);guests={g['vmid']:g for g in snapshot['guests']}
+ assert len(guests[101]['nics'])==2 and guests[101]['name']=='router'and guests[101]['uuid']=='12345678-1234-1234-1234-123456789abc'
+ assert guests[303]['nics'][0]['mac']=='02:00:00:00:00:30'and guests[404]['nics'][0]['mac']=='02:00:00:00:00:40'
+ assert 'wrong-fabric'not in json.dumps(snapshot)
+ config.write_text(json.dumps(snapshot));(sysnet/'fabricA'/'brif'/'tap303i0').touch();(sysnet/'fabricA'/'brif'/'tap404i0').touch()
+ result=network.topology(sysnet,config,now=1005,links=links,addresses=addr,vlans=vlans);guests={g['vmid']:g for g in result['guests']}
+ assert guests[303]['nics'][0]['attached']and guests[303]['nics'][0]['attachment_reason']=='observed'
+ assert not guests[404]['nics'][0]['attached']and guests[404]['nics'][0]['attachment_reason']=='link_disabled'
+ assert result['config_age']==1
 print('PASS: actual PVE QEMU/LXC parsing, current sysfs bridge and firewall/veth attachments, VLAN/bond-style members, UUID, credential exclusion, stale config and missing command downgrade; no real host or VM changes')
+print('PASS: current configuration excludes pending/snapshot sections, model-independent MAC formats and two different Ubuntu guest NICs; active member versus disabled attachment reasons')

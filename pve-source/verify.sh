@@ -2,7 +2,7 @@
 set -euo pipefail
 CFG=/etc/default/tgeek-pve-exporter
 UNIT=tgeek-pve-exporter.service
-echo '===== TGEEK PVE V1.4.0 安全检查 ====='
+echo '===== TGEEK PVE V1.4.1 安全检查 ====='
 systemctl is-active --quiet "$UNIT" && echo 'PASS: 服务运行中'
 [[ -r $CFG ]] || { echo 'FAIL: 配置缺失'; exit 1; }
 . "$CFG"

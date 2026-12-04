@@ -33,6 +33,10 @@ def config_snapshot(qemu='/etc/pve/qemu-server', lxc='/etc/pve/lxc', now=None):
                 break
             guest = {'vmid': int(path.stem), 'type': kind, 'name': '', 'nics': [], 'passthrough': []}
             for line in bounded(path).splitlines():
+                # PENDING and named snapshot sections describe other states.
+                # Only the leading, active configuration may identify a live NIC.
+                if re.match(r'^\s*\[', line):
+                    break
                 identity = re.search(r'(?:^|,)uuid=([0-9a-fA-F-]{36})(?:,|$)', line.split(':', 1)[1].strip()) if line.startswith('smbios1:') else None
                 if identity and re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', identity[1]):
                     guest['uuid'] = identity[1].lower()
@@ -40,8 +44,13 @@ def config_snapshot(qemu='/etc/pve/qemu-server', lxc='/etc/pve/lxc', now=None):
                     guest['name'] = ''.join(c for c in line.split(':', 1)[1].strip() if ord(c) >= 32)[:96]
                 match = re.match(r'^net([0-9]+):\s*(.*)$', line)
                 if match and len(guest['nics']) < 16:
-                    fields = dict(part.split('=', 1) for part in match[2].split(',') if '=' in part)
-                    address = fields.get('hwaddr', '') if kind == 'lxc' else next((fields[k] for k in ('virtio', 'e1000', 'e1000e', 'rtl8139', 'vmxnet3') if k in fields), '')
+                    parts = [part.strip() for part in match[2].split(',')]
+                    fields = dict(part.split('=', 1) for part in parts if '=' in part)
+                    # qm.conf supports both <model>=<MAC> and macaddr=<MAC>.
+                    # The model list is deliberately not hardcoded.
+                    first = parts[0].split('=', 1)
+                    model_mac = first[1] if len(first) == 2 and NAME.fullmatch(first[0]) and MAC.fullmatch(first[1].lower()) else ''
+                    address = fields.get('hwaddr', '') if kind == 'lxc' else fields.get('macaddr', model_mac)
                     address = address.lower()
                     bridge = fields.get('bridge', '')
                     if not MAC.fullmatch(address) or not NAME.fullmatch(bridge):
@@ -141,6 +150,8 @@ def topology(sysnet='/sys/class/net', config=CONFIG, now=None, links=None, addre
     if isinstance(at, int) and 0 <= now - at <= 100:
         out['config_fresh'] = True
         out['config_at'] = at
+        out['config_age'] = now - at
+        out['partial'] = snapshot.get('partial') is True
         members = {i['name']: set(i.get('members', [])) for i in out['interfaces'] if i['kind'] == 'bridge'}
         for guest in snapshot.get('guests', [])[:64]:
             if not isinstance(guest, dict) or not isinstance(guest.get('vmid'), int):
@@ -154,6 +165,7 @@ def topology(sysnet='/sys/class/net', config=CONFIG, now=None, links=None, addre
                 attached = sorted(expected & members.get(n['bridge'], set()))
                 nic = {k: n[k] for k in ('net', 'mac', 'bridge', 'vlan', 'trunks', 'disabled') if k in n}
                 nic['attached'] = bool(attached) and n.get('disabled') is not True
+                nic['attachment_reason'] = 'link_disabled' if n.get('disabled') is True else 'observed' if attached else 'bridge_unavailable' if n['bridge'] not in members else 'member_not_observed'
                 if attached:
                     nic['host_interface'] = attached[0]
                 nics.append(nic)

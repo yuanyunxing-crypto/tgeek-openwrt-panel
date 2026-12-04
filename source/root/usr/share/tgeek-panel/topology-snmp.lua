@@ -96,7 +96,10 @@ function M.decode(meta,t)
   local _,lp=i:match('^(%d+)%.(%d+)%.%d+$');local p=lp and localPorts[lp];local base='1.0.8802.1.1.2.1.4.1.1.'
   if p and s.ports[p]then
    local cm=t[base..'4.'..i]==4 and mac(v)or nil
-   s.neighbors[#s.neighbors+1]={port=p,mac=cm,name=str(t[base..'9.'..i]),remote_port=str(t[base..'7.'..i]),description=str(t[base..'10.'..i])}
+   -- lldpRemSysCapEnabled is BITS, MSB first. Supported-but-disabled
+   -- capabilities must not turn a station into an AP or forwarding device.
+   local enabled=t[base..'12.'..i];local byte=type(enabled)=='string'and enabled:byte(1)or 0
+   s.neighbors[#s.neighbors+1]={port=p,mac=cm,name=str(t[base..'9.'..i]),remote_port=str(t[base..'7.'..i]),description=str(t[base..'10.'..i]),forwarding_capabilities={bridge=math.floor(byte/32)%2==1,wlan=math.floor(byte/16)%2==1}}
   end
  end)
  s.diagnostics={bridge_ports=0,mapped_bridge_ports=0,dynamic_macs=0}
@@ -233,7 +236,8 @@ function M.merge(out,switches)
  for _,s in ipairs(switches)do
   for i,v in ipairs(s.neighbors)do
    local parent=s.portids[v.port]
-   if parent and not (v.mac and (ident[v.mac]or routerMac[v.mac]))then add({id=s.id..':neighbor:'..i,parent=parent,kind='network_device',label=v.name~=''and v.name or v.mac or 'LLDP 邻居',state='neighbor',link='lldp',evidence='交换机 LLDP 邻居通告；未读取该邻居内部端口',info={mac=v.mac,remote_port=v.remote_port,description=v.description,sources={'SNMP LLDP-MIB'}}})end
+   local roles=type(v.forwarding_capabilities)=='table'and v.forwarding_capabilities or {}
+   if parent and not (v.mac and (ident[v.mac]or routerMac[v.mac]))then add({id=s.id..':neighbor:'..i,parent=parent,kind=roles.wlan and 'wifi'or 'network_device',label=v.name~=''and v.name or v.mac or 'LLDP 邻居',state='neighbor',link='lldp',evidence='交换机 LLDP 邻居通告；未读取该邻居内部端口',info={mac=v.mac,remote_port=v.remote_port,description=v.description,forwarding_capabilities=roles,device_role=roles.wlan and 'AP'or roles.bridge and '二层转发设备'or nil,role_evidence=(roles.wlan or roles.bridge)and 'LLDP 已启用系统能力；不等同于终端无线关联记录'or nil,sources={'SNMP LLDP-MIB'}}})end
   end
  end
  local function ancestor(a,b)

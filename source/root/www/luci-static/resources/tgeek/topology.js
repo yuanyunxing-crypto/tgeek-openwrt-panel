@@ -6,7 +6,7 @@
 const arr=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
 const text=v=>typeof v==='string'?v.slice(0,240):'';
 const records=v=>arr(v).filter(x=>typeof x==='object'&&!Array.isArray(x));
-const kinds={hypervisor:'PVE 同机物理主机',vm_router:'OpenWrt 虚拟机',vm:'虚拟机 / LXC',vm_nic:'虚拟网卡',host_bridge:'PVE 虚拟网桥',host_vlan:'PVE VLAN',host_port:'PVE 物理网口',host_interface:'PVE 主机接口',docker_service:'Docker 逻辑组件',upstream:'互联网 / 上联网络',docker_network:'Docker 网络',container:'Docker 容器端点',switch_vlan:'交换机 VLAN',switch:'交换机',switch_port:'交换机接口',router:'路由器',bridge:'本机网桥',vlan:'VLAN',port:'网络端口',interface:'逻辑接口',virtual:'虚拟接口',tunnel:'隧道接口',wifi:'本机无线 AP',network_device:'LLDP 邻居',client:'终端',group:'自动发现分组'};
+const kinds={hypervisor:'PVE 同机物理主机',vm_router:'OpenWrt 虚拟机',vm:'虚拟机 / LXC',vm_nic:'虚拟网卡',host_bridge:'PVE 虚拟网桥',host_vlan:'PVE VLAN',host_port:'PVE 物理网口',host_interface:'PVE 主机接口',docker_service:'Docker 逻辑组件',upstream:'互联网 / 上联网络',docker_network:'Docker 网络',container:'Docker 容器端点',switch_vlan:'交换机 VLAN',switch:'交换机',switch_port:'交换机接口',router:'路由器',bridge:'本机网桥',vlan:'VLAN',port:'网络端口',interface:'逻辑接口',virtual:'虚拟接口',tunnel:'隧道接口',wifi:'无线 AP',network_device:'LLDP 邻居',client:'终端',group:'自动发现分组'};
 const states={route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
 const internetStates={online:'外网检测已连通',failed:'外网检测未成功',unavailable:'外网检测不可用',no_address:'缺少可用源地址',pending:'等待后续检测',not_checked:'外网尚未检测',link_down:'接口未连接',no_route:'未发现默认路由',stale:'外网检测已过期'};
 function internetLinks(info,snapshot,now=Date.now()/1000){
@@ -46,7 +46,7 @@ function normalizeNodes(data){
   if(n.id==='router'){n.parent=null;continue;}
   let p=text(n.parent),seen=new Set([n.id]),depth=0;
   while(p&&p!=='router'){
-   if(!map.has(p)||seen.has(p)||++depth>8){n.parent='router';n.link='reachability';break;}seen.add(p);p=text(map.get(p).parent);
+   if(!map.has(p)||seen.has(p)||++depth>32){n.parent='router';n.link='reachability';break;}seen.add(p);p=text(map.get(p).parent);
   }
   if(!n.parent||!map.has(n.parent))n.parent='router';
  }
@@ -66,12 +66,12 @@ function projectNodes(input,logicalView){
   if(n.kind==='switch'&&map.get(n.parent)?.kind==='group'&&map.has(n.info.management_access)){
    n.parent=n.info.management_access;n.link='reachability';n.evidence='管理地址所在接入网络，物理上联端口未确认；'+text(n.evidence);
   }
-  if(n.kind==='client'&&!n.info.ap_association&&n.link!=='wireless'&&map.has(n.info.switch_port)){n.parent=map.has(n.info.shared_downstream_id)?n.info.shared_downstream_id:n.info.switch_port;n.link='learned';}
+  if(n.kind==='client'&&!n.info.ap_association&&n.link!=='wireless'&&map.has(n.info.switch_port)){n.parent=map.has(n.info.forwarding_parent)?n.info.forwarding_parent:map.has(n.info.shared_downstream_id)?n.info.shared_downstream_id:n.info.switch_port;n.link='learned';}
  }
  if(logicalView){
   for(const n of interfaces){
    const preserve=nodes.some(p=>trunks.has(p.id)&&arr(n.info.carrier_devices||n.info.physical_ports).includes(p.device))||n.info.pve_local===true;
-   if(!preserve){if(n.parent!=='router')carriers.add(n.parent);n.parent='router';}n.link='membership';
+   if(!preserve){if(n.parent!==ownerRoot)carriers.add(n.parent);n.parent=ownerRoot;}n.link='membership';
    if(n.info.role==='uplink')add({id:'view:upstream:'+n.id,parent:n.id,kind:'upstream',label:text(n.info.operator)||'互联网 / 上联网络',state:'route_estimate',link:'route',info:{operator:n.info.operator,operator_source:n.info.operator_source,operator_at:n.info.operator_at,addresses:arr(n.info.public_addresses)},evidence:(text(n.info.role_evidence)||'当前接口上联依据')+'；地址归属仅供参考，不是连接出口观测'});
   }
   for(const n of nodes)if(n.kind==='tunnel'){n.parent=ownerRoot;n.link='membership';}
@@ -93,7 +93,7 @@ function projectNodes(input,logicalView){
   for(const [id,owners]of vlanOwners)if(owners.size===1){const v=map.get(id),owner=map.get([...owners][0]);v.info.access_role=owner.info.role;v.info.local_interface=owner.label;
    if(owner.info.role==='uplink'){v.info.switch_chassis=v.parent;v.info.chassis_label=map.get(v.parent)?.label;v.parent=owner.id;v.link='learned';v.evidence='交换机动态 FDB 在此 VLAN 学习本机 WAN MAC；同一机箱的逻辑切片，不表示整台交换机属于 WAN';}
   }
-  for(const n of nodes.slice())if(n.kind==='client'&&!n.info.ap_association&&n.link!=='wireless'&&map.has(n.info.logical_vlan_parent)&&map.has(n.info.switch_port)){
+  for(const n of nodes.slice())if(n.kind==='client'&&!n.info.ap_association&&!map.has(n.info.forwarding_parent)&&n.link!=='wireless'&&map.has(n.info.logical_vlan_parent)&&map.has(n.info.switch_port)){
    const original=map.get(n.info.switch_port),vid=n.info.logical_vlan_parent,id='view:'+vid+':port:'+original.id;
    add({...original,id,parent:vid,info:{...original.info,vlan:n.info.vlan},link:'membership'});n.parent=id;
   }
@@ -103,7 +103,7 @@ function projectNodes(input,logicalView){
    const id='if:'+n.info.physical_ports[0],physical=map.get(id);
    if(physical&&id!==n.id&&!trunks.has(id)){physical.info.aliases=[...arr(physical.info.aliases),n.label];physical.info.role=physical.info.role||n.info.role;
     for(const child of children(n.id))if(child.id!==id)child.parent=id;
-    if(physical.parent===n.id)physical.parent='router';
+    if(physical.parent===n.id)physical.parent=ownerRoot;
     physical.info.public_addresses=[...arr(physical.info.public_addresses),...arr(n.info.public_addresses)];physical.info.operator=physical.info.operator||n.info.operator;physical.info.operator_source=n.info.operator_source;
     if(arr(n.info.internet_links).length)physical.info.internet_links=[...arr(physical.info.internet_links),...arr(n.info.internet_links)];
     carriers.add(n.id);
@@ -139,7 +139,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   if(n.kind==='group'&&n.parent==='router')unlocated.add(n.id);
   if(!showVirtual&&!q&&(n.kind==='virtual'||!logicalView&&['tunnel','docker_network','container'].includes(n.kind)))suppressed.add(n.id);
  }
- for(let i=0;i<8;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
+ for(let i=0;i<32;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
  for(const n of nodes){
   if(suppressed.has(n.id)||unlocated.has(n.id)||!q&&idlePorts.has(n.id)||hideClients&&n.kind==='client')continue;
   if(!q||[n.label,n.id,n.info.mac,...arr(n.info.addresses)].join(' ').toLowerCase().includes(q)){
@@ -349,6 +349,7 @@ return baseclass.extend({
   const age=this.data&&Number.isFinite(this.data.sampled_at)?Date.now()/1000-this.data.sampled_at:Infinity;
   const stale=!!this.error||age<0||age>60,expired=age<0||age>120;
   this.message.textContent=(stale?'过期／不可用 · ':'')+(this.error||'只读自动发现 · 不手动配置层级')+' · 采样：'+(this.data&&Number.isFinite(this.data.sampled_at)?new Date(this.data.sampled_at*1000).toLocaleString():'未提供');
+  if(this.data&&this.data.pve&&text(this.data.pve.reason))this.message.textContent+=' · PVE：'+text(this.data.pve.reason);
   if(expired){this.viewport.replaceChildren(E('p',{},this.busy?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
   const nodes=normalizeNodes(this.data).map(n=>arr(n.info.internet_links).length?{...n,info:{...n.info,internet_links:internetLinks(n.info,this.internetData)}}:n);
   for(const n of nodes)if(!this.order.has(n.id))this.order.set(n.id,this.nextOrder++);
@@ -389,7 +390,7 @@ return baseclass.extend({
     for(const [line,y,size]of [['互联网 · '+net.status,34,10],[net.address,49,9],[net.owner,63,9],[net.wan,76,8]])g.appendChild(svg('text',{x:64,y,'text-anchor':'middle','font-size':size,fill:y===34?'#334155':'#7b8795'},[text(line).slice(0,y===34?18:23)]));
    }else{
    g.appendChild(svg('text',{x:64,y:53,'text-anchor':'middle','font-size':11,fill:'#334155'},[((n.info.role==='uplink'?'WAN · ':n.info.role==='access'?'LAN · ':'')+n.label+(n.kind==='switch'&&n.state==='unavailable'?' · 未读通':'')).slice(0,19)]));
-   const sub=n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
+   const sub=n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
    g.appendChild(svg('text',{x:64,y:70,'text-anchor':'middle','font-size':9,fill:'#7b8795'},[text(sub).slice(0,22)]));
    }
    g.appendChild(svg('title',{},[net?[n.label,net.status,net.probeStatus,net.wan,net.address,net.owner,...net.rows.map(r=>'IPv'+r.family+'：'+arr(r.addresses).map(text).join(' / '))].join(' · '):n.label+' · '+(states[n.state]||states.unknown)+' · '+text(n.evidence)]));
@@ -422,6 +423,10 @@ return baseclass.extend({
   if(i.attachment_pending)info.push(E('span',{},'临时归集：仅同 LAN，交换机端口与有线/无线尚未定位；后续真实采集自动覆盖'));
   if(i.pve_vm)info.push(E('span',{},'PVE 同机设备 · VMID '+(Number(i.vmid)||'')+'；宿主网桥关系单独展示'));
   if(i.pve_bridge)info.push(E('span',{},'PVE 接入：'+text(i.pve_net)+' → '+text(i.pve_bridge)+(i.pve_vlan?' · VLAN '+i.pve_vlan:'')));
+  if(n.id==='router'&&this.data.pve){const p=this.data.pve;info.push(E('span',{},'PVE 自动匹配：'+text(p.reason)+(Number.isFinite(p.config_age)?'；配置快照年龄 '+p.config_age+' 秒':'')));}
+  if(n.kind==='vm_nic')info.push(E('span',{},'宿主接入：'+(i.attachment_observed?'当前桥成员已观测':i.attachment_reason==='link_disabled'?'配置中链路已禁用':i.attachment_reason==='bridge_unavailable'?'当前未读到对应宿主网桥':'当前未观测到对应 tap/veth/防火墙桥成员')+'；缺失成员不等同于虚拟机不存在'));
+  if(i.device_role)info.push(E('span',{},'转发设备类型：'+text(i.device_role)+'；'+text(i.role_evidence)));
+  if(i.forwarding_parent)info.push(E('span',{},'该端口唯一转发设备的 FDB 下游；接入介质待辨，不能据此认定 Wi-Fi 或物理直连'));
   if(arr(i.internet_links).length){
    info.push(E('span',{},internetSummary(i).probeStatus+'；主状态与颜色依据本机 WAN 上联，WAN 连接本身不保证所有外网服务可访问。'));
    if(this.internetError)info.push(E('span',{},this.internetError));

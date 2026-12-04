@@ -24,7 +24,9 @@ pathlib.Path(values['output']).write_text(json.dumps({'host':'fixture','password
   result=subprocess.run([str(lua),'-e',shim],text=True,capture_output=True);assert result.returncode==0,result.stderr
   assert 'FIXTURE_ONLY'not in result.stdout and 'FIXTURE_ONLY'not in result.stderr
  run('http://10.0.0.2:18765/metrics');assert(work/'called').exists()
+ assert isinstance(json.loads((work/'pve').read_text())['received_at'],int)
  assert 'NEVER_COPY_SECRET'not in(work/'pve').read_text();assert not(work/'pve-curl.conf').exists()and not(work/'pve-body').exists()
  (work/'called').unlink();run('http://10.0.0.2;touch/bad:18765/metrics');assert not(work/'called').exists()
+ assert json.loads((work/'pve').read_text())['reason_code']=='unsupported_endpoint'
  run('http://10.0.0.2:18765/metrics',enabled='0');assert not(work/'called').exists()
 print('PASS: actual private PVE reader, existing configuration reuse, fixed private endpoint, no credentials in argv/output, cleanup, disabled/injection rejection; curl and UCI simulated')

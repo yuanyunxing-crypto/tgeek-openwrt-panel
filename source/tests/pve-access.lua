@@ -36,3 +36,12 @@ o=switches(build(),1);get(o,c.id).info.ap_association=true;get(o,c.id).parent='o
 o=switches(build(),1);get(o,c.id).info.switch_port='actual-port';get(o,c.id).link='learned';get(o,c.id).parent='actual-port';o=access.merge(o,ev.contains);assert(get(o,c.id).parent=='actual-port')
 o=pve.merge(switches(build(),1),host());o=access.merge(o,ev.contains);assert(get(o,'pve:vm:qemu:202').parent=='pve:if:fabricA','same-host VM is never put under the external switch by IP fallback')
 print('PASS: actual Lua PVE bridge/VM/LXC/current-NIC joins, virtual vs physical NICs, identity/staleness/conflict guards, duplicate removal, inactive links, UUID-only guest, and unique-switch display fallback below real evidence; synthetic data only')
+local h=host();h.at=4600;h.config_at=4595;h.received_at=1000
+o=pve.merge(build(),h);assert(o.capabilities.pve_topology and o.pve.state=='matched'and o.pve.clock_offset==3600,'fresh local receipt and host-relative config age tolerate different clocks')
+h.config_at=4400;o=pve.merge(build(),h);assert(not o.capabilities.pve_topology and o.pve.state=='stale','fresh HTTP response must not hide an old config snapshot')
+h=host();h.received_at=800;o=pve.merge(build(),h);assert(not o.capabilities.pve_topology and o.pve.state=='stale','an old local receipt is not fresh')
+o=pve.merge(build(),nil);assert(o.pve.state=='not_connected'and not o.capabilities.pve_topology)
+o=pve.merge(build(),{available=false,reason_code='invalid_auth'});assert(o.pve.state=='unavailable'and o.pve.reason:find('认证'))
+h=host();h.guests[1].nics[1].mac='02:00:00:00:ff:01';h.guests[1].nics[2].mac='02:00:00:00:ff:02';o=pve.merge(build(),h);assert(o.pve.state=='identity_pending'and o.pve.guests==3)
+h=host();h.guests[1].nics={};h.guests[1].uuid='00000000-0000-0000-0000-000000000000';o=pve.merge(build(),h,h.guests[1].uuid);assert(not o.capabilities.pve_topology,'a zero-filled firmware identity cannot prove same-host ownership')
+print('PASS: explicit PVE diagnostics for disconnected reader, missing auth, identity mismatch, local receipt expiry, and host-relative config freshness despite clock skew')

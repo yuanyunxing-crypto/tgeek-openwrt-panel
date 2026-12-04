@@ -13,7 +13,7 @@ MAPTIMER=/etc/systemd/system/tgeek-pve-network-snapshot.timer
 STATE=/var/lib/tgeek-pve-exporter-install
 ORIGINAL=$STATE/original
 PREVIOUS=$STATE/previous
-VERSION=1.4.0
+VERSION=1.4.1
 log(){ printf '%s\n' "$*"; }
 needroot(){ [[ $(id -u) -eq 0 ]] || { log '请使用 root'; exit 1; }; }
 checkenv(){ command -v systemctl >/dev/null && command -v python3 >/dev/null || { log '需要 systemd 和 Python3'; exit 1; }; }
@@ -143,7 +143,7 @@ EOF
   log "已安装 PVE exporter: http://$BIND:$PORT/metrics (仅允许 $ALLOW)"
   log '验证: bash /usr/local/share/tgeek-pve-exporter/verify.sh'
   mkdir -p /usr/local/share/tgeek-pve-exporter
-  cp "$SCRIPT_DIR/install.sh" "$SCRIPT_DIR/verify.sh" "$SCRIPT_DIR/setup.sh" "$SCRIPT_DIR/refresh-vm-links.sh" "$SCRIPT_DIR/check-cpu-data.sh" "$SCRIPT_DIR/change-address.sh" /usr/local/share/tgeek-pve-exporter/
+  cp "$SCRIPT_DIR/install.sh" "$SCRIPT_DIR/verify.sh" "$SCRIPT_DIR/setup.sh" "$SCRIPT_DIR/refresh-vm-links.sh" "$SCRIPT_DIR/check-cpu-data.sh" "$SCRIPT_DIR/change-address.sh" "$SCRIPT_DIR/diagnose-network.sh" /usr/local/share/tgeek-pve-exporter/
   ;;
  status)
   [[ -f $CONFIG ]] && sed -n -e '/^TOKEN=/s/=.*/=[REDACTED]/p' -e '/^\(BIND\|ALLOW\|PORT\)=/p' "$CONFIG" || echo '未配置'

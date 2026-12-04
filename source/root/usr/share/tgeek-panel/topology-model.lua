@@ -19,7 +19,7 @@ local function has(t,x)for _,v in ipairs(list(t))do if v==x then return true end
 M.dev=dev;M.mac=mac;M.ip=ip
 function M.build(s)
  s=obj(s);local now=tonumber(s.at)or 0
- local out={version='1.9.7',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
+ local out={version='1.9.8',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
  local nodes,devices,localMacs,clients={},{},{},{}
  local function add(n)
   if nodes[n.id]then return nodes[n.id]end
@@ -110,7 +110,9 @@ function M.build(s)
   local ident=text(obj(ch.id).value);local label=text(ch.name)~=''and text(ch.name)or text(cname)
   if label=='' and ident==''then return end
   local parent=devices[d];if not parent then return end
-  local n=add({id='lldp:'..d..':'..(ident~=''and ident or label),parent=parent.id,kind='network_device',label=label~=''and label or 'LLDP 邻居',state='neighbor',link='lldp',evidence='本机 LLDP 邻居通告；不代表下级设备内部布线已知',info={local_port=d,remote_port=text(obj(port.id).value),description=text(ch.descr,240),chassis_id=ident}})
+  local roles={};local caps=obj(ch.capability);if caps.type then caps={caps}end
+  for _,cap in ipairs(caps)do cap=obj(cap);if cap.enabled=='on'or cap.enabled==true then if cap.type=='Wlan'then roles.wlan=true elseif cap.type=='Bridge'then roles.bridge=true end end end
+  local n=add({id='lldp:'..d..':'..(ident~=''and ident or label),parent=parent.id,kind=roles.wlan and 'wifi'or 'network_device',label=label~=''and label or 'LLDP 邻居',state='neighbor',link='lldp',evidence='本机 LLDP 邻居通告；设备启用能力与终端无线关联分别判断',info={local_port=d,remote_port=text(obj(port.id).value),description=text(ch.descr,240),chassis_id=ident,mac=mac(ident),forwarding_capabilities=roles,device_role=roles.wlan and 'AP'or roles.bridge and '二层转发设备'or nil,role_evidence=(roles.wlan or roles.bridge)and 'LLDP 已启用系统能力；不等同于终端无线关联记录'or nil}})
   if n then lldpCount=lldpCount+1 end
  end
  local lldpIf=obj(obj(s.lldp).lldp).interface
