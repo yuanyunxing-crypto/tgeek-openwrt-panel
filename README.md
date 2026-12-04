@@ -1,23 +1,22 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前版本 **TGEEK Panel 1.9.4**，支持 OpenWrt 24/IPK 与 25/APK。
+当前版本 **TGEEK Panel 1.9.5**，支持 OpenWrt 24/IPK 与 25/APK。
 
 | 系统 | 下载 |
 |---|---|
-| OpenWrt 24 / opkg | [1.9.4 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.4-1_all.ipk) |
-| OpenWrt 25 / apk | [1.9.4 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.4-r1.apk) |
+| OpenWrt 24 / opkg | [1.9.5 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.5-1_all.ipk) |
+| OpenWrt 25 / apk | [1.9.5 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.5-r1.apk) |
 
-[安装、使用、恢复与回滚](TGEEK-Panel-1.9.4-Install.md) · [校验](TGEEK-Panel-1.9.4-SHA256SUMS) · [源码](source) · [验证范围](source/tests/TOPOLOGY-RESULTS.md)
+[安装、使用、备份与回滚](TGEEK-Panel-1.9.5-Install.md) · [校验](TGEEK-Panel-1.9.5-SHA256SUMS) · [源码](source) · [验证范围](source/tests/TOPOLOGY-RESULTS.md)
 
-## 1.9.4 互联网与交换机下游
+## 1.9.5 桌面排布与 WAN 运营商
 
-- 互联网节点自动显示对应 WAN 与 IPv4/IPv6 接口地址；在原工具栏开启“联网检测”后显示指定接口 HTTPS 连通状态、检测公网地址、ASN/地址归属和采样时间。默认不启动外部检测，不增加菜单。
-- 区分接口地址、公网检测地址、路由与检测。失败不直接认定断网，过期不冒充当前结果。
-- SNMP 超时保留有效行；缺失映射时重读固定列，继续按逻辑桥端口关联动态 MAC/VLAN，不伪造物理口号。没有 VLAN 也可关联交换机下游。
-- 多个 MAC 共用已知接口/端口时仅显示“共享下游 · 交换机/AP待辨”的推测；不猜无管理交换机的品牌、型号和级联层数。
-- 保留 1.9.3 桌面样式、手机、全屏、设备筛选及刷新滚动位置。不改网络、代理、交换机或 AP 设置。
+- 普通桌面拓扑按外框宽度重新排布，增加终端列数；高度不足时框内滚动，像素画布不再参与外层正常排版。监控页原宽度和 dashboard/panel 样式保留，手机与全屏沿用原布局。
+- WAN 上联已连接时显示绿色“上联已连接”。外网 HTTPS 是否检测、是否成功单独在详情展示，不把未检测当离线，也不把 WAN 连接当作所有外网服务均可用。
+- 默认使用内置电信、联通、移动 IPv4/IPv6 地址库，无需开启外网检测即可显示归属参考。库内置快照包含 6918 条前缀；IP 地址变更后重新匹配，未收录/私网不猜，多归属不强选。地址库来源与 MIT 许可随源码和包保留。
+- 保留 1.9.4 的交换机桥端口、动态 MAC/VLAN、共享下游推测，以及设备筛选、采集和刷新滚动。不改网络、主题、其他插件或设备配置，不增加菜单。
 
-前端模拟、实际 Lua 配合假网络客户端和隔离双包检查已完成；实机效果仍需确认。升级后重新登录并强制刷新，历史版本不删除。
+已做前端/实际 Lua 模拟与隔离双包检查，实际用户主题、路由器/交换机与线路仍待验证。升级后关闭旧标签页、重新登录并强制刷新，等待一轮约 30 秒的拓扑采样。历史版本不删除。
 
 ## PVE 首次安装（只在 PVE 宿主机执行）
 

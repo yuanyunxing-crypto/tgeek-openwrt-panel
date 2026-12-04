@@ -8,7 +8,7 @@ const text=v=>typeof v==='string'?v.slice(0,240):'';
 const records=v=>arr(v).filter(x=>typeof x==='object'&&!Array.isArray(x));
 const kinds={docker_service:'Docker 逻辑组件',upstream:'互联网 / 上联网络',docker_network:'Docker 网络',container:'Docker 容器端点',switch_vlan:'交换机 VLAN',switch:'交换机',switch_port:'交换机接口',router:'路由器',bridge:'本机网桥',vlan:'VLAN',port:'网络端口',interface:'逻辑接口',virtual:'虚拟接口',tunnel:'隧道接口',wifi:'本机无线 AP',network_device:'LLDP 邻居',client:'终端',group:'自动发现分组'};
 const states={route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
-const internetStates={online:'已连通',failed:'检测未成功',unavailable:'检测不可用',no_address:'缺少可用源地址',pending:'等待后续检测',not_checked:'未检测互联网',link_down:'接口未连接',no_route:'未发现默认路由',stale:'检测已过期'};
+const internetStates={online:'外网检测已连通',failed:'外网检测未成功',unavailable:'外网检测不可用',no_address:'缺少可用源地址',pending:'等待后续检测',not_checked:'外网尚未检测',link_down:'接口未连接',no_route:'未发现默认路由',stale:'外网检测已过期'};
 function internetLinks(info,snapshot,now=Date.now()/1000){
  return records(info.internet_links).slice(0,64).map(row=>{
   let r={...row};
@@ -26,12 +26,17 @@ function internetLinks(info,snapshot,now=Date.now()/1000){
 }
 function internetSummary(info,now=Date.now()/1000){
  const rows=internetLinks(info,null,now),online=rows.filter(r=>r.status==='online').length;
- const status=online===rows.length&&online?'已连通':online?'部分已连通':rows.length&&rows.every(r=>r.status==='link_down')?'接口未连接':rows.some(r=>r.status==='stale')?'检测已过期':rows.some(r=>['failed','unavailable','no_address'].includes(r.status))?'检测未成功':'未检测互联网';
+ const probeStatus=online===rows.length&&online?'外网检测已连通':online?'外网部分已连通':rows.some(r=>r.status==='stale')?'外网检测已过期':rows.some(r=>['failed','unavailable','no_address'].includes(r.status))?'外网检测未成功':'外网尚未检测';
+ const connected=rows.filter(r=>r.up===true),ready=connected.filter(r=>r.default_route);
+ const devices=[...new Set(rows.map(r=>text(r.device)))],upDevices=new Set(connected.map(r=>text(r.device)));
+ const status=ready.length?(upDevices.size===devices.length?'上联已连接':'部分上联已连接'):connected.length?'接口已连接 · 无默认路由':rows.length&&rows.every(r=>r.up===false)?'上联未连接':'上联状态未提供';
  const live=rows.filter(r=>r.status!=='stale'),v4=live.find(r=>r.family===4&&text(r.public_ip)),v6=live.find(r=>r.family===6&&text(r.public_ip));
  const first=v4||v6,assigned=rows.flatMap(r=>arr(r.addresses).map(text));
  const address=first?'公网 '+text(first.public_ip):assigned.length?'接口 '+assigned[0].split('/')[0]:'地址未提供';
- const owners=[...new Set(live.map(r=>text(r.owner)).filter(Boolean))];
- return {rows,status,address,owner:owners.join(' / ')||(!first&&text(info.operator)?'接口归属 '+text(info.operator):'运营商待检测'),wan:[...new Set(rows.map(r=>(arr(r.logical).map(text).join('/')||'接口')+' · '+text(r.device)))].join(' / '),color:online===rows.length&&online?'#4fa77b':online||rows.some(r=>['failed','unavailable','no_address'].includes(r.status))?'#d59b40':status==='接口未连接'?'#c86a6a':'#aeb7c3'};
+ const localOwners=[...new Set(rows.map(r=>text(r.wan_operator)).filter(Boolean))],owners=[...new Set(live.map(r=>text(r.owner)).filter(Boolean))];
+ const operator=localOwners.length?localOwners.join(' / '):!first&&text(info.operator)?text(info.operator):owners.length?'检测归属 '+owners.join(' / '):'地址库未收录';
+ const names=[...new Set(rows.flatMap(r=>arr(r.logical).map(text)).filter(Boolean))];
+ return {rows,status,probeStatus,address,owner:operator,wan:(names.join('/')||'接口')+' · '+devices.join('/'),color:ready.length&&upDevices.size===devices.length?'#4fa77b':connected.length?'#d59b40':status==='上联未连接'?'#c86a6a':'#aeb7c3'};
 }
 function normalizeNodes(data){
  const map=new Map();
@@ -106,7 +111,7 @@ function projectNodes(input,logicalView){
  }
  for(const n of nodes)if(n.kind==='upstream'&&arr(map.get(n.parent)?.info.internet_links).length){
   n.info.internet_links=arr(map.get(n.parent).info.internet_links);n.info.operator=n.info.operator||map.get(n.parent).info.operator;
-  n.label='互联网 / 上联网络';n.evidence+='；互联网状态来自单独的指定接口 HTTPS 检测，接口连接或默认路由本身不证明已联网';
+  n.label='互联网 / 上联网络';n.evidence+='；上联连接状态来自本机接口与当前路由；外网可访问性另看 HTTPS 检测，地址库匹配仅为运营商参考';
  }
  for(const n of nodes)if(n.info.shared_downstream){const count=nodes.filter(c=>c.parent===n.id&&c.kind==='client'&&!c.info.ap_association).length;n.info.learned_clients=count;if(count<2){n.label='端口下游 · 直连未确认';n.link='learned';n.info.shared_downstream=false;}}
  // Only remove empty redundant carriers. Never remove the router or descendants.
@@ -181,15 +186,22 @@ function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,l
  }
  return best;
 }
-// The regular desktop view is a scaled preview of the fullscreen layout.
-// Fullscreen and mobile retain the existing width-first behavior.
+// Pack desktop previews against their own frame. Height selects a useful
+// number of columns, never caps the zoom of a tall graph to leave side gaps.
+function previewLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView){
+ const w=Math.max(280,width-22),h=Math.max(180,height-18);let best;
+ for(const factor of [.85,1,1.2,1.5,1.9,2.5]){
+  const budget=Math.max(320,w*factor),layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView);
+  const zoom=Math.min(1.5,w/layout.width),overflow=Math.max(0,layout.height*zoom/h-1),fill=Math.min(1,layout.width*zoom/w);
+  const score=Math.min(1.05,zoom)*fill/(1+overflow*.9);
+  if(!best||score>best.score)best={layout,zoom,budget,score};
+ }
+ return best;
+}
+// Fullscreen and mobile keep the existing layout and zoom policy.
 function viewportLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,previewScreen){
  const preview=previewScreen&&previewScreen.width>900;
- const targetWidth=preview?Math.max(width,previewScreen.width-64):width;
- const targetHeight=preview?Math.max(height,previewScreen.height-220):height;
- const choice=adaptiveLayout(nodes,query,hideClients,order,targetWidth,targetHeight,showVirtual,logicalView);
- if(preview)choice.zoom=Math.min(choice.zoom,Math.max(.005,(width-22)/choice.layout.width),Math.max(.005,(height-18)/choice.layout.height));
- return choice;
+ return preview?previewLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView):adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView);
 }
 function svg(tag,attrs,children){
  const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -284,7 +296,8 @@ return baseclass.extend({
  resizeCanvas(force=false){
   this.sizeFullscreen();
   const w=this.viewport.clientWidth,h=this.viewport.clientHeight;if(!w||!h)return;
-  const old=this.viewportSize;if(!force&&old&&old.w===w&&old.h===h)return;this.viewportSize={w,h};
+  const embedded=!this.fullscreenShell&&typeof window!=='undefined'&&window.innerWidth>900;
+  const old=this.viewportSize;if(!force&&old&&old.w===w&&old.h===h&&old.embedded===embedded)return;this.viewportSize={w,h,embedded};
   if(!this.layout)return;
   if(this.autoFit)this.draw(true);
   else{
@@ -358,14 +371,17 @@ return baseclass.extend({
    const sub=n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
    g.appendChild(svg('text',{x:64,y:70,'text-anchor':'middle','font-size':9,fill:'#7b8795'},[text(sub).slice(0,22)]));
    }
-   g.appendChild(svg('title',{},[net?[n.label,net.status,net.wan,net.address,net.owner,...net.rows.map(r=>'IPv'+r.family+'：'+arr(r.addresses).map(text).join(' / '))].join(' · '):n.label+' · '+(states[n.state]||states.unknown)+' · '+text(n.evidence)]));
+   g.appendChild(svg('title',{},[net?[n.label,net.status,net.probeStatus,net.wan,net.address,net.owner,...net.rows.map(r=>'IPv'+r.family+'：'+arr(r.addresses).map(text).join(' / '))].join(' · '):n.label+' · '+(states[n.state]||states.unknown)+' · '+text(n.evidence)]));
    const select=()=>{this.selected=n.id;const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.showDetail();};
    g.addEventListener('click',select);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});drawing.appendChild(g);
   }
   const w=this.viewport.clientWidth||900,h=this.viewport.clientHeight||390,rw=Math.ceil(l.width*z),rh=Math.ceil(l.height*z);
   this.surfaceOffset={x:Math.max(0,(w-rw)/2),y:Math.max(0,(h-rh)/2)};
   drawing.setAttribute('style','position:absolute;left:'+this.surfaceOffset.x+'px;top:'+this.surfaceOffset.y+'px;width:'+rw+'px;height:'+rh+'px');
-  this.viewport.replaceChildren(E('div',{class:'tgeek-nettop-surface',style:'width:'+Math.max(w,rw)+'px;height:'+Math.max(h,rh)+'px'},[drawing]));
+  const embedded=!this.fullscreenShell&&typeof window!=='undefined'&&window.innerWidth>900;
+  // Keep the pixel-sized desktop drawing out of normal-flow intrinsic sizing.
+  // The established viewport supplies size; oversized drawings scroll inside it.
+  this.viewport.replaceChildren(E('div',{class:'tgeek-nettop-surface',style:(embedded?'position:absolute;left:0;top:0;':'')+'width:'+Math.max(w,rw)+'px;height:'+Math.max(h,rh)+'px'},[drawing]));
  },
  fit(){
   if(!this.data)return;this.autoFit=true;this.draw(true);
@@ -383,6 +399,7 @@ return baseclass.extend({
   const i=n.info;
   const info=[E('strong',{},n.label),E('span',{},(kinds[n.kind]||'设备')+' · '+(n.kind==='upstream'&&arr(i.internet_links).length?internetSummary(i).status:states[n.state]||states.unknown)),E('span',{},'依据：'+(text(n.evidence)||'未提供'))];
   if(arr(i.internet_links).length){
+   info.push(E('span',{},internetSummary(i).probeStatus+'；主状态与颜色依据本机 WAN 上联，WAN 连接本身不保证所有外网服务可访问。'));
    if(this.internetError)info.push(E('span',{},this.internetError));
    for(const r of internetLinks(i,null)){
     const label='IPv'+r.family+' · '+(arr(r.logical).map(text).join('/')||'逻辑接口未提供')+' · '+text(r.device);
@@ -390,7 +407,14 @@ return baseclass.extend({
     info.push(E('span',{},'WAN 接口地址：'+(arr(r.addresses).map(text).join(' / ')||'未提供')+'（不等同于 NAT 后公网地址）'));
     if(text(r.public_ip))info.push(E('span',{},(r.status==='stale'?'上次检测公网地址':'检测公网地址')+'：'+text(r.public_ip)+' · '+text(r.source)));
     if(text(r.local_ip))info.push(E('span',{},'检测请求源地址：'+text(r.local_ip)+'；IPv6 可取自本机已分配的全局地址，仍绑定上述出接口'));
-    info.push(E('span',{},text(r.owner)?'运营商/地址归属参考：'+text(r.owner)+(Number.isFinite(r.asn)?' · AS'+r.asn:'')+'；'+text(r.owner_basis)+'；'+text(r.owner_source):'运营商：未识别；可开启联网检测，查询服务不可读时不猜测'));
+    if(text(r.wan_operator)){
+     info.push(E('span',{},'WAN 运营商（本地地址库参考）：'+text(r.wan_operator)+(r.wan_operator_multi?' · 多归属，未强选一家':'')));
+     info.push(E('span',{},'匹配依据：'+text(r.wan_operator_basis)));
+     info.push(E('span',{},'地址库匹配：'+arr(r.wan_operator_addresses).map(text).join(' / ')+' → '+arr(r.wan_operator_prefixes).map(text).join(' / ')));
+     info.push(E('span',{},'来源：'+text(r.wan_operator_source)+'；库快照：'+text(r.wan_operator_database_at)));
+     if(Number.isFinite(r.wan_operator_at))info.push(E('span',{},'本地归属匹配时间：'+new Date(r.wan_operator_at*1000).toLocaleString()));
+    }else info.push(E('span',{},'WAN 运营商：本地地址库未收录或接口为非公网地址；可选联网查询归属，不把检测地址归属直接当作宽带合同运营商'));
+    if(text(r.owner))info.push(E('span',{},'联网查询的地址归属参考：'+text(r.owner)+(Number.isFinite(r.asn)?' · AS'+r.asn:'')+'；'+text(r.owner_basis)+'；'+text(r.owner_source)));
     if(text(r.reason))info.push(E('span',{},'检测依据：'+text(r.reason)));
     if(Number.isFinite(r.checked_at))info.push(E('span',{},'联网检测时间：'+new Date(r.checked_at*1000).toLocaleString()));
     if(Number.isFinite(r.owner_at))info.push(E('span',{},'地址归属时间：'+new Date(r.owner_at*1000).toLocaleString()));

@@ -1,0 +1,26 @@
+const fs=require('fs'),assert=require('assert/strict');
+const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/topology.js','utf8');
+const original=fs.readFileSync(__dirname+'/topology.cjs','utf8');
+const {Node,E,document}=new Function('assert',original.slice(original.indexOf('class Node'),original.indexOf('let calls='))+'return {Node,E,document};')(assert);
+const {nodes}=require('./fixtures/topology-desktop.js');
+global.window={innerWidth:1920,innerHeight:1080,addEventListener(){}};
+const component=new Function('baseclass','fs','poll','E','document',source)({extend:x=>x},{exec:async()=>({code:0,stdout:JSON.stringify({status:'ok',sampled_at:Date.now()/1000,nodes})})},{add(){}},E,document);
+(async()=>{
+ const root=component.render(),host=E('main',{},[root]);document.body.appendChild(host);
+ component.viewport.clientWidth=1380;component.viewport.clientHeight=660;
+ const before={rootStyle:structuredClone(root.style.values),viewportWidth:component.viewport.clientWidth,bodyStyle:structuredClone(document.body.style.values)};
+ await component.startup;
+ assert.deepEqual(root.style.values,before.rootStyle);assert.deepEqual(document.body.style.values,before.bodyStyle);assert.equal(component.viewport.clientWidth,before.viewportWidth);
+ let surface=component.viewport.children[0];assert.ok(surface.attrs.style.startsWith('position:absolute;left:0;top:0;'),'desktop pixel surface is out of normal-flow intrinsic sizing');
+ assert.ok(component.layout.width*component.zoom>=1358*.98&&component.layout.width*component.zoom<=1358.1);
+ for(let i=0;i<5;i++)component.scale(.3);
+ surface=component.viewport.children[0];const width=+surface.attrs.style.match(/(?:^|;)width:(\d+)px/)[1];assert.ok(width>component.viewport.clientWidth,'oversized drawing remains inside the scroll viewport');
+ assert.ok(surface.attrs.style.startsWith('position:absolute;'));assert.equal(component.viewport.clientWidth,1380);
+ component.viewport.scrollLeft=123;component.viewport.scrollTop=234;component.draw(false);assert.equal(component.viewport.scrollLeft,123);assert.equal(component.viewport.scrollTop,234);
+ component.toggleFullscreen();assert.ok(!component.viewport.children[0].attrs.style.includes('position:absolute;'),'fullscreen retains its previous surface flow');
+ component.exitFullscreen();assert.ok(component.viewport.children[0].attrs.style.includes('position:absolute;'));
+ window.innerWidth=768;component.resizeCanvas(true);assert.ok(!component.viewport.children[0].attrs.style.includes('position:absolute;'),'mobile surface behavior remains unchanged');
+ assert.deepEqual(root.style.values,before.rootStyle);assert.equal(component.viewport.clientWidth,1380);
+ delete global.window;
+ console.log('PASS: actual component loading/zoom/refresh keeps parent styles and viewport width; only desktop pixel surface leaves normal flow, larger content stays in its scroll surface; fullscreen/mobile keep previous flow (DOM simulation, no native layout claim)');
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,39 @@
+{
+  "repository": "https://github.com/gaoyifan/china-operator-ip",
+  "ref": "8edc5ebca9343574bcd754c3ada2ee0ecfd72f0b",
+  "snapshot_at": "2026-12-04T03:41:24Z",
+  "license": "MIT",
+  "classification": "BGP path operator reference; lists may overlap; not a broadband contract identification",
+  "files": [
+    {
+      "name": "chinanet.txt",
+      "git_blob_sha": "9b9f4dffb47ecf596d92d377a8f561afd250bd62",
+      "rows": 2812
+    },
+    {
+      "name": "chinanet6.txt",
+      "git_blob_sha": "86780ad7680bb7ac0d05db42cf8dc6e567dbf23e",
+      "rows": 405
+    },
+    {
+      "name": "unicom.txt",
+      "git_blob_sha": "7d667026d7c8d296280e5e664e39742437acd5ba",
+      "rows": 1769
+    },
+    {
+      "name": "unicom6.txt",
+      "git_blob_sha": "73515b091ffddd3018e2ae7a4c1de1d928f5b5e8",
+      "rows": 715
+    },
+    {
+      "name": "cmcc.txt",
+      "git_blob_sha": "3a7d5082d3bfe857b09fce61085ecea881c66757",
+      "rows": 1060
+    },
+    {
+      "name": "cmcc6.txt",
+      "git_blob_sha": "527181ed93fb23d3beb1f9f25f967b4a4ed70f07",
+      "rows": 157
+    }
+  ]
+}

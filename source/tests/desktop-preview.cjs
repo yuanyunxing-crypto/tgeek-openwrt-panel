@@ -13,10 +13,20 @@ for(const [width,height]of [[1024,600],[1920,800],[3440,1100]]){
 }
 for(const [frameWidth,frameHeight,screenWidth,screenHeight]of [[950,450,1024,768],[1380,600,1920,1080],[1380,800,3440,1440]]){
  const actual=now.viewportLayout(input,'',false,order,frameWidth,frameHeight,false,true,{width:screenWidth,height:screenHeight});
- const full=old.adaptiveLayout(input,'',false,order,Math.max(frameWidth,screenWidth-64),Math.max(frameHeight,screenHeight-220),false,true);
- assert.deepEqual(actual.layout,full.layout,'desktop preview uses the fullscreen drawing');assert.equal(actual.budget,full.budget);
- assert.ok(actual.layout.width*actual.zoom<=frameWidth-21.9);assert.ok(actual.layout.height*actual.zoom<=frameHeight-17.9,'entire preview fits the regular viewport');
- assert.ok(actual.zoom<=full.zoom);assert.equal(actual.layout.nodes.filter(n=>n.kind==='client').length,24);
+ assert.ok(actual.layout.width*actual.zoom<=frameWidth-21.9);
+ assert.ok(actual.layout.width*actual.zoom>=(frameWidth-22)*.98,'desktop uses its actual frame width');
+ assert.equal(actual.layout.nodes.filter(n=>n.kind==='client').length,24);
+ const otherScreen=now.viewportLayout(input,'',false,order,frameWidth,frameHeight,false,true,{width:screenWidth+1000,height:screenHeight+1000});
+ assert.deepEqual(actual,otherScreen,'same embedded frame does not change packing with unrelated screen size');
 }
+const shape=now.normalizeNodes(require('./fixtures/topology-desktop.js')),shapeOrder=new Map(shape.map((n,i)=>[n.id,i]));
+const oldFull=old.adaptiveLayout(shape,'',false,shapeOrder,1380,660,false,true);
+const oldZoom=Math.min(oldFull.zoom,(1380-22)/oldFull.layout.width,(660-18)/oldFull.layout.height);
+const packed=now.viewportLayout(shape,'',false,shapeOrder,1380,660,false,true,{width:1440,height:900});
+const columns=l=>new Set(l.nodes.filter(n=>n.kind==='client').map(n=>n.x)).size;
+assert.ok(oldFull.layout.width*oldZoom/1380<.65,'fixture reproduces former side gaps');
+assert.ok(packed.layout.width*packed.zoom/1380>.97);
+assert.ok(columns(packed.layout)>columns(oldFull.layout),'reported 3-column shape uses more terminal columns');
+assert.ok(packed.zoom>oldZoom&&packed.layout.height*packed.zoom<=680,'larger readable preview with fewer rows');
 assert.equal(JSON.stringify(input),snapshot);
-console.log('PASS: desktop fits a scaled fullscreen drawing in both axes; full and mobile results match 1.9.2 exactly; source nodes remain unchanged');
+console.log('PASS: desktop fills its actual frame with more client columns and larger nodes on the reported shape; layout ignores unrelated screen size; full/mobile remain identical to 1.9.2 and source nodes are immutable');

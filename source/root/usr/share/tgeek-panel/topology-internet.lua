@@ -16,7 +16,7 @@ function M.inventory(network,routes4,routes6,links)
  for _,l in ipairs(list(links))do if type(l)=='table'and device(l.ifname)then kinds[l.ifname]=list(l.linkinfo).info_kind end end
  local function record(d,f)
   local key=d..'/'..f
-  if not all[key]then all[key]={device=d,family=f,_names={},_addresses={},_routes={},_up=false,_down=false,default_route=false}end
+  if not all[key]then all[key]={device=d,family=f,_names={},_addresses={},_delegated={},_routes={},_up=false,_down=false,default_route=false}end
   return all[key]
  end
  local function route(r,f,source,fallback)
@@ -40,10 +40,15 @@ function M.inventory(network,routes4,routes6,links)
     for _,a in ipairs(list(v[field]))do if type(a)=='table'and ip(a.address)and (f==6)==(a.address:find(':',1,true)~=nil)and #addresses<16 then
      local mask=tonumber(a.mask);addresses[#addresses+1]=a.address..(mask and mask%1==0 and mask>=0 and mask<=(f==4 and 32 or 128)and '/'..mask or '')
     end end
-    local relevant=#addresses>0 or f==6 and v.proto=='dhcpv6'or f==4 and v.proto=='pppoe'
+    local delegated={}
+    if f==6 then for _,prefix in ipairs(list(v['ipv6-prefix']))do if type(prefix)=='table'and ip(prefix.address)and prefix.address:find(':',1,true)then
+     local mask=tonumber(prefix.mask);if mask and mask>=1 and mask<=128 and mask%1==0 and #delegated<16 then delegated[#delegated+1]=prefix.address..'/'..mask end
+    end end end
+    local relevant=#addresses>0 or #delegated>0 or f==6 and v.proto=='dhcpv6'or f==4 and v.proto=='pppoe'
     for _,r in ipairs(list(v.route))do if type(r)=='table'and tonumber(r.mask)==0 and r.target==(f==4 and '0.0.0.0'or '::')then relevant=true;route(r,f,'netifd',d)end end
     if relevant then local x=record(d,f);if v.proto=='pppoe'then x._candidate=true end;if clean(v.interface)then x._names[v.interface]=true end
      for _,a in ipairs(addresses)do x._addresses[a]=true end
+     for _,prefix in ipairs(delegated)do x._delegated[prefix]=true end
      if v.up==true then x._up=true elseif v.up==false then x._down=true end
     end
    end
@@ -54,16 +59,16 @@ function M.inventory(network,routes4,routes6,links)
  local out={}
  for _,key in ipairs(keys(all))do local x=all[key]
   -- Addresses on a LAN alone are not an Internet uplink.
-  if not blocked[x.device]and(x.default_route or x._candidate and x._down)then
-   x.logical=keys(x._names);x.addresses=keys(x._addresses);x.routes=keys(x._routes)
+  if not blocked[x.device]and(x.default_route or x._candidate)then
+   x.logical=keys(x._names);x.addresses=keys(x._addresses);x.delegated_prefixes=keys(x._delegated);x.routes=keys(x._routes)
    x.source_addresses={};for _,a in ipairs(x.addresses)do x.source_addresses[#x.source_addresses+1]=a:match('^([^/]+)')end
    -- IPv6 PPP uplinks may only have link-local addresses. Linux can select
    -- a global address assigned elsewhere on this router for the bound request.
    if x.family==6 then for _,a in ipairs(keys(host6))do if #x.source_addresses<64 then x.source_addresses[#x.source_addresses+1]=a end end end
    if x._up then x.up=true elseif x._down then x.up=false end
-   x.signature=key..'|'..table.concat(x.logical,',')..'|'..table.concat(x.addresses,',')..'|'..table.concat(x.routes,',')..'|'..tostring(x.up)..'|'..table.concat(x.source_addresses,',')
+   x.signature=key..'|'..table.concat(x.logical,',')..'|'..table.concat(x.addresses,',')..'|'..table.concat(x.routes,',')..'|'..tostring(x.up)..'|'..table.concat(x.source_addresses,',')..'|'..table.concat(x.delegated_prefixes,',')
    x.status=x.up==false and 'link_down'or not x.default_route and 'no_route'or 'not_checked'
-   x._names=nil;x._addresses=nil;x._routes=nil;x._up=nil;x._down=nil;x._candidate=nil
+   x._names=nil;x._addresses=nil;x._delegated=nil;x._routes=nil;x._up=nil;x._down=nil;x._candidate=nil
    if #out<64 then out[#out+1]=x end
   end
  end
@@ -84,7 +89,12 @@ function M.combine(current,checks,now)
  return out
 end
 function M.enrich(out,network,routes4,routes6,links,checks)
- local by={};for _,r in ipairs(M.inventory(network,routes4,routes6,links))do by[r.device]=by[r.device]or {};by[r.device][#by[r.device]+1]=M.combine(r,checks,out.sampled_at)end
+ local rows=M.inventory(network,routes4,routes6,links)
+ local ok,operators=pcall(dofile,'/usr/share/tgeek-panel/topology-operator.lua')
+ if ok and type(operators)=='table'and type(operators.enrich)=='function'then
+  local enriched=pcall(operators.enrich,rows,out.sampled_at);out.capabilities.local_operator=enriched and operators.available or false
+ else out.capabilities.local_operator=false end
+ local by={};for _,r in ipairs(rows)do by[r.device]=by[r.device]or {};by[r.device][#by[r.device]+1]=M.combine(r,checks,out.sampled_at)end
  for _,n in ipairs(out.nodes)do if n.info.role=='uplink'and by[n.device]then n.info.internet_links=by[n.device]end end
  out.capabilities.internet_inventory=true
  return out

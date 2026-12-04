@@ -1,22 +1,25 @@
-# Panel 1.9.4 verification
+# Panel 1.9.5 verification
 
-Baseline: `2d2bed0fa45181c255fb4c9b568ed8a593ba44b3` (1.9.3). Dashboard/panel styles remain byte-identical. Topology layout algorithms, phone/fullscreen geometry, scroll positions and filters retain existing regression coverage.
+Baseline: `1d89e1b4ac01c3f0773c603bf16d69cf0a52ff98` (1.9.4).
 
-- 21 Node regression scripts include actual component rendering with DOM doubles: passive status is not online; interface and observed public IPs are separate; expiry, WAN signatures, shared downstream grouping, external-text safety, opt-in, throttling, visibility/pause/closed gates and both scroll axes. Refresh keeps the selected projected Internet node.
-- `internet-check.py` executes the actual Lua checker with fake curl and a deterministic clock, without network requests. Single/multi WAN, private/NAT IP, bound device/family, source mismatch, IPv6 PPP using a router-assigned global source, TLS/unsupported failure, fallback, cache timestamps, address change, four-path budget and fair retries after expiry, tunnel/invalid-device exclusion, redaction and temp cleanup are checked.
-- `switch-fallback.lua` executes actual decoding/merging: missing bridge/ifIndex retains a distinct bridge port; no-VLAN dynamic MAC joins; static VLAN alone never labels client VID; Q-FDB ID 500 maps explicitly to VID 1; real ifIndex 202 wins over bridge port 7. Multiple MACs on local/remote known interfaces yield anonymous shared L2 inference, never a fabricated vendor/model.
-- Existing topology/evidence/network Lua fixtures, actual normalizer and optional AP/operator tests pass. Timed-out SNMP walks retain valid rows with partial-data flags; empty failed walks remain unavailable. The worker uses nine fixed read-only subtrees and only retries the missing exact bridge mapping column. Credentials are absent from argv and public snapshots.
-- IPK/APK full payload, root ownership, 0600 configuration, isolated APK upgrade from 1.9.3, config retention and uninstall are checked with scripts disabled and synthetic dependencies. These are package checks, not real router installations.
+- 22 Node regressions include the reported topology shape (synthetic 16-client LAN, 3 VLANs, WAN, Docker and proxy): at a 1380×660 frame, old preview width fill is about 55%; new packing is about 98%, with five terminal columns instead of three and larger nodes. The actual frame determines packing, independent of unrelated fullscreen/browser dimensions. Height does not cap normal-desktop zoom; excess content remains scrollable.
+- Desktop pixel surfaces leave normal flow. The actual component with DOM doubles preserves parent styles, viewport width and scroll through loading/zoom/refresh; fullscreen/mobile retain the previous surface flow. This is structural simulation, not proof of a particular live theme's computed sizing. Actual user-browser visual/width stability is still pending.
+- Mobile/fullscreen geometry is compared exactly with the earlier published renderer fixture. Dashboard and panel source files/styles remain byte-identical to 1.9.4; no outer-page width redesign. Existing filters, PVE, OAF, hardware, refresh/pause/visibility/fullscreen/Esc tests remain.
+- Internet UI tests distinguish green WAN attachment from unperformed/failed/expired HTTPS checks. Default local WAN operator remains visible without a probe and takes precedence over an observed proxy/NAT request address holder. Interface/no-route/down states stay distinct.
+- `operator-db.py` verifies all six bundled data blobs and 6918 CIDRs against metadata hashes, then executes real Lua lookup and WAN enrichment without command/network access. Independent Python ipaddress checks cover IPv4/IPv6; `183.128.180.229` matches China Telecom at `183.128.0.0/11`. Private/unknown addresses, cached timestamps, multi-provider overlaps, missing metadata downgrade, PPP without a default route and link-local WAN IPv6 with an explicit delegated prefix are covered. Database data is pinned to upstream commit `8edc5ebca9343574bcd754c3ada2ee0ecfd72f0b` with MIT attribution.
+- Actual WAN checker with fake HTTPS, SNMP normalizer/worker, optional AP/operator and Lua switch/evidence/network fixtures retain 1.9.4 coverage. No switch data is fabricated.
+- IPK/APK complete payload/root ownership/0600 config and isolated APK upgrade from 1.9.4/config retention/uninstall checks use synthetic dependencies and scripts disabled, not real router installations.
 
-No actual OpenWrt 24/25, x86/64/ARM64, SKS7300/RG-NBS3100, AP or Internet-line field validation. No native user-theme/browser visual validation. Do not infer those from mocks.
+No actual OpenWrt 24/25, x86/64/ARM64, switch/AP, Internet-line or native user-theme/browser field validation. An address-library match is a BGP classification reference, not a broadband contract or connectivity observation. The local snapshot is not automatically downloaded or updated by the router.
 
 ```sh
 for t in tests/*.cjs; do node "$t" || exit 1; done
 for t in topology.lua topology-evidence.lua topology-networks.lua switch-fallback.lua; do lua "tests/$t" root/usr/share/tgeek-panel/ || exit 1; done
+python3 tests/operator-db.py /path/to/lua /path/to/dkjson.lua
+python3 tests/internet-check.py /path/to/lua /path/to/dkjson.lua
 python3 tests/topology-normalize.py /path/to/lua /path/to/dkjson.lua
 python3 tests/topology-optional.py /path/to/lua /path/to/dkjson.lua
-python3 tests/internet-check.py /path/to/lua /path/to/dkjson.lua
-python3 tests/packages.py /path/to/apk /path/to/1.9.3.apk
+python3 tests/packages.py /path/to/apk /path/to/1.9.4.apk
 ```
 
-Previously published CSS/renderer fixtures remain golden references for the approved layout. Node/Python and dkjson are test tools, not runtime dependencies.
+Node, Python and dkjson are test tools, not router runtime dependencies.

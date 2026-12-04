@@ -62,7 +62,7 @@ function M.merge(out,s)
  end
  out.counts.docker_networks=networks;out.counts.docker_endpoints=containers;out.counts.nodes=#out.nodes
  out.capabilities.default_routes=s.routes4~=nil or s.routes6~=nil;out.capabilities.docker=networks>0
- out.warnings[#out.warnings+1]='逻辑接入图中的上联来自当前接口默认路由与内核各表默认路由；公网地址归属查询默认关闭。同一交换机可承载多个 VLAN，不能据此认定为整台交换机的物理上下级。'
+ out.warnings[#out.warnings+1]='逻辑接入图中的上联来自当前接口默认路由与内核各表默认路由；外部公网地址归属查询默认关闭，本地运营商地址库不依赖外网探测。同一交换机可承载多个 VLAN，不能据此认定为整台交换机的物理上下级。'
  out.warnings[#out.warnings+1]='Docker 自动显示 bridge/host/macvlan/ipvlan 接入关系；默认路由只是候选，访问 LAN 与公网的实际出口取决于目标和策略，不做全局二选一。'
  return out
 end
