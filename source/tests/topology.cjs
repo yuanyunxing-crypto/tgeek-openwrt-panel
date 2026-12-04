@@ -1,8 +1,19 @@
 const fs=require('fs'),assert=require('assert/strict');
 const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/topology.js','utf8');
-class Node{constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.isConnected=true;this.scrollLeft=0;this.scrollTop=0;this.clientWidth=700;this.clientHeight=390;this.events={};}setAttribute(k,v){this.attrs[k]=v;}appendChild(n){this.children.push(n);return n;}replaceChildren(...c){this.children=c;}addEventListener(k,v){this.events[k]=v;}}
-const E=(tag,attrs,children)=>{const n=new Node(tag);n.attrs=attrs||{};n.children=children||[];n.open=Object.hasOwn(n.attrs,'open');return n;};
-const document={hidden:false,createElementNS:(ns,t)=>new Node(t),createTextNode:t=>({text:String(t)})};
+class Node{
+ constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.isConnected=true;this.scrollLeft=0;this.scrollTop=0;this.clientWidth=700;this.clientHeight=390;this.events={};this.style={values:{},getPropertyValue(k){return this.values[k]?.value||'';},getPropertyPriority(k){return this.values[k]?.priority||'';},setProperty(k,value,priority=''){this.values[k]={value,priority};},removeProperty(k){delete this.values[k];}};}
+ setAttribute(k,v){this.attrs[k]=v;if(k==='open')this.open=true;}
+ appendChild(n){if(n&&typeof n==='object'){n.remove?.();n.parentNode=this;}this.children.push(n);return n;}
+ insertBefore(n,ref){n.remove?.();const i=this.children.indexOf(ref);assert.ok(i>=0);this.children.splice(i,0,n);n.parentNode=this;return n;}
+ remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(x=>x!==this);this.parentNode=null;}}
+ replaceChildren(...c){for(const n of this.children)if(n&&typeof n==='object')n.parentNode=null;this.children=[];for(const n of c)this.appendChild(n);}
+ addEventListener(k,v){this.events[k]=v;} removeEventListener(k){delete this.events[k];}
+ showModal(){this.open=true;} close(){this.open=false;this.events.close?.();}
+ focus(){document.activeElement=this;}contains(n){while(n){if(n===this)return true;n=n.parentNode;}return false;}
+ querySelectorAll(){return [];}
+}
+const E=(tag,attrs,children)=>{const n=new Node(tag);n.attrs=attrs||{};n.open=Object.hasOwn(n.attrs,'open');for(const c of Array.isArray(children)?children:children?[children]:[])n.appendChild(c);return n;};
+const document={body:new Node('body'),events:{},hidden:false,createElementNS:(ns,t)=>new Node(t),createTextNode:t=>({text:String(t)}),addEventListener(k,f){this.events[k]=f;},removeEventListener(k){delete this.events[k];}};
 let calls=0,callback,failed=false,wait;
 const snapshot={status:'ok',sampled_at:Date.now()/1000,capabilities:{remote_snmp:true},nodes:[null,{id:'router',label:'router',kind:'router'},{id:'s',parent:'router',kind:'switch',label:'<script>bad</script>',info:{addresses:['192.0.2.10']}},{id:'p',parent:'s',label:'port',kind:'switch_port'},{id:'c',parent:'p',label:'laptop',kind:'client',info:{mac:'02:00:00:00:00:01',addresses:['192.0.2.2']}}]};
 const api={exec:async(path,args)=>{calls++;assert.equal(path,'/usr/libexec/tgeek-panel-topology');assert.deepEqual(args,[]);if(wait)await wait;if(failed)throw Error('failure');return {code:0,stdout:JSON.stringify(snapshot)};}};
@@ -10,14 +21,31 @@ const {normalizeNodes,layoutNodes}=new Function(source.slice(0,source.indexOf('r
 const nodes=normalizeNodes({nodes:[null,{id:'x',parent:'y'},{id:'y',parent:'x'},{id:'z',parent:'absent'}]});
 const l=layoutNodes(nodes,'',false,new Map());assert.equal(l.nodes.length,4);assert.equal(l.map.get('z').parent,'router');
 const clean=normalizeNodes(snapshot),order=new Map(clean.map((n,i)=>[n.id,i]));assert.equal(layoutNodes(clean,'192.0.2.2',false,order).nodes.length,4);assert.equal(layoutNodes(clean,'',true,order).nodes.length,3);
+const many=normalizeNodes({nodes:[{id:'router'},...Array.from({length:18},(_,i)=>({id:'client'+i,parent:'router',kind:'client',info:{}}))]});
+const packed=layoutNodes(many,'',false,new Map(),1000);
+assert.ok(packed.width<1100,'18 clients must not become one wide strip');
+assert.ok(new Set(packed.nodes.filter(n=>n.kind==='client').map(n=>n.y)).size>=3,'use available vertical space with rows');
+assert.ok(packed.nodes.filter(n=>n.kind==='client').every(n=>n.parent==='router'&&n.edge),'wrapping keeps original parents and routes edges around previous rows');
+assert.equal(new Set(packed.nodes.map(n=>n.x+':'+n.y)).size,packed.nodes.length,'cards do not overlap');
 const component=new Function('baseclass','fs','poll','E','document',source)({extend:x=>x},api,{add:(f,sec)=>{assert.equal(sec,30);callback=f;}},E,document);
 (async()=>{
  const root=component.render();assert.equal(component.render(),root);await component.startup;assert.equal(calls,1);assert.ok(component.layout);
+ const host=E('main',{},[root]);document.body.appendChild(host);
+ document.body.style.setProperty('overflow','auto','important');component.viewport.scrollTop=90;component.viewport.scrollLeft=25;component.zoom=.85;
+ component.toggleFullscreen();const firstShell=component.fullscreenShell;
+ assert.equal(root.parentNode,firstShell);assert.equal(firstShell.open,true);assert.equal(component.fullscreenButton.textContent,'退出全屏');assert.equal(document.body.style.getPropertyValue('overflow'),'hidden');
+ assert.equal(component.viewport.scrollTop,90);assert.equal(component.viewport.scrollLeft,25);assert.equal(component.zoom,.85);
+ component.draw(false);assert.equal(root.parentNode,firstShell);assert.equal(component.viewport.scrollTop,90);
+ let prevented=false;document.events.keydown({key:'Escape',preventDefault(){prevented=true;}});assert.ok(prevented);assert.equal(root.parentNode,host);assert.equal(component.fullscreenShell,null);assert.equal(document.body.style.getPropertyPriority('overflow'),'important');assert.equal(document.body.style.getPropertyValue('overflow'),'auto');
+ component.toggleFullscreen();const secondShell=component.fullscreenShell;firstShell.events.close();assert.equal(component.fullscreenShell,secondShell,'delayed old close event must not close a new fullscreen session');secondShell.close();assert.equal(root.parentNode,host);
+ const modalMethod=Node.prototype.showModal;Node.prototype.showModal=null;component.toggleFullscreen();assert.equal(component.fullscreenShell.attrs['aria-modal'],'true');assert.equal(component.fullscreenShell.attrs.open,'');component.toggleFullscreen();Node.prototype.showModal=modalMethod;
+ assert.equal(root.parentNode,host);assert.equal(component.viewport.scrollTop,90);assert.equal(component.viewport.scrollLeft,25);assert.equal(component.zoom,.85);assert.equal(component.fullscreenButton.attrs['aria-pressed'],'false');assert.equal(document.events.keydown,undefined);
+
  component.viewport.scrollTop=125;component.viewport.scrollLeft=57;component.zoom=.7;
  component.lastAttempt=0;let release;wait=new Promise(r=>{release=r;});const task=component.refresh();component.viewport.scrollTop=190;release();await task;wait=null;
  assert.equal(component.viewport.scrollTop,190);assert.equal(component.viewport.scrollLeft,57);assert.equal(component.zoom,.7);
  component.lastAttempt=0;document.hidden=true;await callback();assert.equal(calls,2);document.hidden=false;component.paused=true;await callback();assert.equal(calls,2);component.paused=false;component.details.open=false;await callback();assert.equal(calls,2);component.details.open=true;
  failed=true;await component.refresh();assert.equal(calls,3);assert.ok(component.message.textContent.includes('过期'));assert.ok(component.layout);
  component.data.sampled_at=Date.now()/1000-200;component.draw();assert.equal(component.viewport.children[0].tag,'p');assert.equal(component.detail.children.length,0);
- console.log('PASS: topology cycles/nulls, search ancestors, collapse, injection-safe SVG text, both scroll axes during refresh, zoom, hidden/pause/closed gates and stale expiry');
+ console.log('PASS: topology cycles/nulls, search ancestors, collapse, injection-safe SVG text, both scroll axes during refresh, zoom, hidden/pause/closed gates and stale expiry; fullscreen entry/exit/Escape, refresh state, fallback, repeated entry and body style restoration');
 })().catch(e=>{console.error(e);process.exitCode=1;});

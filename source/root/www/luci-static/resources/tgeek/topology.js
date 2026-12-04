@@ -22,7 +22,7 @@ function normalizeNodes(data){
  }
  return [...map.values()];
 }
-function layoutNodes(nodes,query,hideClients,order){
+function layoutNodes(nodes,query,hideClients,order,availableWidth=1200){
  const map=new Map(nodes.map(n=>[n.id,n])),keep=new Set(['router']);
  const q=query.trim().toLowerCase();
  for(const n of nodes){
@@ -34,14 +34,34 @@ function layoutNodes(nodes,query,hideClients,order){
  const visible=nodes.filter(n=>keep.has(n.id));const children=new Map();
  for(const n of visible)if(n.parent){const a=children.get(n.parent)||[];a.push(n);children.set(n.parent,a);}
  for(const a of children.values())a.sort((x,y)=>(order.get(x.id)||0)-(order.get(y.id)||0));
- let leaf=0,maxDepth=0;const positioned=new Map();
- function walk(n,depth){
-  const kids=children.get(n.id)||[];let x;
-  if(!kids.length)x=100+leaf++*154;else{const xs=kids.map(k=>walk(k,depth+1));x=(xs[0]+xs[xs.length-1])/2;}
-  const node={...n,x,y:68+depth*118};positioned.set(n.id,node);maxDepth=Math.max(maxDepth,depth);return x;
+ // Large sibling groups use rows instead of an unbounded horizontal strip.
+ // No grouping nodes or network relationships are invented by this layout.
+ const columns=Math.max(2,Math.min(6,Math.floor((availableWidth-32)/154)));
+ function measure(n){
+  const kids=(children.get(n.id)||[]).map(measure);
+  if(!kids.length)return {n,kids,width:154,height:82};
+  const wrap=kids.length>6,cols=wrap?columns:kids.length;
+  const widths=Array(cols).fill(0),heights=[];
+  kids.forEach((child,i)=>{const col=i%cols,row=Math.floor(i/cols);widths[col]=Math.max(widths[col],child.width);heights[row]=Math.max(heights[row]||0,child.height);});
+  return {n,kids,wrap,cols,widths,heights,width:Math.max(154,widths.reduce((x,y)=>x+y,0)+(wrap?24:0)),height:118+heights.reduce((x,y)=>x+y,0)+Math.max(0,heights.length-1)*28};
  }
- walk(map.get('router'),0);
- return {nodes:[...positioned.values()],width:Math.max(500,leaf*154+46),height:Math.max(240,(maxDepth+1)*118+45),map:positioned};
+ const tree=measure(map.get('router')),positioned=new Map();
+ function place(box,left,top,parent){
+  const n={...box.n,x:left+box.width/2,y:top+41};
+  if(parent&&parent.wrap){
+   const bus=parent.left+10,join=n.y-53;
+   n.edge='M '+parent.x+' '+(parent.y+49)+' L '+bus+' '+(parent.y+49)+' L '+bus+' '+join+' L '+n.x+' '+join+' L '+n.x+' '+(n.y-33);
+  }
+  positioned.set(n.id,n);
+  box.kids.forEach((child,i)=>{
+   const col=i%box.cols,row=Math.floor(i/box.cols);
+   const x=left+(box.wrap?24:0)+box.widths.slice(0,col).reduce((a,b)=>a+b,0)+(box.widths[col]-child.width)/2;
+   const y=top+118+box.heights.slice(0,row).reduce((a,b)=>a+b+28,0);
+   place(child,x,y,{...n,left,wrap:box.wrap});
+  });
+ }
+ place(tree,16,16);
+ return {nodes:[...positioned.values()],width:Math.max(500,tree.width+32),height:Math.max(240,tree.height+32),map:positioned};
 }
 function svg(tag,attrs,children){
  const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -58,19 +78,59 @@ return baseclass.extend({
   this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{'role':'status'});this.zoomLabel=E('span',{},'100%');
   this.search=E('input',{type:'search',placeholder:'搜索名称、IP、MAC','aria-label':'搜索拓扑设备',input:e=>{this.query=e.target.value;this.draw(true);}});
   this.pauseButton=E('button',{class:'cbi-button',click:()=>{this.paused=!this.paused;this.pauseButton.textContent=this.paused?'恢复刷新':'暂停刷新';}},'暂停刷新');
+  this.fullscreenButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>this.toggleFullscreen()},'全屏查看');
   this.foldButton=E('button',{class:'cbi-button',click:()=>{this.hideClients=!this.hideClients;this.foldButton.textContent=this.hideClients?'展开终端':'收起终端';this.draw(true);}},'收起终端');
   this.details=E('details',{open:''},[E('summary',{},'网络拓扑 · 自动发现'),
-   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应画布'),this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新')]),
+   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应画布'),this.fullscreenButton,this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新')]),
    this.message,this.viewport,this.detail,
    E('small',{class:'tgeek-nettop-legend'},'实线：接口成员、本机无线关联或 LLDP 邻居；虚线：经接口学习／邻居可达，下级物理层级未知。'),
-   E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.8.0-Install.md#switch',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
+   E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.8.1-Install.md#switch',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
   this.root=E('section',{class:'tgeek-nettop'},[
-   E('style',{},'.tgeek-nettop{border:1px solid #d4dce7;border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:180px}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:390px;overflow:auto;position:relative;border:1px solid #e0e7f0;border-radius:9px;background:#fff;overscroll-behavior:contain;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-viewport svg{display:block;max-width:none!important}.tgeek-nettop-detail{border:1px solid #e0e7f0;border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:#2f5496;stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{height:340px}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
+   E('style',{},'.tgeek-nettop{border:1px solid #d4dce7;border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop-fullscreen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:#fff;color:#334155;z-index:2147483647;overflow:auto}.tgeek-nettop-fullscreen::backdrop{background:#fff}.tgeek-nettop-fullscreen>.tgeek-nettop{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;margin:0}.tgeek-nettop-fullscreen>.tgeek-nettop>details[open]{display:flex;flex-direction:column;min-height:0;flex:1}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{flex:1;height:auto!important;min-height:140px}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:90px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-notes{max-height:100px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-toolbar{flex-shrink:0}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:180px}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:390px;overflow:auto;position:relative;border:1px solid #e0e7f0;border-radius:9px;background:#fff;overscroll-behavior:contain;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-viewport svg{display:block;max-width:none!important}.tgeek-nettop-detail{border:1px solid #e0e7f0;border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:#2f5496;stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{height:340px}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
   this.details.addEventListener('toggle',()=>{if(this.details.open&&!document.hidden)this.refresh();});
   poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh();},30);
   this.message.textContent='正在读取本机网络与可选交换机关系…';this.viewport.replaceChildren(E('p',{},'首次采集可能需要数秒，请稍候。'));
   if(!document.hidden)this.startup=this.refresh();
   return this.root;
+ },
+ toggleFullscreen(){
+  if(this.fullscreenShell){this.exitFullscreen();return;}
+  const parent=this.root.parentNode;if(!parent)return;
+  const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
+  this.fullscreenPlaceholder=E('span',{hidden:''});parent.insertBefore(this.fullscreenPlaceholder,this.root);
+  this.fullscreenShell=E('dialog',{class:'tgeek-nettop-fullscreen','aria-label':'网络拓扑全屏查看'});
+  this.pageOverflow={value:document.body.style.getPropertyValue('overflow'),priority:document.body.style.getPropertyPriority('overflow')};
+  document.body.appendChild(this.fullscreenShell);this.fullscreenShell.appendChild(this.root);
+  this.details.open=true;document.body.style.setProperty('overflow','hidden');
+  this.fullscreenKeydown=e=>{
+   if(e.key==='Escape'){e.preventDefault();this.exitFullscreen();}
+   else if(e.key==='Tab'){
+    const controls=[...this.root.querySelectorAll('button,input,select,a[href],summary,[tabindex="0"]')].filter(n=>n.getClientRects().length&&!n.disabled);
+    if(!controls.length)return;
+    const first=controls[0],last=controls[controls.length-1];
+    if(e.shiftKey&&(document.activeElement===first||!this.root.contains(document.activeElement))){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&(document.activeElement===last||!this.root.contains(document.activeElement))){e.preventDefault();first.focus();}
+   }
+  };
+  document.addEventListener('keydown',this.fullscreenKeydown);
+  const shell=this.fullscreenShell;
+  shell.addEventListener('cancel',e=>{e.preventDefault();if(this.fullscreenShell===shell)this.exitFullscreen();});
+  shell.addEventListener('close',()=>{if(this.fullscreenShell===shell)this.exitFullscreen();});
+  try{if(typeof this.fullscreenShell.showModal==='function')this.fullscreenShell.showModal();else throw Error('unsupported');}
+  catch(e){this.fullscreenShell.setAttribute('open','');this.fullscreenShell.setAttribute('role','dialog');this.fullscreenShell.setAttribute('aria-modal','true');}
+  this.fullscreenButton.textContent='退出全屏';this.fullscreenButton.setAttribute('aria-pressed','true');this.fullscreenButton.focus({preventScroll:true});
+  this.viewport.scrollLeft=left;this.viewport.scrollTop=top;
+ },
+ exitFullscreen(){
+  const shell=this.fullscreenShell;if(!shell)return;this.fullscreenShell=null;
+  const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
+  const marker=this.fullscreenPlaceholder;
+  if(marker&&marker.parentNode){marker.parentNode.insertBefore(this.root,marker);marker.remove();}
+  document.removeEventListener('keydown',this.fullscreenKeydown);this.fullscreenKeydown=null;
+  if(typeof shell.close==='function'&&shell.open)shell.close();shell.remove();
+  if(this.pageOverflow.value)document.body.style.setProperty('overflow',this.pageOverflow.value,this.pageOverflow.priority);else document.body.style.removeProperty('overflow');
+  this.fullscreenButton.textContent='全屏查看';this.fullscreenButton.setAttribute('aria-pressed','false');this.fullscreenButton.focus({preventScroll:true});
+  this.viewport.scrollLeft=left;this.viewport.scrollTop=top;
  },
  async refresh(){
   if(this.busy||Date.now()-this.lastAttempt<30000)return;this.busy=true;this.lastAttempt=Date.now();
@@ -89,7 +149,7 @@ return baseclass.extend({
   for(const n of nodes)if(!this.order.has(n.id))this.order.set(n.id,this.nextOrder++);
   if(this.order.size>2048){const ids=new Set(nodes.map(n=>n.id));for(const id of this.order.keys())if(!ids.has(id))this.order.delete(id);}
   const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
-  this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order);
+  this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.viewport.clientWidth||1200);
   this.paint();if(autoFit)this.fit();else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
   if(!nodes.some(n=>n.id===this.selected))this.selected='router';this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};
@@ -102,7 +162,7 @@ return baseclass.extend({
   const drawing=svg('svg',{viewBox:'0 0 '+l.width+' '+l.height,width:Math.round(l.width*z),height:Math.round(l.height*z),role:'img','aria-label':'仅展示采集可见关系的自动网络拓扑'});
   for(const n of l.nodes){const p=l.map.get(n.parent);if(!p)continue;
    const certain=['local','membership','wireless','lldp'].includes(n.link);
-   drawing.appendChild(svg('path',{d:'M '+p.x+' '+(p.y+26)+' C '+p.x+' '+(p.y+70)+', '+n.x+' '+(n.y-64)+', '+n.x+' '+(n.y-32),fill:'none',stroke:certain?'#a6c8ee':'#b8c3d2','stroke-width':1.6,...(!certain?{'stroke-dasharray':'5 5'}:{})}));
+   drawing.appendChild(svg('path',{d:n.edge||'M '+p.x+' '+(p.y+26)+' C '+p.x+' '+(p.y+70)+', '+n.x+' '+(n.y-64)+', '+n.x+' '+(n.y-32),fill:'none',stroke:certain?'#a6c8ee':'#b8c3d2','stroke-width':1.6,...(!certain?{'stroke-dasharray':'5 5'}:{})}));
   }
   for(const n of l.nodes){
    const g=svg('g',{transform:'translate('+(n.x-64)+' '+(n.y-33)+')','data-node':n.id,tabindex:0,role:'button','aria-label':n.label});

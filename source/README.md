@@ -1,8 +1,8 @@
-# TGEEK Panel 1.8.0 source
+# TGEEK Panel 1.8.1 source
 
 同一源码构建 OpenWrt 24/IPK 和 25/APK，目标 x86/64、ARM64。自动拓扑直接集成现有面板，不新增二级菜单；原出口匹配保持取消。标准只读 SNMPv2c 适配按能力检测，兮克/锐捷实机尚待验证。
 
-- [完整安装、交换机接入、备份恢复、卸载回滚](../TGEEK-Panel-1.8.0-Install.md)
+- [完整安装、交换机接入、备份恢复、卸载回滚](../TGEEK-Panel-1.8.1-Install.md)
 - [测试范围与限制](tests/TOPOLOGY-RESULTS.md)
 
 ## 构建
@@ -26,3 +26,7 @@ sh build.sh
 - `root/www/luci-static/resources/tgeek/topology.js`：SVG 画布、搜索缩放、依据详情及独立刷新。
 
 无远端交换机数据时不还原其内部布线。可达管理地址不等于物理直连，FDB ID 不等于 VLAN ID，端口编号不等于 ifIndex，OAF/代理记录不用于拼接假物理关系。
+
+1.8.1 新增全屏查看、退出全屏和 Esc 返回，保持当前缩放与滚动位置。
+
+同层节点过多时按画布宽度分成多行，减少横向跨度；换行只改变布局，不改变真实父子关系。

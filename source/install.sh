@@ -4,12 +4,12 @@ set -eu
 [ "$(id -u)" = 0 ] || { echo '请使用 root 执行'; exit 1; }
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if command -v apk >/dev/null 2>&1; then
-    PKG=$HERE/luci-app-tgeek-panel-1.8.0-r1.apk
+    PKG=$HERE/luci-app-tgeek-panel-1.8.1-r1.apk
     [ -s "$PKG" ] || { echo '同目录缺少 APK'; exit 1; }
     apk add --allow-untrusted "$PKG"
     if apk info -e luci-app-tgeek-egress >/dev/null 2>&1; then apk del luci-app-tgeek-egress; fi
 elif command -v opkg >/dev/null 2>&1; then
-    PKG=$HERE/luci-app-tgeek-panel_1.8.0-1_all.ipk
+    PKG=$HERE/luci-app-tgeek-panel_1.8.1-1_all.ipk
     [ -s "$PKG" ] || { echo '同目录缺少 IPK'; exit 1; }
     opkg install "$PKG"
     if opkg status luci-app-tgeek-egress 2>/dev/null | grep -q '^Status:.* installed$'; then opkg remove luci-app-tgeek-egress; fi

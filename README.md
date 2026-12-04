@@ -1,15 +1,21 @@
 # TGEEK OpenWrt + PVE 监控面板
 
-当前版本 **TGEEK Panel 1.8.0**：在现有主面板加入自动网络拓扑，支持 OpenWrt 24/IPK 和 25/APK。首版已做模拟与隔离包测试，交换机及路由器实机待用户验证。
+当前版本 **TGEEK Panel 1.8.1**：在现有主面板加入自动网络拓扑，支持 OpenWrt 24/IPK 和 25/APK。首版已做模拟与隔离包测试，交换机及路由器实机待用户验证。
 
 ## 下载与安装
 
 | 系统 | 安装包 |
 |---|---|
-| OpenWrt 24 / opkg | [Panel 1.8.0 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.8.0-1_all.ipk) |
-| OpenWrt 25 / apk | [Panel 1.8.0 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.8.0-r1.apk) |
+| OpenWrt 24 / opkg | [Panel 1.8.1 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.8.1-1_all.ipk) |
+| OpenWrt 25 / apk | [Panel 1.8.1 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.8.1-r1.apk) |
 
-[完整安装、交换机接入、配置恢复与回滚说明](TGEEK-Panel-1.8.0-Install.md) · [本版 SHA256](TGEEK-Panel-1.8.0-SHA256SUMS) · [源码](source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[完整安装、交换机接入、配置恢复与回滚说明](TGEEK-Panel-1.8.1-Install.md) · [本版 SHA256](TGEEK-Panel-1.8.1-SHA256SUMS) · [源码](source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+
+## 1.8.1 紧凑排列与全屏查看
+
+同层节点过多时按画布宽度分成多行，减少横向跨度，利用纵向空间。侧边通道连接换行节点，保留真实父子关系。
+
+拓扑工具栏新增“全屏查看 / 退出全屏”，铺满浏览器窗口，支持 Esc 返回，保留当前缩放与画布位置。全屏下仍可搜索、缩放和查看节点，自动刷新不退出全屏。采集逻辑沿用 1.8.0。
 
 ## 网络拓扑
 

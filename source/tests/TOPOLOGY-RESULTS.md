@@ -23,3 +23,9 @@ python3 tests/packages.py /path/to/apk /optional/path/to/1.7.2.apk
 ```
 
 Installed runtime uses luci.jsonc, not dkjson; Node, Python and dkjson are only test tools.
+
+## 1.8.1 fullscreen update
+
+16 Node scripts pass, including fullscreen entry/exit, Escape, browser dialog fallback, delayed old close-event isolation, repeated entry, restored body overflow style and retained zoom/scroll during redraw. Isolated APK/IPK payload and upgrade tests repeated for 1.8.1. No real browser visual or router validation performed. Collector behavior unchanged.
+
+Compact sibling layout: 18 clients wrap into at least 3 rows within a 1000px canvas, retain their original parent, have unique card positions and route wrapped connectors through a reserved side gutter. No grouping relationships are invented.
