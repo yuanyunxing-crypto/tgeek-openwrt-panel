@@ -20,6 +20,17 @@ local other=snmp.decode({address='192.168.1.11',label='other'},t);other.neighbor
 sw.neighbors={{port='101',mac=other.mac}};other.mac='02:00:00:00:02:02';sw.neighbors[1].mac=other.mac
 s=snapshot();s.lldp={lldp={interface={eth0={chassis={core={id={value=sw.mac}}},port={id={value='port2'}}}}}}
 o=snmp.merge(model.build(s),{sw,other});assert(node(o,other.id).parent==sw.id..':port:101');assert(node(o,'client:02:00:00:00:01:01').parent:find(other.id,1,true))
+-- Infer access network only with both an observed management neighbor and
+-- one dynamic learned router MAC; a management address alone is insufficient.
+local inferred=snmp.decode({address='192.168.1.10',label='core'},t);inferred.neighbors={}
+inferred.ports['202']={index='202',name='port2',status=1};inferred.fdb['02:00:00:00:01:01']={['202']=true};inferred.fdb['02:00:00:00:00:02']={['101']=true}
+local ms=snapshot();ms.neighbors[#ms.neighbors+1]={dev='br-lan',dst='192.168.1.10',lladdr='02:00:00:00:02:01',state={'REACHABLE'}}
+o=snmp.merge(model.build(ms),{inferred});assert(node(o,inferred.id).parent=='if:br-lan');assert(node(o,inferred.id).link=='learned');assert(node(o,inferred.id).info.uplink_port=='101');assert(not node(o,'client:02:00:00:00:02:01'),'management target must not appear twice');assert(o.counts.clients==1);assert(node(o,'client:02:00:00:00:01:01').parent:find(':port:202:',1,true))
+local same=snmp.decode({address='192.168.1.11',label='other'},t);same.neighbors={};same.fdb['02:00:00:00:00:02']={['101']=true}
+ms.neighbors[#ms.neighbors+1]={dev='br-lan',dst='192.168.1.11',lladdr='02:00:00:00:02:02',state={'REACHABLE'}}
+o=snmp.merge(model.build(ms),{inferred,same});assert(node(o,inferred.id).parent=='group:switch-unplaced');assert(node(o,same.id).parent=='group:switch-unplaced','two switches must not be guessed as parallel/direct or ordered')
+local broken={address='192.168.1.10',label='core',name='',description='',ports={},fdb={},neighbors={},available=false}
+o=snmp.merge(model.build(ms),{broken});assert(node(o,broken.id).state=='unavailable');assert(node(o,broken.id).parent=='group:switch-unplaced','neighbor alone never proves uplink')
 for i=1,300 do s.links[#s.links+1]={ifname='eth'..i,ifindex=i+3}end
 o=model.build(s);assert(#o.nodes<=192 and o.partial)
 print('PASS: topology local membership, DHCP expiry, invalid inputs, wireless, LLDP mapping, FDB ambiguity, switch uplinks, deep branch and limits')

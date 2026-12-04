@@ -14,7 +14,7 @@ for _,v in ipairs(c)do
   -- Deliberately bounded v2c subset, no config escapes or arbitrary hostnames.
   if x and tonumber(x)>0 and tonumber(x)<224 and tonumber(y)<256 and tonumber(z)<256 and tonumber(w)<256 and #a<=15 and #community>=1 and #community<=128 and community:match('^[%w_%.@%+%-%/=:]+$')then
    local job=dir..'/switch-'..count;os.execute("mkdir -m 700 '"..job.."'")
-   write(job..'/target',a);write(job..'/snmp.conf','defVersion 2c\ndefCommunity '..community..'\ndontSavePersistentData yes\n')
+   write(job..'/target',a);write(job..'/snmp.conf','defVersion 2c\ndefCommunity '..community..'\n')
    write(job..'/meta',json.stringify({address=a,label=type(v.label)=='string'and v.label:sub(1,80)or a}))
    count=count+1
   else write(dir..'/switch-error','交换机配置有无效地址或不支持的认证格式；本版支持 IPv4 和 SNMPv2c。')end

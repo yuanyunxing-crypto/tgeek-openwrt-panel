@@ -76,10 +76,20 @@ function M.merge(out,switches)
   n.info=n.info or {};out.nodes[#out.nodes+1]=n;map[n.id]=n;return n
  end
  local roots,ident,ambiguous={},{},{}
+ local managementCopies={}
  local routerMac={};for _,n in ipairs(out.nodes)do if n.device and n.info.mac then routerMac[n.info.mac]=n.id end end
  for i,s in ipairs(switches)do
   s.id='switch:'..s.address;s.portids={}
-  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unknown',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={'SNMP'},sampled_at=out.sampled_at}})
+  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and 'SNMP'or '配置目标'},sampled_at=out.sampled_at}})
+  s.management_interfaces={}
+  for _,c in ipairs(out.nodes)do if c.kind=='client'then
+   local found=false;for _,address in ipairs(c.info.addresses or {})do if address==s.address then found=true end end
+   if found then
+    for _,iface in ipairs(c.info.interfaces or {})do s.management_interfaces[iface]=true end
+    if n then n.info.management_interfaces=keys(s.management_interfaces);n.info.management_mac=c.info.mac end
+    if #(c.info.addresses or {})==1 then managementCopies[c.id]=true end
+   end
+  end end
   if s.mac then if ident[s.mac]then ambiguous[s.mac]=true else ident[s.mac]=s end end
  end
  for m in pairs(ambiguous)do ident[m]=nil end
@@ -99,7 +109,34 @@ function M.merge(out,switches)
    if n then totalPorts=totalPorts+1;s.portids[idx]=n.id end
   end
  end
- -- Expand only from LLDP-anchored roots; multiple parent candidates remain unknown.
+ -- A unique router-MAC FDB port AND management-neighbor interface can
+ -- place a single switch on that access network, strictly as inference.
+ -- Several configured switches on that network cannot establish their order.
+ local networkCandidates={}
+ for _,sw in ipairs(switches)do
+  local candidates={}
+  for m,localid in pairs(routerMac)do
+   local ps=keys(sw.fdb[m]or {});local localnode=map[localid]
+   if #ps==1 and sw.portids[ps[1]]and sw.ports[ps[1]].status==1 then
+    for iface in pairs(sw.management_interfaces)do
+     local target=map['if:'..iface]
+     if target and (localnode.device==iface or localnode.parent==target.id)then candidates[target.id..'|'..ps[1]]={parent=target.id,port=ps[1]}end
+    end
+   end
+  end
+  local ks=keys(candidates)
+  if #ks==1 then local c=candidates[ks[1]];c.sw=sw;networkCandidates[c.parent]=networkCandidates[c.parent]or {};table.insert(networkCandidates[c.parent],c)end
+ end
+ for parent,candidates in pairs(networkCandidates)do
+  if #candidates==1 then local c=candidates[1];local sw=c.sw
+   if not roots[sw.id]and map[sw.id]then
+    map[sw.id].parent=parent;map[sw.id].link='learned';map[sw.id].evidence='管理地址邻居接口与本机 MAC 的唯一动态 FDB 端口匹配：接入网络推断，不证明物理直连'
+    map[sw.id].info.uplink_port=c.port;sw.inferred_uplink=c.port;roots[sw.id]=true
+   end
+  end
+ end
+ -- Expand from located roots; inferred root attachment remains dashed.
+
  for _=1,4 do
   local proposals={}
   for _,s in ipairs(switches)do if roots[s.id]then
@@ -117,7 +154,7 @@ function M.merge(out,switches)
   map[s.id].parent=unplaced and unplaced.id or 'router'
  end end
  -- De-duplicate local LLDP placeholders only when their chassis MAC resolves.
- local drop={}
+ local drop=managementCopies
  for _,n in ipairs(out.nodes)do if n.kind=='network_device'and n.link=='lldp'and ident[mac(n.info.chassis_id)]then drop[n.id]=true end end
  for _,s in ipairs(switches)do
   for i,v in ipairs(s.neighbors)do
@@ -133,7 +170,7 @@ function M.merge(out,switches)
   for _,s in ipairs(switches)do local ps=keys(s.fdb[n.info.mac]or {});if #ps==1 and s.portids[ps[1]]then candidates[#candidates+1]={s=s,p=s.portids[ps[1]]}end end
   local best={}
   for _,c in ipairs(candidates)do
-   local valid=true;for _,other in ipairs(candidates)do if other~=c and not ancestor(other.s.id,c.s.id)then valid=false end end
+   local valid=c.s.portids[c.s.inferred_uplink or '']~=c.p;for _,other in ipairs(candidates)do if other~=c and not ancestor(other.s.id,c.s.id)then valid=false end end
    -- Do not place a client on an uplink or a known inter-switch port.
    for _,s in ipairs(switches)do if map[s.id]and map[s.id].parent==c.p then valid=false end end
    for _,v in ipairs(c.s.neighbors)do if c.s.portids[v.port]==c.p and v.mac and routerMac[v.mac]then valid=false end end
@@ -145,11 +182,12 @@ function M.merge(out,switches)
   elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
  end end
  local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
+ out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
  out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
  local readable=0;for _,s in ipairs(switches)do if s.available then readable=readable+1 end end
  out.counts.readable_switches=readable;out.capabilities.remote_snmp=readable>0
  out.warnings[2]='默认采集本机信息；配置交换机后增强读取远端接口、LLDP 与 MAC 表，缺失关系仍保留未知。不进行网络扫描或手动层级配置。'
- out.warnings[#out.warnings+1]='交换机仅使用显式配置的只读 SNMPv2c 目标，不扫描网络。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
+ out.warnings[#out.warnings+1]='上联的 MAC/邻居交叉判断仅为虚线推断；多交换机候选不唯一时不推断层级。交换机仅使用显式配置的只读 SNMPv2c 目标，不扫描网络。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
  return out
 end
 return M

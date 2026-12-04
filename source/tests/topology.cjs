@@ -27,6 +27,12 @@ assert.ok(packed.width<1100,'18 clients must not become one wide strip');
 assert.ok(new Set(packed.nodes.filter(n=>n.kind==='client').map(n=>n.y)).size>=3,'use available vertical space with rows');
 assert.ok(packed.nodes.filter(n=>n.kind==='client').every(n=>n.parent==='router'&&n.edge),'wrapping keeps original parents and routes edges around previous rows');
 assert.equal(new Set(packed.nodes.map(n=>n.x+':'+n.y)).size,packed.nodes.length,'cards do not overlap');
+const network=normalizeNodes({nodes:[{id:'router',kind:'router'},{id:'lan',parent:'router',kind:'port',label:'LAN',info:{}},{id:'wan',parent:'router',kind:'port',label:'eth9',info:{}},{id:'tun',parent:'router',kind:'tunnel',label:'proxy-tunnel',info:{}},{id:'sw',parent:'lan',kind:'switch',info:{}},...Array.from({length:18},(_,i)=>({id:'endpoint'+i,parent:'sw',kind:'client',info:{}})),{id:'unknown',parent:'router',kind:'group',info:{}},{id:'target',parent:'unknown',kind:'switch',state:'unavailable',info:{}}]});
+const lanes=layoutNodes(network,'',false,new Map(),1600);
+assert.equal(lanes.map.get('router').x,lanes.map.get('lan').x,'LAN main trunk stays centered under router');
+assert.equal(lanes.map.get('sw').x,lanes.map.get('lan').x,'located switch follows the LAN trunk');
+assert.equal(lanes.map.get('target').parent,'unknown','layout cannot fabricate a target attachment');assert.ok(lanes.map.get('unknown').edgeHidden);assert.equal(lanes.map.get('target').zone,'side');assert.equal(lanes.map.get('wan').zone,'side');assert.equal(lanes.map.has('tun'),false);assert.equal(lanes.hiddenVirtual,1);
+assert.ok(layoutNodes(network,'',false,new Map(),1600,true).map.has('tun'),'virtual interface toggle restores data');assert.ok(layoutNodes(network,'proxy-tunnel',false,new Map(),1600).map.has('tun'),'search can reveal hidden virtual interfaces');
 const component=new Function('baseclass','fs','poll','E','document',source)({extend:x=>x},api,{add:(f,sec)=>{assert.equal(sec,30);callback=f;}},E,document);
 (async()=>{
  const root=component.render();assert.equal(component.render(),root);await component.startup;assert.equal(calls,1);assert.ok(component.layout);
