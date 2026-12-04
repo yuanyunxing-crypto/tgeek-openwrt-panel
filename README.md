@@ -2,6 +2,20 @@
 
 当前安装包版本 **1.7.0**：独立监控页面、响应式布局，支持 OpenWrt 24.10 IPK 和 25.12 APK。已有深层页面书签仍按书签进入；从 LuCI 默认入口登录后优先进入监控面板。
 
+## 独立出口扩展 · TGEEK Egress 0.1.0
+
+新增自动接口／出口发现与按证据进行的连接路由推算，面向 OpenWrt 24 / 25、x86/64 / ARM64。作为独立包安装，原 TGEEK Panel 保持 1.7.0，不覆盖原面板、原生 LuCI、网络或其他插件文件。
+
+| 内容 | 下载／说明 |
+|---|---|
+| OpenWrt 24 扩展 IPK | [luci-app-tgeek-egress_0.1.0-1_all.ipk](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-egress_0.1.0-1_all.ipk) |
+| OpenWrt 25 扩展 APK | [luci-app-tgeek-egress-0.1.0-r1.apk](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-egress-0.1.0-r1.apk) |
+| 扩展源码与测试 | [addons/egress](addons/egress) |
+| 安装、备份恢复、卸载与边界 | [TGEEK-Egress-0.1.0-Install.md](TGEEK-Egress-0.1.0-Install.md) |
+| 扩展校验文件 | [SHA256](TGEEK-Egress-0.1.0-SHA256SUMS) |
+
+本版不安装包级出接口观测器，不产生“已观测”结果，只显示“路由推算／待确认”。支持动态接口、双栈、可选备注、mwan3 标记依据检查及 Mihomo 外层端点候选；歧义不强行关联。接口地址不冒充公网出口，不访问第三方运营商查询，不还原物理布线。已通过模型、采集器模拟、滚动与隔离 APK 升级检查；真实 OpenWrt 24/25、ARM64 和网络路径仍待实机验收。
+
 ## 1.7.0 滚动修复（OpenWrt 24 / 25）
 
 1.6.9 的滚动修复未覆盖外层每 5 秒的硬件刷新。1.7.0 将应用模块保持挂载，硬件刷新不再移动或重建该模块；内部每 3 秒的采集刷新继续保留滚动位置。24 版 IPK 和 25 版 APK 使用同一源码。

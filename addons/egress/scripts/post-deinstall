@@ -1,0 +1,5 @@
+#!/bin/sh
+[ -z "${IPKG_INSTROOT:-}" ] || exit 0
+rm -f /var/run/tgeek-egress/sample /var/run/tgeek-egress/time
+printf '%s\n' 'TGEEK Egress removed. Network and other packages were not modified. Keep your own config/secret backup if reinstalling.'
+exit 0

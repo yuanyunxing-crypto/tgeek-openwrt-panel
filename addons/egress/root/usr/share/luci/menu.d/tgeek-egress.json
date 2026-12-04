@@ -1,0 +1,12 @@
+{
+  "admin/tgeek/egress": {
+    "title": "出口与连接", "order": 20,
+    "action": {"type": "view", "path": "tgeek/egress"},
+    "depends": {"acl": ["tgeek-egress"]}
+  },
+  "admin/tgeek/egress_settings": {
+    "title": "出口显示设置", "order": 21,
+    "action": {"type": "view", "path": "tgeek/egress-settings"},
+    "depends": {"acl": ["tgeek-egress"]}
+  }
+}
