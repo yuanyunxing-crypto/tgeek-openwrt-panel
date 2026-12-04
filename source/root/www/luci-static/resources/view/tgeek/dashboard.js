@@ -173,10 +173,12 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 .tgeek-layout-compact .tgeek-cpu-trend-viewport>svg{position:absolute!important;inset:0!important;display:block;width:100%!important;max-width:100%!important;height:100%!important;overflow:hidden!important;box-sizing:border-box}
 @media(max-width:700px){.tgeek-layout-compact .tgeek-system-fields{grid-template-columns:1fr}}
 `;
-        const slot = E('div', {}, [panel.render(data[0], data[1])]);
+        const slot = E('div', {}, [panel.render(data[0], data[1], true)]);
+        // Keep independently refreshed modules mounted across hardware updates.
+        const extras = E('div', {class:'tgeek-panel tgeek-persistent-modules'}, panel.renderExtras());
         const temperatures = E('div', {class:'tgeek-inventory-temperatures'}, [panel.diskDetails(data[0])]);
         const uptimeNode = E('span', {class:'tgeek-system-uptime'}, formatUptime(uptimeValue(data[0], (data[1] || {}).uptime_seconds)));
-        const root = E('div', {class:'tgeek-dashboard tgeek-layout-compact'}, [E('style', {}, css), inventory(data[1] || {}, temperatures, uptimeNode), slot]);
+        const root = E('div', {class:'tgeek-dashboard tgeek-layout-compact'}, [E('style', {}, css), inventory(data[1] || {}, temperatures, uptimeNode), slot, extras]);
         let busy = false;
         poll.add(function() {
             if (busy || document.hidden || !root.isConnected) return Promise.resolve();
@@ -185,7 +187,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
                 const oldList=slot.querySelector('.tgeek-lan-list');
                 const listScroll=oldList?oldList.scrollTop:0;
                 const pageScroll=window.scrollY;
-                const child = panel.render(result, data[1]);
+                const child = panel.render(result, data[1], true);
                 slot.replaceChildren(child);
                 const newList=slot.querySelector('.tgeek-lan-list');
                 if(newList)newList.scrollTop=listScroll;

@@ -974,7 +974,21 @@ return baseclass.extend({
 
 
 
-    render(result, hardware) {
+    renderExtras() {
+        return [
+            overview.render(),
+            E('footer', { class: 'tgeek-unified-footer' }, [
+                E('strong', {}, '钛极科技 · TGEEK'),
+                ' · 智生活 高效率 · ',
+                E('span', {}, [
+                    E('a', { href: 'https://www.tgeektech.com', target: '_blank', rel: 'noopener noreferrer' }, 'www.tgeektech.com'),
+                    ' · ',
+                    E('a', { href: 'mailto:support@tgeektech.com' }, 'support@tgeektech.com')
+                ])
+            ])
+        ];
+    },
+    render(result, hardware, hardwareOnly) {
         const stale = !!(result && result.stale);
         const output = result && typeof result === 'object' ? result.output : (result || '');
         const network = networkSample(output || '', this.counters);
@@ -1156,16 +1170,7 @@ return baseclass.extend({
             devicePanel(output || '', this.flowState, stale)
                 ])
             ]),
-            overview.render(),
-            E('footer', { class: 'tgeek-unified-footer' }, [
-                E('strong', {}, '钛极科技 · TGEEK'),
-                ' · 智生活 高效率 · ',
-                E('span', {}, [
-                    E('a', { href: 'https://www.tgeektech.com', target: '_blank', rel: 'noopener noreferrer' }, 'www.tgeektech.com'),
-                    ' · ',
-                    E('a', { href: 'mailto:support@tgeektech.com' }, 'support@tgeektech.com')
-                ])
-            ])
+            ...(hardwareOnly ? [] : this.renderExtras())
 
         ]);
 

@@ -13,7 +13,7 @@ let polls=[],requests=0,rendered=0;
 const E=(tag,attrs,children)=>({tag,attrs:attrs||{},children,replaceChildren(){}});
 const page=new Function('view','fs','poll','panel','E','document',source)(
  {extend:x=>x},{exec:async()=>{requests++;return {code:0,stdout:JSON.stringify({cpu:'Test CPU',threads:4,cores:4,disks:[{model:'SSD Test',name:'sda',bytes:64000000000,bus:'SATA / ATA',kind:'固态'}]})};}},
- {add:(fn,n)=>polls.push([fn,n])},{load:async()=>({output:'test'}),diskDetails:()=>E('div',{},[]),render:()=>{rendered++;return E('div',{},[]);}},E,{body:{classList:{add(){}}},hidden:false});
+ {add:(fn,n)=>polls.push([fn,n])},{load:async()=>({output:'test'}),renderExtras:()=>[],diskDetails:()=>E('div',{},[]),render:()=>{rendered++;return E('div',{},[]);}},E,{body:{classList:{add(){}}},hidden:false});
 (async()=>{
  const data=await page.load();assert.equal(requests,1);assert.equal(data[1].cpu,'Test CPU');
  const tree=page.render(data);assert.equal(tree.attrs.class,'tgeek-dashboard tgeek-layout-compact');assert.equal(rendered,1);assert.equal(polls[0][1],5);

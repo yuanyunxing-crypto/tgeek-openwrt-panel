@@ -17,3 +17,5 @@ assert.ok(nodes.some(n=>n.tag==='a'&&n.attrs.href==='https://www.tgeektech.com')
 assert.ok(nodes.some(n=>n.tag==='a'&&n.attrs.href==='mailto:support@tgeektech.com'));
 assert.ok(!source.includes('16_tgeek_flowmap'),'no second independent status include');
 console.log('PASS: hardware and LAN render, one module mount, unified title and one brand footer');
+
+const before=calls;const hardwareOnly=main.render({output:'TGEEK_TIME\t20',stale:false},undefined,true);assert.equal(calls,before,'hardware-only render cannot touch overview');assert.equal(collect(hardwareOnly).filter(n=>n.tag==='footer').length,0);
