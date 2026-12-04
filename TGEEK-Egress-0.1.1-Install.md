@@ -1,3 +1,5 @@
+> **此方案已取消。** 请升级到 [TGEEK Panel 1.7.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.7.2-Install.md) 并卸载 `luci-app-tgeek-egress`。新版移除出口匹配区块和两个扩展菜单；以下只保留历史说明，不再推荐安装。
+
 # TGEEK 主面板出口信息集成版 · Panel 1.7.1 + Egress 0.1.1
 
 ## 这次改在哪里

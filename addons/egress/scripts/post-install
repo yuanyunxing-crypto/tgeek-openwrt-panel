@@ -1,6 +1,0 @@
-#!/bin/sh
-[ -z "${IPKG_INSTROOT:-}" ] || exit 0
-# Only this package's own transient cache is touched. No service/network restarts.
-rm -f /var/run/tgeek-egress/sample /var/run/tgeek-egress/time
-printf '%s\n' 'TGEEK Egress 0.1.1 installed. Re-login to LuCI; reload rpcd manually if the new ACL is not visible.'
-exit 0

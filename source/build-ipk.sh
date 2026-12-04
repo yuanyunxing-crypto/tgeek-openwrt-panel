@@ -16,7 +16,7 @@ cp -a root/. "$STAGE/"
 mkdir "$STAGE/CONTROL"
 cat > "$STAGE/CONTROL/control" <<'CONTROL'
 Package: luci-app-tgeek-panel
-Version: 1.7.1-1
+Version: 1.7.2-1
 Architecture: all
 Maintainer: TGEEK
 Section: luci

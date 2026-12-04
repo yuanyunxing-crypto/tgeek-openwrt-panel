@@ -7,5 +7,8 @@ f45efd6cac85409fdfdce0945e30188a7b8b7af0f21367f7d4b68647d1e45115  luci-app-tgeek
 68909e3d9cc925a8cf22ad92f4f5a3955ceeb6c341cc6caf668116fe0004daf0  luci-app-tgeek-panel_1.7.1-1_all.ipk
 f828729f4e2204845aad629d150fd1dcb4cb84a3feb245d056905ad80e39b3a9  luci-app-tgeek-egress-0.1.1-r1.apk
 1022a444d5035be044ff5a7b876d7dfe7dc710f46e35be8dd879487273da02ee  luci-app-tgeek-egress_0.1.1-1_all.ipk
-9fbc6cfce44d472108c2d48e0da99b23ab1c26f50597812beca9e243a68a7416  TGEEK-Panel-1.7.1-Install.md
-9fbc6cfce44d472108c2d48e0da99b23ab1c26f50597812beca9e243a68a7416  TGEEK-Egress-0.1.1-Install.md
+dccad68bda2170ee163ebb0d374e14deb3c554102cf49ac78a679946c80c0dc2  TGEEK-Panel-1.7.1-Install.md
+dccad68bda2170ee163ebb0d374e14deb3c554102cf49ac78a679946c80c0dc2  TGEEK-Egress-0.1.1-Install.md
+b2b732c6c1316a5a0b819b307cb63c6089bc605acef8e907bc3a8ac39c1cb63e  luci-app-tgeek-panel-1.7.2-r1.apk
+c4e491721d5db9d405864cd122e6ccec678e2f0fc27dc25e7a7bae6dcc0a517c  luci-app-tgeek-panel_1.7.2-1_all.ipk
+688f77bf40e4121d6ad051f8985eac70a5a9078d57d16185b85cb4933b9e2547  TGEEK-Panel-1.7.2-Install.md

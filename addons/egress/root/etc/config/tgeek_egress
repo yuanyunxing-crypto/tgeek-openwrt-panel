@@ -1,8 +1,0 @@
-config settings 'settings'
-    option proxy 'auto'
-    option api_port '9090'
-
-# Optional remarks only; interface discovery never requires a remark.
-# config remark
-#     option interface 'your_logical_interface'
-#     option label 'your_display_name'
