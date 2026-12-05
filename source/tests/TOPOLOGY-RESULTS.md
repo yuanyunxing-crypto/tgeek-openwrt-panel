@@ -1,3 +1,7 @@
+# Panel 1.9.25 verification
+
+Switch settings validation, frontend regressions and isolated APK upgrade from 1.9.24 passed. Switch hardware authentication remains untested.
+
 # Panel 1.9.24 verification
 
 Desktop preview/fullscreen coordinate parity for PVE and bare-metal fixtures, frontend regressions and isolated APK upgrade from 1.9.22 passed. Live deployment remains untested.

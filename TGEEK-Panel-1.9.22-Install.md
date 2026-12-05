@@ -64,7 +64,7 @@ APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本�
 
 当 PVE 采集地址可唯一对应当前宿主接口时，主机卡片显示「管理」和 IP，详情列出接口。仅承担管理地址展示的独立接口可折叠到主机卡片。有桥接或下游关系的网桥及物理口继续展示。宿主接口归属未确认时，卡片显示「采集」和 IP。
 
-[PVE 接入设置](TGEEK-PVE-1.4.2-Install.md) · [PVE 网卡对应与拓扑布局](TGEEK-Panel-1.9.11-Install.md)
+[PVE 接入设置](TGEEK-PVE-1.4.2-Install.md) · [PVE 网卡对应与拓扑布局](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/3d3810809f55d01ee6b83d84c29a70fa38687a50/TGEEK-Panel-1.9.11-Install.md)
 
 ## 验证与回滚
 

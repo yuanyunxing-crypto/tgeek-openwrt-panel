@@ -11,6 +11,9 @@
         ],
         "tgeek.devices": [
           "cameras"
+        ],
+        "tgeek.switches": [
+          "status"
         ]
       },
       "file": {
@@ -51,7 +54,19 @@
     "write": {
       "ubus": {
         "tgeek.devices": [
-          "set_camera"
+          "set_camera",
+          "set_label"
+        ]
+      }
+    }
+  },
+  "tgeek-switch-settings": {
+    "description": "Manage switch discovery settings",
+    "write": {
+      "ubus": {
+        "tgeek.switches": [
+          "save",
+          "remove"
         ]
       }
     }

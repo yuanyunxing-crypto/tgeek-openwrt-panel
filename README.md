@@ -1,14 +1,16 @@
 # TGEEK OpenWrt Panel
 
-当前面板 **1.9.24**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.25**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.24 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.24-1_all.ipk) |
-| OpenWrt 25 | [1.9.24 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.24-r1.apk) |
+| OpenWrt 24 | [1.9.25 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.25-1_all.ipk) |
+| OpenWrt 25 | [1.9.25 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.25-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.24-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.24-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.25-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.25-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+
+拓扑新增交换机识别配置和终端名称、图标编辑。自定义终端标记按 MAC 保存。
 
 桌面逻辑拓扑的普通预览和全屏共用同一套节点排列。普通预览按监控面板宽度等比缩放，全屏保持 100%。PVE 保留 OpenWrt 独占一排的布局，物理机有足够空间时将 WAN、Docker 和 Nikki 与 LAN 并排。
 
@@ -18,4 +20,4 @@
 
 PVE 沿用宿主采集器 1.4.2：修正 AF_NETLINK 限制并提供 sysfs 降级；面板保留当前配置、UUID/MAC 唯一匹配与过期诊断。PVE 场景需要宿主资料可读，单纯检测到 virtio 网卡不会虚构其他 VM 的链路。
 
-通过本地 DOM/几何、实际 Lua/Python 解析与模拟采集、隔离双包检查。用户路由器/PVE/交换机/AP/真实浏览器及 ARM64 仍需验证。只改 TGEEK 文件，不改原版、主题、网络、VM 或其他插件配置，不重启网络。历史版本继续保留。
+通过本地 DOM/几何、实际 Lua/Python 解析与模拟采集、隔离双包检查。用户路由器/PVE/交换机/AP/真实浏览器及 ARM64 仍需验证。只改 TGEEK 文件，不改原版、主题、网络、VM 或其他插件配置，不重启网络。面板发行文件保留 1.9.20 及之后的版本。

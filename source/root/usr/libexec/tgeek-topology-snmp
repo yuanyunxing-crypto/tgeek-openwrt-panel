@@ -11,13 +11,15 @@ else printf 'missing-tool' > "$job/error"; exit 0
 fi
 target=$(cat "$job/target") || exit 1
 case "$target" in ''|*[!0-9.]*) exit 2 ;; esac
+version=$(cat "$job/version" 2>/dev/null) || version=2c
+case "$version" in 2c|3) ;; *) exit 2 ;; esac
 export SNMPCONFPATH="$job" SNMP_PERSISTENT_DIR="$job" MIBS=
 readtree() {
     name=$1; oid=$2
     (if [ "$bulk" = 1 ]; then
-        timeout 2 snmpbulkwalk -v 2c -t .6 -r 0 -Cr12 -On -Ox -m '' "udp:$target:161" "$oid" 2>/dev/null
+        timeout 2 snmpbulkwalk -v "$version" -t .6 -r 0 -Cr12 -On -Ox -m '' "udp:$target:161" "$oid" 2>/dev/null
      else
-        timeout 2 snmpwalk -v 2c -t .6 -r 0 -On -Ox -m '' "udp:$target:161" "$oid" 2>/dev/null
+        timeout 2 snmpwalk -v "$version" -t .6 -r 0 -On -Ox -m '' "udp:$target:161" "$oid" 2>/dev/null
      fi; printf '%s\n' "$?" > "$job/$name.status") | head -c 131073 > "$job/$name"
 }
 readtree system .1.3.6.1.2.1.1

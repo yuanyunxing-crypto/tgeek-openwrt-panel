@@ -1,12 +1,20 @@
 #!/usr/bin/lua
 local json=require 'luci.jsonc'
 local directory='/etc/tgeek-panel/cameras'
+local labelsDir='/etc/tgeek-panel/device-labels'
+local icons={device=true,phone=true,tablet=true,laptop=true,computer=true,nas=true,server=true,printer=true,tv=true,camera=true,router=true,wifi=true}
+local function readLabel(path)
+ local f=io.open(path,'rb');if not f then return end
+ local line=f:read(513);f:close()
+ local ok,v=pcall(json.parse,line or '')
+ if ok and type(v)=='table'and type(v.label)=='string'and #v.label<=80 and (v.icon==''or icons[v.icon])then return v end
+end
 local function reply(data)print(json.stringify(data))end
 local function mac(value)
  if type(value)~='string' or #value~=17 then return end
  return value:lower():match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$')
 end
-if arg[1]=='list' then reply({cameras={},set_camera={mac='',enabled=true}});return end
+if arg[1]=='list' then reply({cameras={},set_camera={mac='',enabled=true},set_label={mac='',label='',icon=''}});return end
 if arg[1]~='call' then return end
 local function success(command)
  local result=os.execute(command)
@@ -21,12 +29,45 @@ if arg[2]=='cameras' then
   if value then labels[#labels+1]=value end
  end
  listing:close()
- reply({cameras=labels});return
+ local custom={}
+ local files=io.popen('if [ -d '..labelsDir..' ]; then LC_ALL=C ls -1 '..labelsDir..'; fi')
+ if files then
+  for line in files:lines()do
+   local value=mac(line)
+   if value then custom[value]=readLabel(labelsDir..'/'..value)end
+  end
+  files:close()
+ end
+ reply({cameras=labels,labels=custom});return
 end
-if arg[2]~='set_camera' then return end
-local body=io.read(257) or ''
+if arg[2]~='set_camera' and arg[2]~='set_label' then return end
+local body=io.read(1025) or ''
 local ok,data=pcall(json.parse,body)
 local value=ok and type(data)=='table' and mac(data.mac)
+if arg[2]=='set_label'then
+ if #body>1024 or not value or type(data.label)~='string' or #data.label>80 or data.label:find('%c') or
+  type(data.icon)~='string' or (data.icon~=''and not icons[data.icon])then reply({error='名称最多 80 字节，请选择列表中的图标'});return end
+ local path=labelsDir..'/'..value
+ local saved
+ if data.label==''and data.icon==''then
+  saved=os.remove(path)
+  if not saved then local f=io.open(path,'rb');if f then f:close()else saved=true end end
+ elseif success('umask 077 && mkdir -p '..labelsDir)then
+  local proc=io.popen('mktemp '..labelsDir..'/.label.XXXXXX')
+  local tmp=proc and proc:read('*l');if proc then proc:close()end
+  if tmp and tmp:match('^/etc/tgeek%-panel/device%-labels/%.label%.[%w]+$')then
+   local f=io.open(tmp,'wb')
+   if f then
+    local wrote=f:write(json.stringify({label=data.label,icon=data.icon}))
+    local closed=f:close()
+    if wrote and closed then saved=os.rename(tmp,path)end
+   end
+   if not saved then os.remove(tmp)end
+  end
+ end
+ if not saved then reply({error='无法保存设备标记'});return end
+ reply({mac=value,label=data.label,icon=data.icon});return
+end
 if #body>256 or not value or type(data.enabled)~='boolean' then reply({error='设备标记参数无效'});return end
 local path=directory..'/'..value
 -- An empty directory is one atomic marker, so simultaneous edits to other
