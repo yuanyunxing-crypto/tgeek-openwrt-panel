@@ -43,12 +43,14 @@ function M.finalizeClients(out,contains)
    type(i.medium_at)=='number'and i.medium_at<=out.sampled_at and out.sampled_at-i.medium_at<=90 or
    i.ap_association and type(i.association_at)=='number'and i.association_at<=out.sampled_at and out.sampled_at-i.association_at<=90
   local lease=i.lease_until==0 or type(i.lease_until)=='number'and i.lease_until>out.sampled_at
+  local web=i.switch_port and type(i.web_fdb_at)=='number' and i.web_fdb_at<=out.sampled_at and out.sampled_at-i.web_fdb_at<86400
   if duplicate then remove[n.id]='router'
   elseif not active then
    if lease or i.static_binding then
     n.state=lease and 'lease_only'or 'static_only'
     local parent=map[n.parent]
     if parent and parent.kind=='group'then parent.info.lease_group=true end
+   elseif web then n.state='web_fdb_only'
    else remove[n.id]=n.parent or 'router' end
   end
  end end

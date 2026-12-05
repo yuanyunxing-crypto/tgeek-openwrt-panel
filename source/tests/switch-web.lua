@@ -26,6 +26,13 @@ assert(camera.info.connection_medium=='unresolved' and camera.info.switch_vlans[
 assert(node(graph,camera.parent).info.shared_downstream)
 assert(not node(graph,sw.id..':port:web7').info.ifindex)
 assert(not graph.capabilities.remote_snmp)
+assert(node(graph,'group:switch-unplaced').info.web_snapshot)
+local access=dofile(path..'topology-access.lua')
+access.finalizeClients(graph,function()return false end)
+assert(node(graph,camera.id).state=='web_fdb_only','fresh Web snapshot visibility does not require an active neighbor')
+graph.sampled_at=87400
+access.finalizeClients(graph,function()return false end)
+assert(not node(graph,camera.id),'expired Web snapshot cannot retain a client')
 sw.fdb['02:00:00:00:00:01']={web7=true}
 graph=snmp.merge(model.build(snapshot),{sw})
 assert(not node(graph,'client:02:00:00:00:01:02'),'router-facing Web port must not generate terminal nodes')

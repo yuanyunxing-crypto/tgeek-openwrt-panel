@@ -250,6 +250,7 @@ function M.merge(out,switches)
  local unplaced
  for _,s in ipairs(switches)do if not roots[s.id]and map[s.id]then
   unplaced=unplaced or add({id='group:switch-unplaced',parent='router',kind='group',label='交换机 · 上联位置未确认',link='reachability',state='unknown',evidence='管理可达不等于物理直连'})
+  if unplaced and s.web and s.available then unplaced.info.web_snapshot=true end
   map[s.id].parent=unplaced and unplaced.id or 'router'
  end end
  -- De-duplicate local LLDP placeholders only when their chassis MAC resolves.
@@ -302,7 +303,7 @@ function M.merge(out,switches)
   end
   if #best==1 then
    local c=best[1];local g=add({id='group:'..c.p..':learned',parent=c.p,kind='group',label='端口下游 · 直连未确认',state='unknown',link='learned',evidence=c.s.web and 'Web MAC 表快照；端口下游路径待核实'or 'BRIDGE/Q-BRIDGE 动态 MAC 学习；不代表终端直接插在此端口'})
-   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources=n.info.sources or {};n.info.sources[#n.info.sources+1]=c.s.web and 'Web MAC 表快照'or 'SNMP FDB';if c.s.web then n.evidence='Web MAC 表快照中的端口关联；终端接入方式未知';n.info.connection_medium='unresolved';n.info.switch_vlans=keys(c.s.fdb_vlans[n.info.mac]or {}) end;n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_ifindex=c.p:match(':port:(%d+)$');n.info.switch_port_key=c.p:match(':port:([^:]+)$');n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port end
+   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources=n.info.sources or {};n.info.sources[#n.info.sources+1]=c.s.web and 'Web MAC 表快照'or 'SNMP FDB';if c.s.web then n.evidence='Web MAC 表快照中的端口关联；终端接入方式未知';n.info.connection_medium='unresolved';n.info.web_fdb_at=c.s.sampled_at;n.info.switch_vlans=keys(c.s.fdb_vlans[n.info.mac]or {}) end;n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_ifindex=c.p:match(':port:(%d+)$');n.info.switch_port_key=c.p:match(':port:([^:]+)$');n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port end
   elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
  end end
  -- Several terminal MACs on one managed-switch port establish shared L2

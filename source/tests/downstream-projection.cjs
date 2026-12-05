@@ -11,3 +11,16 @@ for(const logical of [true,false]){
  assert.equal(new Set(l.nodes.map(n=>n.x+':'+n.y)).size,l.nodes.length);
 }
 console.log('PASS: both topology views retain port → identified forwarding device → client, preserve deep valid PVE/switch/AP hierarchy, avoid VLAN flattening, and keep FDB medium unresolved; geometry simulation');
+const snapshot=normalizeNodes({nodes:[
+ {id:'router',kind:'router'},
+ {id:'group:switch-unplaced',parent:'router',kind:'group',info:{web_snapshot:true}},
+ {id:'web-switch',parent:'group:switch-unplaced',kind:'switch',state:'sampled'},
+ {id:'web-port',parent:'web-switch',kind:'switch_port',label:'Web 端口 6'},
+ {id:'web-client',parent:'web-port',kind:'client',state:'web_fdb_only',link:'learned',info:{switch_port:'web-port',mac:'02:00:00:00:00:06'}}
+]});
+for(const logical of [true,false]){
+ const view=layoutNodes(snapshot,'02:00:00:00:00:06',false,new Map(),1400,false,logical);
+ assert.equal(view.map.get('web-client').parent,'web-port');
+ assert(view.map.has('group:switch-unplaced'));
+}
+console.log('PASS: known Web port and snapshot-only client stay visible with unknown uplink');

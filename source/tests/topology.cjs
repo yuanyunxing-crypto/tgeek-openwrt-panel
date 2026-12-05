@@ -105,8 +105,9 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  document.body.style.setProperty('overflow','auto','important');component.viewport.scrollTop=90;component.viewport.scrollLeft=25;component.zoom=.85;component.autoFit=false;
  component.toggleFullscreen();const firstShell=component.fullscreenShell;
  assert.equal(root.parentNode,firstShell);assert.equal(firstShell.open,true);assert.equal(component.fullscreenButton.textContent,'退出全屏');assert.equal(document.body.style.getPropertyValue('overflow'),'hidden');
- assert.equal(component.viewport.scrollTop,0);assert.equal(component.viewport.scrollLeft,0);assert.ok(component.zoom>=.5&&component.zoom<=.7);
- component.scale(.15);assert.ok(component.zoom>.6);component.fit();assert.ok(component.zoom<=.7);
+ assert.equal(component.viewport.scrollTop,0);assert.equal(component.viewport.scrollLeft,0);assert.equal(component.zoom,1);assert.equal(component.zoomLabel.textContent,'100%');
+ component.resizeCanvas(true);component.draw(true);assert.equal(component.zoom,1);
+ component.scale(.15);assert.equal(component.zoom,1.15);component.fit();assert.ok(component.zoom<=.7);
  component.draw(false);assert.equal(root.parentNode,firstShell);assert.equal(component.viewport.scrollTop,0);
  assert.equal(component.fullscreenTools.getAttribute('aria-expanded'),'false');
  component.fullscreenTools.attrs.click();assert.equal(component.content['tgeek-nettop-tools-open'],true);
@@ -126,7 +127,7 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  assert.equal(component.fullscreenShell,firstShell);assert.equal(component.detail.parentNode,component.content);
  assert.equal(component.nodePopup.hasAttribute('hidden'),true);
  let prevented=false;document.events.keydown({key:'Escape',preventDefault(){prevented=true;}});assert.ok(prevented);assert.equal(root.parentNode,host);assert.equal(component.fullscreenShell,null);assert.equal(document.body.style.getPropertyPriority('overflow'),'important');assert.equal(document.body.style.getPropertyValue('overflow'),'auto');
- component.toggleFullscreen();const secondShell=component.fullscreenShell;firstShell.events.close();assert.equal(component.fullscreenShell,secondShell,'delayed old close event must not close a new fullscreen session');secondShell.close();assert.equal(root.parentNode,host);
+ component.toggleFullscreen();const secondShell=component.fullscreenShell;assert.equal(component.zoom,1);firstShell.events.close();assert.equal(component.fullscreenShell,secondShell,'delayed old close event must not close a new fullscreen session');secondShell.close();assert.equal(root.parentNode,host);
  const modalMethod=Node.prototype.showModal;Node.prototype.showModal=null;component.toggleFullscreen();assert.equal(component.fullscreenShell.attrs['aria-modal'],'true');assert.equal(component.fullscreenShell.attrs.open,'');component.toggleFullscreen();Node.prototype.showModal=modalMethod;
  assert.equal(root.parentNode,host);assert.equal(component.viewport.scrollTop,90);assert.equal(component.viewport.scrollLeft,25);assert.equal(component.zoom,.85);assert.equal(component.fullscreenButton.attrs['aria-pressed'],'false');assert.equal(document.events.keydown,undefined);
 
