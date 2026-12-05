@@ -37,6 +37,13 @@ const pve=now.normalizeNodes({
   {id:'eth0',kind:'port',device:'eth0',parent:'vm',info:{pve_local:true,pve_net:'net0',pve_bridge:'vmbr0',pve_vlan:3}},
   {id:'eth1',kind:'port',device:'eth1',parent:'vm',info:{pve_local:true,pve_net:'net1',pve_bridge:'vmbr0'}},
   {id:'lan',kind:'interface',device:'br-lan',parent:'vm',logical:['lan'],info:{pve_local:true,carrier_devices:['eth0']}},
+  {id:'wan',kind:'interface',device:'pppoe-wan',parent:'eth1',logical:['wan'],info:{pve_local:true,role:'uplink',carrier_devices:['eth1']}},
+  {id:'switch',kind:'switch',parent:'eth0'},
+  {id:'wireless',kind:'wifi',parent:'switch'},
+  {id:'phone',kind:'client',parent:'wireless',link:'wireless',info:{ap_association:true}},
+  {id:'wired',kind:'client',parent:'switch'},
+  {id:'docker:network',kind:'docker_network',parent:'lan',info:{driver:'macvlan'}},
+  {id:'docker:container',kind:'container',parent:'docker:network'},
   {id:'shared',kind:'bridge',device:'br-shared',parent:'vm',logical:['shared'],info:{pve_local:true,carrier_devices:['eth0','eth1']}}
  ],
  attachment_edges:[{from:'pve:if:vmbr0',to:'eth0'}]
@@ -45,16 +52,40 @@ const rows=project.pveNicLinks(pve);
 assert.equal(rows[0].observed,true);
 assert.deepEqual(rows[0].ports.map(n=>n.id),['nic0']);
 assert.equal(rows[1].observed,false);
-for(const logical of [true,false]){
- const nodes=new Map(project.projectNodes(pve,logical).map(n=>[n.id,n]));
- assert.equal(nodes.get('eth0').parent,'pve:if:vmbr0');
- assert.equal(nodes.get('lan').parent,'eth0');
- assert.equal(nodes.get('eth1').parent,'vm');
- assert.equal(nodes.get('shared').parent,'vm');
- assert.equal(nodes.get('eth0').info.pve_path,'vmbr0 / net0 · PVE VLAN 3 → eth0');
-}
-assert.equal(pve.find(n=>n.id==='eth0').parent,'vm');
-console.log('PASS: only observed PVE NICs join the bridge branch; shared guest interfaces keep their parent');
+const logical=new Map(project.projectNodes(pve,true).map(n=>[n.id,n]));
+for(const peer of ['lan','wan','view:docker','shared'])assert.equal(logical.get(peer).parent,'vm');
+assert.ok(logical.has('eth0')&&logical.has('eth1'),'shared carrier cards remain visible');
+assert.equal(logical.get('lan').info.pve_mappings[0].label,'vmbr0 / net0 · PVE VLAN 3 → eth0');
+assert.equal(logical.get('wan').info.pve_mappings[0].observed,false);
+assert.equal(logical.get('wan').info.pve_mappings[0].net,'net1');
+assert.equal(logical.get('shared').info.pve_mappings.length,2,'multi-carrier interface keeps both mappings');
+assert.equal(logical.get('switch').parent,'eth0','shared carrier retains downstream without claiming LAN');
+assert.equal(logical.get('wireless').parent,'switch');
+assert.equal(logical.get('phone').parent,'wireless');
+assert.equal(logical.get('wired').parent,'switch');
+assert.equal(logical.get('view:upstream:wan').parent,'wan');
+assert.equal(logical.get('docker:container').parent,'docker:network');
+assert.equal(logical.get('docker:network').parent,'view:docker');
+const physical=new Map(project.projectNodes(pve,false).map(n=>[n.id,n]));
+assert.equal(physical.get('eth0').parent,'pve:if:vmbr0');
+assert.equal(physical.get('lan').parent,'eth0');
+assert.equal(physical.get('eth1').parent,'vm');
+assert.equal(physical.get('shared').parent,'vm');
+const single=pve.filter(n=>n.id!=='shared');
+const projected=new Map(project.projectNodes(single,true).map(n=>[n.id,n]));
+assert.equal(projected.get('switch').parent,'lan','uniquely mapped LAN inherits the switch and its subtree');
+assert.ok(!projected.has('eth0')&&!projected.has('eth1'));
+const vmOrder=new Map(single.map((n,i)=>[n.id,i]));
+const vmLayout=now.adaptiveLayout(single,'',false,vmOrder,1380,660,false,true).layout;
+assert.equal(vmLayout.map.get('lan').y,vmLayout.map.get('wan').y);
+assert.equal(vmLayout.map.get('wan').y,vmLayout.map.get('view:docker').y);
+const guestBridge=single.map(n=>n.id==='eth0'?{...n,parent:'lan'}:n);
+const bridged=new Map(project.projectNodes(guestBridge,true).map(n=>[n.id,n]));
+assert.equal(bridged.get('lan').parent,'vm');
+assert.equal(bridged.get('switch').parent,'lan');
+assert.ok(!bridged.has('eth0'));
+assert.equal(pve.find(n=>n.id==='switch').parent,'eth0');
+console.log('PASS: PVE interfaces share a VM layer, uniquely mapped LAN keeps its downstream, WAN leads to the Internet, and Docker stays separate');
 pve[0].info.management_device='admin0';
 pve[0].info.reader_address='192.0.2.40';
 pve.push({id:'pve:if:admin0',parent:'router',kind:'host_interface',info:{addresses:['192.0.2.40/24']}});

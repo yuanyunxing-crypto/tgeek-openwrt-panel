@@ -1,3 +1,7 @@
+# Panel 1.9.14 verification
+
+27 frontend tests, Lua PVE topology tests and isolated APK upgrade from 1.9.13 passed. Live deployment remains untested.
+
 # Panel 1.9.13 verification
 
 27 Node fixtures, Lua PVE address matching, camera set/reload/remove across RPC invocations, IPK payload validation and isolated APK upgrade from 1.9.11 passed. Router/PVE live deployment remains untested.

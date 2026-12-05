@@ -67,11 +67,12 @@ function pveNicLinks(nodes){
  if(!vm)return [];
  const bridges=new Map(nodes.filter(n=>n.kind==='host_bridge').map(n=>[n.id,n]));
  const edges=records(root.info.attachment_edges);
- return nodes.filter(n=>text(n.info.pve_net)&&text(n.info.pve_bridge)&&text(n.device)).map(n=>{
+ return nodes.filter(n=>n.info.pve_local===true&&text(n.info.pve_net)&&text(n.info.pve_bridge)&&text(n.device)).map(n=>{
   const bridge=bridges.get('pve:if:'+n.info.pve_bridge);
   const observed=!!bridge&&edges.some(e=>e.from===bridge.id&&e.to===n.id);
   const ports=nodes.filter(p=>p.kind==='host_port'&&bridge&&p.parent===bridge.id&&arr(bridge.info.members).includes(p.label));
-  const interfaces=nodes.filter(p=>arr(p.logical).length&&(p.id===n.id||arr(p.info.carrier_devices).includes(n.device)));
+  const interfaces=nodes.filter(p=>p.info.pve_local===true&&arr(p.logical).length&&
+   (p.id===n.id||arr(p.info.carrier_devices).includes(n.device)));
   return {n,bridge,observed,ports,interfaces,vm};
  }).sort((a,b)=>Number(a.n.info.pve_net.slice(3))-Number(b.n.info.pve_net.slice(3)));
 }
@@ -84,7 +85,9 @@ function projectNodes(input,logicalView){
  const map=new Map(nodes.map(n=>[n.id,n]));
  const add=n=>{if(!map.has(n.id)){nodes.push(n);map.set(n.id,n);}return map.get(n.id);};
  const carriers=new Set(),children=id=>nodes.filter(n=>n.parent===id),ownerRoot=map.get('router')?.info.openwrt_node||'router';
- const interfaces=nodes.filter(n=>(n.device||n.info.role)&&!n.info.docker_carrier&&(arr(n.logical).length||n.info.role&&!n.info.carrier_role));
+ const guest=map.get(ownerRoot)?.kind==='vm_router';
+ const interfaces=nodes.filter(n=>(n.device||n.info.role)&&
+  (arr(n.logical).length&&guest&&n.info.pve_local||!n.info.docker_carrier&&(arr(n.logical).length||n.info.role&&!n.info.carrier_role)));
  const carrierOwners=new Map();
  for(const n of interfaces)for(const d of arr(n.info.carrier_devices||n.info.physical_ports)){const ids=carrierOwners.get('if:'+d)||new Set();ids.add(n.id);carrierOwners.set('if:'+d,ids);}
  const trunks=new Set([...carrierOwners].filter(([id,ids])=>ids.size>1).map(([id])=>id));
@@ -97,14 +100,15 @@ function projectNodes(input,logicalView){
  if(logicalView){
   for(const n of interfaces){
    const preserve=nodes.some(p=>trunks.has(p.id)&&arr(n.info.carrier_devices||n.info.physical_ports).includes(p.device))||n.info.pve_local===true;
-   if(!preserve){if(n.parent!==ownerRoot)carriers.add(n.parent);n.parent=ownerRoot;}n.link='membership';
+   if(guest&&n.info.pve_local&&arr(n.logical).length)n.parent=ownerRoot;
+   else if(!preserve){if(n.parent!==ownerRoot)carriers.add(n.parent);n.parent=ownerRoot;}n.link='membership';
    if(n.info.role==='uplink')add({id:'view:upstream:'+n.id,parent:n.id,kind:'upstream',label:text(n.info.operator)||'互联网 / 上联网络',state:'route_estimate',link:'route',info:{operator:n.info.operator,operator_source:n.info.operator_source,operator_at:n.info.operator_at,addresses:arr(n.info.public_addresses)},evidence:(text(n.info.role_evidence)||'当前接口上联依据')+'；地址归属仅供参考，不是连接出口观测'});
   }
   for(const n of nodes)if(n.kind==='tunnel'){n.parent=ownerRoot;n.link='membership';}
   const docker=nodes.filter(n=>n.kind==='docker_network');
   if(docker.length){
    add({id:'view:docker',parent:ownerRoot,kind:'docker_service',label:'Docker',state:'sampled',link:'membership',info:{sources:['本机 Docker 网络清单']},evidence:'宿主逻辑组件；外网出口由目标、路由与代理决定'});
-   for(const n of docker){const original=n.parent;if(map.get(original)?.device||map.get(original)?.kind==='bridge')carriers.add(original);n.info.sampled_parent=original;n.parent='view:docker';if(original!=='router'&&map.get(original)?.device&&docker.filter(d=>(d.info.sampled_parent||d.parent)===original).length===1)for(const c of children(original))if(c.kind!=='docker_network')c.parent=n.id;}
+   for(const n of docker){const original=n.parent;if((map.get(original)?.device||map.get(original)?.kind==='bridge')&&(!guest||!arr(map.get(original)?.logical).length))carriers.add(original);n.info.sampled_parent=original;n.parent='view:docker';if(!guest&&original!=='router'&&map.get(original)?.device&&docker.filter(d=>(d.info.sampled_parent||d.parent)===original).length===1)for(const c of children(original))if(c.kind!=='docker_network')c.parent=n.id;}
   }
   // A physical NIC with one logical owner can attach its observed downstreams
   // to that owner. A trunk with several logical owners is never guessed.
@@ -147,12 +151,25 @@ function projectNodes(input,logicalView){
   n.label='互联网 / 上联网络';n.evidence+='；上联连接状态来自本机接口与当前路由；外网可访问性另看 HTTPS 检测，地址库匹配仅为运营商参考';
  }
  for(const n of nodes)if(n.info.shared_downstream){const count=nodes.filter(c=>c.parent===n.id&&c.kind==='client'&&!c.info.ap_association).length;n.info.learned_clients=count;if(count<2){n.label='端口下游 · 直连未确认';n.link='learned';n.info.shared_downstream=false;}}
- // Promote only observed bridge membership to the displayed branch.
+ // The logical tree belongs to OpenWrt. Show each confirmed carrier on
+ // its interface card; the physical view keeps observed bridge links.
  for(const row of pveNicLinks(nodes)){
   const {n,bridge,observed,interfaces,vm}=row;
-  n.info.pve_path=pveNicPath(row);
+  const path={net:n.info.pve_net,device:n.device,label:pveNicPath(row),observed};
+  n.info.pve_path=path.label;
   n.info.pve_owner=vm.label;
   n.info.pve_attachment_observed=observed;
+  if(logicalView){
+   for(const iface of interfaces)iface.info.pve_mappings=[...arr(iface.info.pve_mappings),path];
+   if(interfaces.length!==1||interfaces[0].id===n.id)continue;
+   const iface=interfaces[0];
+   if(arr(iface.info.carrier_devices).length!==1)continue;
+   for(const child of children(n.id))if(['switch','wifi','network_device','client','group'].includes(child.kind)){
+    child.parent=iface.id;
+   }
+   carriers.add(n.id);
+   continue;
+  }
   if(!observed||n.parent!==ownerRoot)continue;
   n.parent=bridge.id;n.link='membership';
   carriers.delete(n.id);
@@ -188,7 +205,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  for(let i=0;i<32;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
  for(const n of nodes){
   if(suppressed.has(n.id)||unlocated.has(n.id)||!q&&idlePorts.has(n.id)||hideClients&&n.kind==='client')continue;
-  if(!q||[n.label,n.id,n.info.mac,n.info.pve_net,n.info.pve_bridge,n.info.manual_camera?'摄像头 camera':'',n.info.reader_address,n.info.management_device,...arr(n.info.addresses)].join(' ').toLowerCase().includes(q)){
+  if(!q||[n.label,n.id,n.info.mac,n.info.pve_net,n.info.pve_bridge,...records(n.info.pve_mappings).map(m=>m.label),n.info.manual_camera?'摄像头 camera':'',n.info.reader_address,n.info.management_device,...arr(n.info.addresses)].join(' ').toLowerCase().includes(q)){
    let p=n;const seen=new Set();while(p&&!seen.has(p.id)){keep.add(p.id);seen.add(p.id);p=map.get(p.parent);}
   }
  }
@@ -200,8 +217,13 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  }
  const children=new Map();
  for(const n of visible)if(n.parent){const a=children.get(n.parent)||[];a.push(n);children.set(n.parent,a);}
- const rank=n=>n.info.role==='access'?0:n.info.role==='uplink'?1:n.kind==='docker_service'?2:n.kind==='tunnel'?3:4;
- for(const [id,a]of children)a.sort((x,y)=>(id==='router'?rank(x)-rank(y):0)||(order.get(x.id)||0)-(order.get(y.id)||0));
+ const rank=(n,pve)=>n.kind==='vm_router'&&pve?-1:
+  n.info.role==='access'||pve&&arr(n.logical).includes('lan')?0:
+  n.info.role==='uplink'?1:n.kind==='docker_service'?2:n.kind==='tunnel'?3:4;
+ for(const [id,siblings]of children){
+  const kind=map.get(id)?.kind,pve=['hypervisor','vm_router'].includes(kind);
+  siblings.sort((x,y)=>(id==='router'||pve?rank(x,pve)-rank(y,pve):0)||(order.get(x.id)||0)-(order.get(y.id)||0));
+ }
  const pitch=154,gutter=18,weights=new Map();
  function count(n,seen=new Set()){
   if(seen.has(n.id))return 0;
@@ -219,7 +241,15 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const largest=Math.max(...source.map(child=>weights.get(child.id)));
   // Give deep branches room to lay out their own children. Small sibling
   // branches can fill the remaining space without inheriting that width.
-  const kids=source.map(child=>measure(child,Math.min(limit,
+  const share=logicalView&&n.kind==='vm_router'&&limit>=source.length*pitch;
+  let budgets;
+  if(share){
+   const slots=Math.floor(limit/pitch)-source.length;
+   const demand=source.map(child=>Math.sqrt(weights.get(child.id))-1);
+   const total=demand.reduce((sum,value)=>sum+value,0);
+   budgets=demand.map(value=>pitch*(1+(total?Math.floor(slots*value/total):0)));
+  }
+  const kids=source.map((child,i)=>measure(child,budgets?budgets[i]:Math.min(limit,
    Math.max(pitch,Math.round(limit*Math.sqrt(weights.get(child.id)/largest)/pitch)*pitch))));
   const rows=[];
   for(const child of kids){
@@ -258,7 +288,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  }
  place(tree,20,36);
  const extraEdges=[];if(!logicalView)for(const sw of nodes.filter(n=>n.kind==='switch'))for(const a of records(sw.info.local_attachments))if(positioned.has(a.local_interface)&&positioned.has(a.switch_port))extraEdges.push({from:a.local_interface,to:a.switch_port,label:'动态端口下游'+(arr(a.vlans).length?' · VLAN '+arr(a.vlans).join('/'):'')});
- for(const e of records(map.get('router')?.info.attachment_edges))if(positioned.has(e.from)&&positioned.has(e.to)&&map.get(e.to)?.parent!==e.from&&!(map.get(e.to)?.kind==='vm_nic'&&map.get(map.get(e.to)?.parent)?.parent===e.from))extraEdges.push(e);
+ for(const e of records(map.get('router')?.info.attachment_edges))if(positioned.has(e.from)&&positioned.has(e.to)&&map.get(e.to)?.parent!==e.from&&!(logicalView&&map.get(e.to)?.info.pve_path)&&!(map.get(e.to)?.kind==='vm_nic'&&map.get(map.get(e.to)?.parent)?.parent===e.from))extraEdges.push(e);
  return {extraEdges,nodes:[...positioned.values()],width:Math.max(320,tree.width+40),height:Math.max(240,tree.height+54),map:positioned,zones:[{x:8,y:8,width:tree.width+24,height:tree.height+38,label:logicalView?'逻辑接入 · 按真实采集关系展开':'物理接口与端口下游 · 按证据展开'}],hiddenVirtual:suppressed.size,hiddenUnlocated:unlocated.size,hiddenIdlePorts:idlePorts.size};
 }
 // Choose a compact arrangement at a readable scale. A tall topology can
@@ -513,7 +543,9 @@ return baseclass.extend({
    }else{
    g.appendChild(svg('text',{x:64,y:53,'text-anchor':'middle','font-size':11,fill:'#334155'},[((n.info.role==='uplink'?'WAN · ':n.info.role==='access'?'LAN · ':'')+n.label+(n.kind==='switch'&&n.state==='unavailable'?' · 未读通':'')).slice(0,19)]));
    const hostAddress=n.kind==='hypervisor'&&text(n.info.reader_address);
-   const sub=n.info.manual_camera?'摄像头 · 手动标记':hostAddress?((n.info.management_address?'管理 ':'采集 ')+hostAddress):n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
+   const mappings=records(n.info.pve_mappings);
+   const carrier=mappings.length===1?mappings[0].net+' · '+mappings[0].device:mappings.map(m=>m.net).join(' / ');
+   const sub=n.info.manual_camera?'摄像头 · 手动标记':hostAddress?((n.info.management_address?'管理 ':'采集 ')+hostAddress):carrier?carrier:n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
    g.appendChild(svg('text',{x:64,y:70,'text-anchor':'middle','font-size':hostAddress&&sub.length>24?8:9,...(hostAddress&&sub.length>30?{textLength:116,lengthAdjust:'spacingAndGlyphs'}:{}),fill:'#7b8795'},[text(sub).slice(0,hostAddress?48:22)]));
    }
    g.appendChild(svg('title',{},[net?[n.label,net.status,net.probeStatus,net.wan,net.address,net.owner,...net.rows.map(r=>'IPv'+r.family+'：'+arr(r.addresses).map(text).join(' / '))].join(' · '):n.label+' · '+(states[n.state]||states.unknown)+' · '+text(n.evidence)]));
@@ -558,6 +590,7 @@ return baseclass.extend({
   }
   if(n.kind==='hypervisor'&&i.reader_address)info.push(E('span',{},i.management_address?'管理地址 '+i.management_address+' · '+i.management_device:'PVE 采集地址 '+i.reader_address+' · 宿主管理接口待确认'));
   if(i.pve_vm)info.push(E('span',{},'PVE 同机设备 · VMID '+(Number(i.vmid)||'')+'；宿主网桥关系单独展示'));
+  for(const m of records(i.pve_mappings))if(!i.pve_path||i.pve_path!==m.label)info.push(E('span',{},'PVE 承载 '+m.label+' · '+(m.observed?'桥成员已观测':'仅配置，桥成员未观测')));
   if(i.pve_path)info.push(E('span',{},'PVE 接入：'+i.pve_path+' · '+i.pve_owner+' · '+(i.pve_attachment_observed?'当前桥成员已观测':'仅配置，当前桥成员未观测')));
   if(n.id==='router'&&this.data.pve){const p=this.data.pve;info.push(E('span',{},'PVE 自动匹配：'+text(p.reason)+(Number.isFinite(p.config_age)?'；配置快照年龄 '+p.config_age+' 秒':'')));}
   if(n.kind==='vm_nic')info.push(E('span',{},'宿主接入：'+(i.attachment_observed?'当前桥成员已观测':i.attachment_reason==='link_disabled'?'配置中链路已禁用':i.attachment_reason==='bridge_unavailable'?'当前未读到对应宿主网桥':'当前未观测到对应 tap/veth/防火墙桥成员')+'；缺失成员不等同于虚拟机不存在'));
