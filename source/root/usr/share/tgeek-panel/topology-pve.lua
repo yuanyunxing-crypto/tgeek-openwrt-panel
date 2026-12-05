@@ -4,7 +4,7 @@ local function list(v)return type(v)=='table'and v or {}end
 local function text(v)return type(v)=='string'and(v:gsub('[%z\1-\31\127]',' ')):sub(1,96)or ''end
 local function name(v)return type(v)=='string'and #v<=64 and v:match('^[%w_.:@%-]+$')and v or nil end
 local function mac(v)return type(v)=='string'and v:lower():match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$')and v:lower()or nil end
-function M.merge(out,s,guestUUID)
+function M.merge(out,s,guestUUID,contains)
  local provided=type(s)=='table';s=list(s);out.capabilities.pve_topology=false
  local virtual=false;for _,n in ipairs(out.nodes)do if n.info.nic_virtual then virtual=true end end
  local function status(state,reason,details)
@@ -55,7 +55,7 @@ function M.merge(out,s,guestUUID)
  for _,n in ipairs(out.nodes)do if n~=original and n.parent=='router'then n.parent=selfID end;if n.device then n.info.pve_local=true end end
  map.router=nil;map[selfID]=original
  local function add(n)if map[n.id]then return map[n.id]end;if #out.nodes>=192 then out.partial=true;return end;n.info=n.info or {};out.nodes[#out.nodes+1]=n;map[n.id]=n;return n end
- add({id='router',kind='hypervisor',label=(text(s.host)~=''and text(s.host)or 'PVE')..' · PVE',state='sampled',evidence='TGEEK PVE 当前网络资料；唯一 VM 网卡 MAC 或 UUID 对应本机 OpenWrt',info={pve_host=true,host=text(s.host),sampled_at=s.at,config_at=s.config_at,self_vmid=self.vmid,openwrt_node=selfID}})
+ local hostNode=add({id='router',kind='hypervisor',label=(text(s.host)~=''and text(s.host)or 'PVE')..' · PVE',state='sampled',evidence='TGEEK PVE 当前网络资料；唯一 VM 网卡 MAC 或 UUID 对应本机 OpenWrt',info={pve_host=true,host=text(s.host),sampled_at=s.at,config_at=s.config_at,self_vmid=self.vmid,openwrt_node=selfID}})
  local hostInterfaces={}
  for _,i in ipairs(list(s.interfaces))do if type(i)=='table'and name(i.name)and not i.name:match('^tap%d+i%d+$')and not i.name:match('^fw[lp][nr]%d+')and not i.name:match('^veth%d+i%d+$')and #hostInterfaces<128 then
   local kind=i.kind=='bridge'and 'host_bridge'or i.kind=='vlan'and 'host_vlan'or i.physical==true and 'host_port'or 'host_interface'
@@ -69,6 +69,26 @@ function M.merge(out,s,guestUUID)
  for _,entry in ipairs(hostInterfaces)do
   local n,i=entry.node,entry.raw;local parent=name(i.master)or name(i.lower)
   if parent and map['pve:if:'..parent]and parent~=i.name then n.parent='pve:if:'..parent;n.link='membership'end
+ end
+ -- The local reader supplies the address it contacted. Match a host-owned
+ -- address before treating it as management; the metrics port is independent.
+ local reader=type(s.reader_address)=='string'and #s.reader_address<=45 and s.reader_address
+ if reader and contains then
+  local prefix=reader..(reader:find(':',1,true)and '/128'or '/32')
+  if contains(prefix,reader)then
+   hostNode.info.reader_address=reader
+   local owners={}
+   for _,entry in ipairs(hostInterfaces)do
+    for _,address in ipairs(entry.node.info.addresses)do
+     if contains(prefix,address:match('^[^/]+'))then owners[#owners+1]=entry.node;break end
+    end
+   end
+   if #owners==1 then
+    local owner=owners[1]
+    hostNode.info.management_address=reader
+    hostNode.info.management_device=owner.label
+   end
+  end
  end
  local drops={};out.attachment_edges=out.attachment_edges or {};local vmCount=0
  local macOwners={}

@@ -6,6 +6,10 @@
 const arr=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
 const text=v=>typeof v==='string'?v.slice(0,240):'';
 const records=v=>arr(v).filter(x=>typeof x==='object'&&!Array.isArray(x));
+function deviceMac(value){
+ const mac=text(value).toLowerCase();
+ return /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/.test(mac)?mac:'';
+}
 function mediumInfo(n,now=Date.now()/1000){
  const i=n.info||{},at=i.medium_at,stale=Number.isFinite(at)&&(at>now||now-at>90);
  const state=!stale&&['wireless','wired'].includes(i.connection_medium)?i.connection_medium:'unknown';
@@ -156,6 +160,13 @@ function projectNodes(input,logicalView){
    iface.parent=n.id;iface.link='membership';
   }
  }
+ // Fold a management-only interface into the host card. Keep physical
+ // ports, bridges, shared addresses and interfaces that carry graph links.
+ const host=map.get('router'),management=map.get('pve:if:'+host?.info.management_device);
+ if(management?.kind==='host_interface'&&management.parent===host.id&&arr(management.info.addresses).length===1&&
+    !arr(management.info.members).length&&!records(host.info.attachment_edges).some(e=>e.from===management.id||e.to===management.id)){
+  carriers.add(management.id);
+ }
  // Only remove empty redundant carriers. Never remove the router or descendants.
  for(let i=0;i<8;i++){
   const drop=new Set(nodes.filter(n=>n.id!=='router'&&carriers.has(n.id)&&!children(n.id).length).map(n=>n.id));
@@ -177,7 +188,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  for(let i=0;i<32;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
  for(const n of nodes){
   if(suppressed.has(n.id)||unlocated.has(n.id)||!q&&idlePorts.has(n.id)||hideClients&&n.kind==='client')continue;
-  if(!q||[n.label,n.id,n.info.mac,n.info.pve_net,n.info.pve_bridge,...arr(n.info.addresses)].join(' ').toLowerCase().includes(q)){
+  if(!q||[n.label,n.id,n.info.mac,n.info.pve_net,n.info.pve_bridge,n.info.manual_camera?'摄像头 camera':'',n.info.reader_address,n.info.management_device,...arr(n.info.addresses)].join(' ').toLowerCase().includes(q)){
    let p=n;const seen=new Set();while(p&&!seen.has(p.id)){keep.add(p.id);seen.add(p.id);p=map.get(p.parent);}
   }
  }
@@ -278,6 +289,7 @@ return baseclass.extend({
  render(){
   if(this.root)return this.root;
   this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
+  this.cameraLabels=new Set();this.cameraReady=false;this.cameraEditing=false;
   this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{'role':'status'});this.zoomLabel=E('span',{},'100%');
   this.search=E('input',{type:'search',placeholder:'搜索名称、IP、MAC','aria-label':'搜索拓扑设备',input:e=>{this.query=e.target.value;this.draw(true);}});
   this.pauseButton=E('button',{class:'cbi-button',click:()=>{this.paused=!this.paused;this.pauseButton.textContent=this.paused?'恢复刷新':'暂停刷新';}},'暂停刷新');
@@ -406,10 +418,36 @@ return baseclass.extend({
   let data;try{data=JSON.parse(r.stdout);}catch(e){throw Error('页面收到的拓扑 JSON 不完整或格式无效');}
   this.transport='LuCI RPC';return data;
  },
+ async cameraRpc(method,params=[]){
+  const rpc=await L.require('rpc');
+  return rpc.declare({object:'tgeek.devices',method,params,expect:{'':{}}});
+ },
+ async loadCameraLabels(){
+  if(this.cameraEditing)return;
+  try{
+   const call=await this.cameraRpc('cameras');
+   const generation=this.cameraGeneration;
+   const result=await call();
+   if(generation!==this.cameraGeneration||this.cameraEditing||result.error)return;
+   this.cameraLabels=new Set(arr(result.cameras).map(deviceMac).filter(Boolean));
+   this.cameraReady=true;
+  }catch(e){/* Older backends still display the topology. */}
+ },
+ async setCamera(mac,enabled){
+  if(this.cameraEditing)return;
+  this.cameraEditing=true;this.cameraGeneration={};this.cameraError='';this.showDetail();
+  try{
+   const call=await this.cameraRpc('set_camera',['mac','enabled']);
+   const result=await call(mac,enabled);
+   if(result.mac!==mac||result.enabled!==enabled)throw Error(result.error||'没有收到保存确认');
+   if(enabled)this.cameraLabels.add(mac);else this.cameraLabels.delete(mac);
+  }catch(e){this.cameraError='摄像头标记保存失败 · '+text(e.message);}
+  finally{this.cameraEditing=false;this.draw(false);}
+ },
  async refresh(){
   if(this.busy||Date.now()-this.lastAttempt<30000)return;this.busy=true;this.lastAttempt=Date.now();
   try{
-   const data=await this.readSnapshot();
+   const [data]=await Promise.all([this.readSnapshot(),this.loadCameraLabels()]);
    if(!data||data.status!=='ok')throw Error(data&&typeof data.reason==='string'?data.reason.slice(0,160):'采集接口未返回有效拓扑');this.data=data;this.error='';
   }catch(e){this.error='本轮拓扑不可读，保留旧资料并标记过期；其他监控不受影响。 '+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);}
   finally{this.busy=false;this.draw(!this.layout);}
@@ -420,7 +458,11 @@ return baseclass.extend({
   this.message.textContent=(stale?'过期／不可用 · ':'')+(this.error||'只读自动发现 · 不手动配置层级')+' · 采样：'+(this.data&&Number.isFinite(this.data.sampled_at)?new Date(this.data.sampled_at*1000).toLocaleString():'未提供');
   if(this.data&&this.data.pve&&text(this.data.pve.reason))this.message.textContent+=' · PVE：'+text(this.data.pve.reason);
   if(expired){this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
-  const nodes=normalizeNodes(this.data).map(n=>arr(n.info.internet_links).length?{...n,info:{...n.info,internet_links:internetLinks(n.info,this.internetData)}}:n);
+  const nodes=normalizeNodes(this.data).map(n=>{
+   if(arr(n.info.internet_links).length)n.info.internet_links=internetLinks(n.info,this.internetData);
+   if(n.kind==='client'&&this.cameraLabels.has(deviceMac(n.info.mac)))n.info.manual_camera=true;
+   return n;
+  });
   this.pveSummary.replaceChildren(...pveNicLinks(nodes).map(row=>{
    const names=[...new Set(row.interfaces.flatMap(n=>arr(n.logical).map(text).filter(Boolean)))];
    const ports=row.ports.map(n=>n.label).join(' / ');
@@ -462,7 +504,7 @@ return baseclass.extend({
    const g=svg('g',{transform:'translate('+(n.x-64)+' '+(n.y-33)+')','data-node':n.id,tabindex:0,role:'button','aria-label':n.label});
    g.appendChild(svg('rect',{x:0,y:0,width:128,height:82,rx:9,fill:'#fff',stroke:this.selected===n.id?'#2f5496':'#e0e7f0','stroke-width':this.selected===n.id?2:1}));
    const net=n.kind==='upstream'&&arr(n.info.internet_links).length?internetSummary(n.info):null;
-   const icon=svg('g',{transform:net?'translate(54 3) scale(.62)':'translate(48 6)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.device_type||'device'):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
+   const icon=svg('g',{transform:net?'translate(54 3) scale(.62)':'translate(48 6)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_camera?'camera':n.info.device_type||'device'):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
    if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.state==='wireless'?'Wi-Fi':medium.state==='wired'?'有线':'待辨']));}
    const color=net?net.color:['local','up','associated','sampled'].includes(n.state)?'#4fa77b':n.state==='recent'||n.state==='neighbor'?'#669bd3':'#aeb7c3';
    g.appendChild(svg('circle',{cx:108,cy:12,r:4,fill:color}));
@@ -470,8 +512,9 @@ return baseclass.extend({
     for(const [line,y,size]of [['互联网 · '+net.status,34,10],[net.address,49,9],[net.owner,63,9],[net.wan,76,8]])g.appendChild(svg('text',{x:64,y,'text-anchor':'middle','font-size':size,fill:y===34?'#334155':'#7b8795'},[text(line).slice(0,y===34?18:23)]));
    }else{
    g.appendChild(svg('text',{x:64,y:53,'text-anchor':'middle','font-size':11,fill:'#334155'},[((n.info.role==='uplink'?'WAN · ':n.info.role==='access'?'LAN · ':'')+n.label+(n.kind==='switch'&&n.state==='unavailable'?' · 未读通':'')).slice(0,19)]));
-   const sub=n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
-   g.appendChild(svg('text',{x:64,y:70,'text-anchor':'middle','font-size':9,fill:'#7b8795'},[text(sub).slice(0,22)]));
+   const hostAddress=n.kind==='hypervisor'&&text(n.info.reader_address);
+   const sub=n.info.manual_camera?'摄像头 · 手动标记':hostAddress?((n.info.management_address?'管理 ':'采集 ')+hostAddress):n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
+   g.appendChild(svg('text',{x:64,y:70,'text-anchor':'middle','font-size':hostAddress&&sub.length>24?8:9,...(hostAddress&&sub.length>30?{textLength:116,lengthAdjust:'spacingAndGlyphs'}:{}),fill:'#7b8795'},[text(sub).slice(0,hostAddress?48:22)]));
    }
    g.appendChild(svg('title',{},[net?[n.label,net.status,net.probeStatus,net.wan,net.address,net.owner,...net.rows.map(r=>'IPv'+r.family+'：'+arr(r.addresses).map(text).join(' / '))].join(' · '):n.label+' · '+(states[n.state]||states.unknown)+' · '+text(n.evidence)]));
    const select=()=>{this.selected=n.id;const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.showDetail();};
@@ -500,6 +543,11 @@ return baseclass.extend({
   const n=this.layout&&this.layout.map.get(this.selected);if(!n){this.detail.replaceChildren(E('span',{},'点击节点查看来源与连接依据'));return;}
   const i=n.info;
   const info=[E('strong',{},n.label),E('span',{},(kinds[n.kind]||'设备')+' · '+(n.kind==='upstream'&&arr(i.internet_links).length?internetSummary(i).status:states[n.state]||states.unknown)),E('span',{},'依据：'+(text(n.evidence)||'未提供'))];
+  if(n.kind==='client'&&this.cameraReady&&deviceMac(i.mac)){
+   info.push(E('button',{type:'button',class:'cbi-button','aria-pressed':String(!!i.manual_camera),...(this.cameraEditing?{disabled:''}:{}),
+    click:()=>this.setCamera(deviceMac(i.mac),!i.manual_camera)},i.manual_camera?'取消摄像头标记':'标为摄像头'));
+   if(this.cameraError)info.push(E('span',{role:'status'},this.cameraError));
+  }
   if(i.attachment_pending)info.push(E('span',{},'临时归集：仅同 LAN，交换机端口与有线/无线尚未定位；后续真实采集自动覆盖'));
   if(n.kind==='client'){
    const medium=mediumInfo(n);info.push(E('span',{},'终端接入：'+medium.label+(medium.stale?' · 关联记录已过期':i.medium_conflict?' · 当前来源存在有线/无线冲突':'')));
@@ -508,6 +556,7 @@ return baseclass.extend({
    if(i.medium_ap_pending)info.push(E('span',{},'已观测无线接入；具体 AP 待定位，保留已知转发表路径。'));
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
   }
+  if(n.kind==='hypervisor'&&i.reader_address)info.push(E('span',{},i.management_address?'管理地址 '+i.management_address+' · '+i.management_device:'PVE 采集地址 '+i.reader_address+' · 宿主管理接口待确认'));
   if(i.pve_vm)info.push(E('span',{},'PVE 同机设备 · VMID '+(Number(i.vmid)||'')+'；宿主网桥关系单独展示'));
   if(i.pve_path)info.push(E('span',{},'PVE 接入：'+i.pve_path+' · '+i.pve_owner+' · '+(i.pve_attachment_observed?'当前桥成员已观测':'仅配置，当前桥成员未观测')));
   if(n.id==='router'&&this.data.pve){const p=this.data.pve;info.push(E('span',{},'PVE 自动匹配：'+text(p.reason)+(Number.isFinite(p.config_age)?'；配置快照年龄 '+p.config_age+' 秒':'')));}
@@ -545,7 +594,8 @@ return baseclass.extend({
   if(arr(i.physical_summary).length)info.push(E('span',{},'物理接口：'+arr(i.physical_summary).map(text).join(' / ')));
   if(arr(i.physical_ports).length)info.push(E('span',{},'物理承载：'+arr(i.physical_ports).map(text).join(' / ')));
   if(arr(i.aliases).length)info.push(E('span',{},'逻辑接口：'+arr(i.aliases).map(text).join(' / ')));
-  if(i.device_type_label)info.push(E('span',{},'类型：'+text(i.device_type_label)+' · '+text(i.device_type_evidence)));
+  if(i.manual_camera)info.push(E('span',{},'类型：摄像头 · 手动标记'));
+  else if(i.device_type_label)info.push(E('span',{},'类型：'+text(i.device_type_label)+' · '+text(i.device_type_evidence)));
   if(i.vlan_evidence)info.push(E('span',{},'VLAN 依据：'+text(i.vlan_evidence)));
   for(const [key,label]of [['sampled_at','节点采样'],['association_at','关联采样'],['operator_at','地址归属采样']])if(Number.isFinite(i[key]))info.push(E('span',{},label+'：'+new Date(i[key]*1000).toLocaleString()));
   if(i.activity_scope)info.push(E('span',{},text(i.activity_scope)));

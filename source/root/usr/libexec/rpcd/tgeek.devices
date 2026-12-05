@@ -1,0 +1,41 @@
+#!/usr/bin/lua
+local json=require 'luci.jsonc'
+local directory='/etc/tgeek-panel/cameras'
+local function reply(data)print(json.stringify(data))end
+local function mac(value)
+ if type(value)~='string' or #value~=17 then return end
+ return value:lower():match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$')
+end
+if arg[1]=='list' then reply({cameras={},set_camera={mac='',enabled=true}});return end
+if arg[1]~='call' then return end
+local function success(command)
+ local result=os.execute(command)
+ return result==0 or result==true
+end
+if arg[2]=='cameras' then
+ local labels={}
+ local listing=io.popen('if [ -d '..directory..' ]; then LC_ALL=C ls -1 '..directory..'; fi')
+ if not listing then reply({error='无法读取摄像头标记'});return end
+ for line in listing:lines() do
+  local value=mac(line)
+  if value then labels[#labels+1]=value end
+ end
+ listing:close()
+ reply({cameras=labels});return
+end
+if arg[2]~='set_camera' then return end
+local body=io.read(257) or ''
+local ok,data=pcall(json.parse,body)
+local value=ok and type(data)=='table' and mac(data.mac)
+if #body>256 or not value or type(data.enabled)~='boolean' then reply({error='设备标记参数无效'});return end
+local path=directory..'/'..value
+-- An empty directory is one atomic marker, so simultaneous edits to other
+-- devices cannot overwrite each other.
+local saved
+if data.enabled then
+ saved=success('umask 077 && mkdir -p '..directory..' && mkdir -p '..path)
+else
+ saved=success('if [ -d '..path..' ]; then rmdir '..path..' || [ ! -e '..path..' ]; fi')
+end
+if not saved then reply({error='无法保存摄像头标记'});return end
+reply({mac=value,enabled=data.enabled})

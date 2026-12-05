@@ -45,6 +45,24 @@ assert.equal(peerLayout.map.get('docknet').parent,'view:docker');assert.equal(pe
 const component=new Function('baseclass','fs','poll','E','document',source)({extend:x=>x},api,{add:(f,sec)=>{assert.equal(sec,30);callback=f;}},E,document);
 (async()=>{
  const root=component.render();assert.equal(component.render(),root);await component.startup;assert.equal(calls,1);assert.ok(component.layout);
+ const saved=new Set();
+ component.cameraRpc=async method=>method==='cameras'
+  ?async()=>({cameras:[...saved]})
+  :async(mac,enabled)=>{if(enabled)saved.add(mac);else saved.delete(mac);return {mac,enabled};};
+ await component.loadCameraLabels();
+ component.selected='c';component.showDetail();
+ const labelButton=()=>component.detail.children.find(n=>n.tag==='button');
+ assert.equal(labelButton().children[0],'标为摄像头');
+ await labelButton().attrs.click();
+ assert.equal(component.layout.map.get('c').info.manual_camera,true);
+ assert.equal(labelButton().children[0],'取消摄像头标记');
+ component.cameraLabels.clear();await component.loadCameraLabels();component.draw(false);
+ assert.equal(component.layout.map.get('c').info.manual_camera,true,'reload restores the saved MAC');
+ component.query='摄像头';component.draw(true);
+ assert.ok(component.layout.map.has('c'));
+ component.query='';component.draw(true);
+ await labelButton().attrs.click();
+ assert.equal(component.layout.map.get('c').info.manual_camera,undefined);
  const host=E('main',{},[root]);document.body.appendChild(host);
  component.autoFit=true;component.viewport.clientWidth=1000;component.viewport.clientHeight=700;resize();
  assert.ok(component.layout.width*component.zoom<=978.1);assert.ok(component.layout.height*component.zoom>0,'height flows independently of width fit');

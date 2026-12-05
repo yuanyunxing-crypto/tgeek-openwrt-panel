@@ -45,3 +45,14 @@ o=pve.merge(build(),{available=false,reason_code='invalid_auth'});assert(o.pve.s
 h=host();h.guests[1].nics[1].mac='02:00:00:00:ff:01';h.guests[1].nics[2].mac='02:00:00:00:ff:02';o=pve.merge(build(),h);assert(o.pve.state=='identity_pending'and o.pve.guests==3)
 h=host();h.guests[1].nics={};h.guests[1].uuid='00000000-0000-0000-0000-000000000000';o=pve.merge(build(),h,h.guests[1].uuid);assert(not o.capabilities.pve_topology,'a zero-filled firmware identity cannot prove same-host ownership')
 print('PASS: explicit PVE diagnostics for disconnected reader, missing auth, identity mismatch, local receipt expiry, and host-relative config freshness despite clock skew')
+local management=host()
+management.reader_address='192.0.2.40'
+management.interfaces[1].addresses={'192.0.2.40/24'}
+o=pve.merge(build(),management,nil,ev.contains)
+assert(get(o,'router').info.management_address=='192.0.2.40')
+assert(get(o,'router').info.management_device=='fabricA')
+assert(#o.attachment_edges==3)
+management.reader_address='192.0.2.41'
+o=pve.merge(build(),management,nil,ev.contains)
+assert(get(o,'router').info.reader_address=='192.0.2.41')
+assert(not get(o,'router').info.management_address,'an address in the same network proves no ownership')

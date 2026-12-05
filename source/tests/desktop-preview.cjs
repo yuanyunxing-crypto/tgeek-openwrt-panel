@@ -55,3 +55,9 @@ for(const logical of [true,false]){
 }
 assert.equal(pve.find(n=>n.id==='eth0').parent,'vm');
 console.log('PASS: only observed PVE NICs join the bridge branch; shared guest interfaces keep their parent');
+pve[0].info.management_device='admin0';
+pve[0].info.reader_address='192.0.2.40';
+pve.push({id:'pve:if:admin0',parent:'router',kind:'host_interface',info:{addresses:['192.0.2.40/24']}});
+assert.ok(!project.projectNodes(pve,true).some(n=>n.id==='pve:if:admin0'));
+pve.push({id:'pve:if:admin0.7',parent:'pve:if:admin0',kind:'host_vlan',info:{}});
+assert.ok(project.projectNodes(pve,true).some(n=>n.id==='pve:if:admin0'),'keep a management interface that carries a topology branch');

@@ -1,3 +1,7 @@
+# Panel 1.9.13 verification
+
+27 Node fixtures, Lua PVE address matching, camera set/reload/remove across RPC invocations, IPK payload validation and isolated APK upgrade from 1.9.11 passed. Router/PVE live deployment remains untested.
+
 # Panel 1.9.11 verification
 
 - 27 Node fixture files passed, including uneven branch packing across seven widths, existing scroll behavior, PVE observed/configured attachment separation, shared OpenWrt carriers and immutable input.

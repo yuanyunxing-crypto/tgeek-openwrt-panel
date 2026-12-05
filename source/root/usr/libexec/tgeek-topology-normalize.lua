@@ -55,7 +55,7 @@ result=ap.merge(result,apSnapshots,evidence.contains)
 local pve=dofile('/usr/share/tgeek-panel/topology-pve.lua')
 local pveData=parse('pve',262144)
 local pveBase=pveData and pveData.available==true and json.stringify(result)or nil
-local pveOK,merged=pcall(pve.merge,result,pveData,read('guest-id',128))
+local pveOK,merged=pcall(pve.merge,result,pveData,read('guest-id',128),evidence.contains)
 if pveOK then result=merged else
  if pveBase then result=json.parse(pveBase)end
  result.capabilities.pve_topology=false;result.partial=true;result.warnings[#result.warnings+1]='PVE 可选网络资料不可解析，已保留基础拓扑'

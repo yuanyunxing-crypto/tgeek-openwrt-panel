@@ -1,16 +1,16 @@
 # TGEEK OpenWrt Panel
 
-当前面板 **1.9.11**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.13**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.11 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.11-1_all.ipk) |
-| OpenWrt 25 | [1.9.11 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.11-r1.apk) |
+| OpenWrt 24 | [1.9.13 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.13-1_all.ipk) |
+| OpenWrt 25 | [1.9.13 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.13-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.11-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.11-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.13-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.13-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-**1.9.11 增加 PVE 网桥 → VM 网卡 → OpenWrt 设备 → 逻辑接口的对应视图，并合入手机、桌面窗口和全屏的拓扑排列补丁。** 网桥成员有当前观测时才调整对应网卡分支。PVE Exporter 沿用 1.4.2。
+**1.9.13 在 PVE 主机卡片显示管理地址，并支持在拓扑中按 MAC 保存摄像头标记。** 延续 PVE 网卡对应关系和桌面、手机、全屏布局。PVE Exporter 沿用 1.4.2。
 
 保留已实现的无线识别：每台终端显示 Wi-Fi / 有线 / 待辨，详情保留来源、采样时间、AP 待定位和无线回程区别。当前无线关联 MAC 足以确认无线身份，不再要求先找到具体 AP。只有 FDB、ARP、DHCP 或同网段关系时保留待辨，不伪装为无线。
 

@@ -24,5 +24,5 @@ local data
 if code==0 then f=io.open(body,'rb');if f then local b=f:read(262145)or '';f:close();if #b<=262144 then local ok,v=pcall(json.parse,b);if ok and type(v)=='table'and type(v.topology)=='table'then data=v.topology end end end end
 os.remove(body)
 -- The normalizer validates every topology field; no metrics/credentials/raw body is forwarded.
-if data then data.received_at=os.time();f=io.open(dir..'/pve','wb');if f then f:write(json.stringify(data));f:close()end
+if data then data.received_at=os.time();data.reader_address=address;f=io.open(dir..'/pve','wb');if f then f:write(json.stringify(data));f:close()end
 else unavailable(code==0 and 'topology_not_provided'or 'request_failed')end
