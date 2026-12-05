@@ -835,6 +835,7 @@ return baseclass.extend({
   if(arr(i.aliases).length)info.push(E('span',{},'逻辑接口：'+arr(i.aliases).map(text).join(' / ')));
   if(i.manual_camera)info.push(E('span',{},'类型：摄像头 · 手动标记'));
   else if(i.device_type_label)info.push(E('span',{},'类型：'+text(i.device_type_label)+' · '+text(i.device_type_evidence)));
+  if(arr(i.switch_vlans).length)info.push(E('span',{},'Web MAC 表 VLAN：'+arr(i.switch_vlans).map(String).join(' / ')));
   if(i.vlan_evidence)info.push(E('span',{},'VLAN 依据：'+text(i.vlan_evidence)));
   for(const [key,label]of [['sampled_at','节点采样'],['association_at','关联采样'],['operator_at','地址归属采样']])if(Number.isFinite(i[key]))info.push(E('span',{},label+'：'+new Date(i[key]*1000).toLocaleString()));
   if(i.activity_scope)info.push(E('span',{},text(i.activity_scope)));

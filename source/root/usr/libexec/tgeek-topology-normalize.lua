@@ -33,6 +33,15 @@ for i=0,3 do
   if not sw.available then result.warnings[#result.warnings+1]='交换机 '..meta.address..' 未取得有效 SNMP 数据；请检查工具、只读权限、管理可达性和交换机功能开关。'end
  end
 end
+local config=dofile('/usr/share/tgeek-panel/switch-config.lua')
+for _,entry in ipairs(config.read() or {})do
+ local target=config.normalize(entry)
+ if target and target.enabled and target.version=='web' and #switches<4 then
+  local sw=snmp.decode_web(target,s.at)
+  switches[#switches+1]=sw
+  if not sw.available then result.warnings[#result.warnings+1]='交换机 '..target.address..' 的 Web MAC 表为空或已超过 24 小时。'end
+ end
+end
 if #switches>0 then result=snmp.merge(result,switches)end
 local configError=read('switch-error',1024);if configError then result.warnings[#result.warnings+1]=configError end
 local networkModel=dofile('/usr/share/tgeek-panel/topology-networks.lua')

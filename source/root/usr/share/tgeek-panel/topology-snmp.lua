@@ -108,6 +108,28 @@ function M.decode(meta,t)
  s.available=s.name~=''or next(s.ports)~=nil
  return s
 end
+function M.decode_web(meta,now)
+ local sw=M.decode(meta,{})
+ sw.web=true
+ sw.sampled_at=meta.web_at
+ if now<meta.web_at or now-meta.web_at>=86400 then return sw end
+ for line in meta.web_fdb:gmatch('[^\n]+')do
+  local m,vid,p=line:match('^(%S+) (%d+) (%d+)$')
+  if not m then m,p=line:match('^(%S+) (%d+)$')end
+  if m then
+   local idx='web'..p
+   sw.ports[idx]={name='Web 端口 '..p,mapping='web_reported'}
+   sw.fdb[m]=sw.fdb[m]or {};sw.fdb[m][idx]=true
+   if vid then
+    sw.fdb_vlans[m]=sw.fdb_vlans[m]or {}
+    sw.fdb_vlans[m][vid]=sw.fdb_vlans[m][vid]or {}
+    sw.fdb_vlans[m][vid][idx]=true
+   end
+  end
+ end
+ sw.available=next(sw.ports)~=nil
+ return sw
+end
 function M.merge(out,switches)
  local map={};for _,n in ipairs(out.nodes)do map[n.id]=n end
  local function add(n)
@@ -131,8 +153,8 @@ function M.merge(out,switches)
  end end;for m in pairs(duplicated)do routerMac[m]=nil end
  for i,s in ipairs(switches)do
   s.id='switch:'..s.address;s.portids={}
-  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence='只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and 'SNMP'or '配置目标'},sampled_at=out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac,port_diagnostics=s.diagnostics}})
-  if s.diagnostics and s.diagnostics.mapped_bridge_ports<s.diagnostics.bridge_ports then out.warnings[#out.warnings+1]='交换机 '..s.address..' 只读端口诊断：bridgePort→ifIndex 映射 '..s.diagnostics.mapped_bridge_ports..'/'..s.diagnostics.bridge_ports..'；缺失时按交换机桥端口关联 MAC/VLAN，不把桥端口编号当作机箱物理口号。'end
+  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence=s.web and 'Web 管理目标；上联位置待识别'or '只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and (s.web and 'Web MAC 表快照'or 'SNMP')or '配置目标'},sampled_at=s.sampled_at or out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac,port_diagnostics=not s.web and s.diagnostics or nil}})
+  if not s.web and s.diagnostics and s.diagnostics.mapped_bridge_ports<s.diagnostics.bridge_ports then out.warnings[#out.warnings+1]='交换机 '..s.address..' 只读端口诊断：bridgePort→ifIndex 映射 '..s.diagnostics.mapped_bridge_ports..'/'..s.diagnostics.bridge_ports..'；缺失时按交换机桥端口关联 MAC/VLAN，不把桥端口编号当作机箱物理口号。'end
   s.management_interfaces={}
   for _,c in ipairs(out.nodes)do if c.kind=='client'then
    local found=false;for _,address in ipairs(c.info.addresses or {})do if address==s.address then found=true end end
@@ -157,7 +179,7 @@ function M.merge(out,switches)
   for _,idx in ipairs(keys(s.ports))do
    local p=s.ports[idx];if totalPorts>=96 then out.partial=true;break end
    local label=p.ifname and p.ifname~=''and p.ifname or p.name and p.name~=''and p.name or 'ifIndex '..idx
-   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence=p.mapping=='bridge_only'and '交换机 BRIDGE/Q-BRIDGE 桥端口；物理接口映射缺失，不等同于机箱口号'or 'SNMP IF-MIB 接口表及已读取的桥端口映射；接口不一定是机箱物理端口',info={ifindex=p.mapping~='bridge_only'and idx or nil,bridge_port=p.bridge_port,port_mapping=p.mapping,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,iftype=p.iftype,sources={p.mapping=='bridge_only'and 'SNMP BRIDGE/Q-BRIDGE 桥端口'or 'SNMP IF-MIB'}}})
+   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence=s.web and 'Web 页面报告的端口号；机箱端口映射待核实'or p.mapping=='bridge_only'and '交换机 BRIDGE/Q-BRIDGE 桥端口；物理接口映射缺失，不等同于机箱口号'or 'SNMP IF-MIB 接口表及已读取的桥端口映射；接口不一定是机箱物理端口',info={ifindex=not s.web and p.mapping~='bridge_only'and idx or nil,bridge_port=p.bridge_port,port_mapping=p.mapping,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,iftype=p.iftype,sources={s.web and 'Web MAC 表快照'or p.mapping=='bridge_only'and 'SNMP BRIDGE/Q-BRIDGE 桥端口'or 'SNMP IF-MIB'}}})
    if n then totalPorts=totalPorts+1;s.portids[idx]=n.id end
   end
  end
@@ -182,7 +204,7 @@ function M.merge(out,switches)
   local candidates={}
   for m,localid in pairs(routerMac)do
    local ps=keys(sw.fdb[m]or {});local localnode=map[localid]
-   if #ps==1 and sw.portids[ps[1]]and(sw.ports[ps[1]].status==1 or sw.ports[ps[1]].mapping=='bridge_only')then
+   if #ps==1 and sw.portids[ps[1]]and(sw.ports[ps[1]].status==1 or sw.ports[ps[1]].mapping=='bridge_only'or sw.web)then
     for iface in pairs(sw.management_interfaces)do
      local target=map['if:'..iface]
      if target and (localnode.device==iface or localnode.parent==target.id)then candidates[target.id..'|'..ps[1]]={parent=target.id,port=ps[1]}end
@@ -243,20 +265,44 @@ function M.merge(out,switches)
  local function ancestor(a,b)
   local seen={};while b and map[b]and not seen[b]do if a==b then return true end;seen[b]=true;b=map[b].parent end;return false
  end
+ local observed,client_count={},out.counts.clients or 0
+ for _,n in ipairs(out.nodes)do
+  local m=mac(n.info.mac or n.info.chassis_id)
+  if m then observed[m]=true end
+ end
+ for _,s in ipairs(switches)do
+  if s.web then
+   s.web_uplinks={}
+   for m in pairs(s.fdb)do
+    if routerMac[m]or duplicated[m]then
+     for p in pairs(s.fdb[m])do s.web_uplinks[s.portids[p]or '']=true end
+    end
+   end
+   for _,m in ipairs(keys(s.fdb))do
+    local ports=keys(s.fdb[m])
+    local p=#ports==1 and s.portids[ports[1]]
+    if p and not s.web_uplinks[p] and not observed[m] and client_count<96 then
+     add({id='client:'..m,parent='router',kind='client',label=m,state='sampled',link='reachability',
+      evidence='Web MAC 表记录；接入方式未知',info={mac=m,addresses={},connection_medium='unresolved',sources={'Web MAC 表快照'},sampled_at=s.sampled_at}})
+     observed[m]=true;client_count=client_count+1
+    end
+   end
+  end
+ end
  for _,n in ipairs(out.nodes)do if n.kind=='client'and n.link~='wireless'then
   local candidates={}
   for _,s in ipairs(switches)do local ps=keys(s.fdb[n.info.mac]or {});if #ps==1 and s.portids[ps[1]]then candidates[#candidates+1]={s=s,p=s.portids[ps[1]]}end end
   local best={}
   for _,c in ipairs(candidates)do
-   local valid=c.s.portids[c.s.inferred_uplink or '']~=c.p;for _,other in ipairs(candidates)do if other~=c and not ancestor(other.s.id,c.s.id)then valid=false end end
+   local valid=c.s.portids[c.s.inferred_uplink or '']~=c.p and not (c.s.web_uplinks and c.s.web_uplinks[c.p]);for _,other in ipairs(candidates)do if other~=c and not ancestor(other.s.id,c.s.id)then valid=false end end
    -- Do not place a client on an uplink or a known inter-switch port.
    for _,s in ipairs(switches)do if map[s.id]and map[s.id].parent==c.p then valid=false end end
    for _,v in ipairs(c.s.neighbors)do if c.s.portids[v.port]==c.p and v.mac and routerMac[v.mac]then valid=false end end
    if valid then best[#best+1]=c end
   end
   if #best==1 then
-   local c=best[1];local g=add({id='group:'..c.p..':learned',parent=c.p,kind='group',label='端口下游 · 直连未确认',state='unknown',link='learned',evidence='BRIDGE/Q-BRIDGE 动态 MAC 学习；不代表终端直接插在此端口'})
-   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources=n.info.sources or {};n.info.sources[#n.info.sources+1]='SNMP FDB';n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_ifindex=c.p:match(':port:(%d+)$');n.info.switch_port_key=c.p:match(':port:([^:]+)$');n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port end
+   local c=best[1];local g=add({id='group:'..c.p..':learned',parent=c.p,kind='group',label='端口下游 · 直连未确认',state='unknown',link='learned',evidence=c.s.web and 'Web MAC 表快照；端口下游路径待核实'or 'BRIDGE/Q-BRIDGE 动态 MAC 学习；不代表终端直接插在此端口'})
+   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources=n.info.sources or {};n.info.sources[#n.info.sources+1]=c.s.web and 'Web MAC 表快照'or 'SNMP FDB';if c.s.web then n.evidence='Web MAC 表快照中的端口关联；终端接入方式未知';n.info.connection_medium='unresolved';n.info.switch_vlans=keys(c.s.fdb_vlans[n.info.mac]or {}) end;n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_ifindex=c.p:match(':port:(%d+)$');n.info.switch_port_key=c.p:match(':port:([^:]+)$');n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port end
   elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
  end end
  -- Several terminal MACs on one managed-switch port establish shared L2
@@ -267,15 +313,15 @@ function M.merge(out,switches)
    if n.parent==g.id and n.kind=='client'then clients[#clients+1]=n end
    if n.parent==g.parent and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')then known=true end
   end
-  if #clients>=2 and not known then g.label='共享下游 · 交换机/AP待辨';g.link='inference';g.info.shared_downstream=true;g.info.learned_clients=#clients;g.evidence='同一交换机端口动态学习 '..#clients..' 个已关联终端 MAC；可能是无管理交换机、AP 或虚拟化主机，不推测品牌、型号或级联数量';for _,n in ipairs(clients)do n.info.shared_downstream_id=g.id end end
+  if #clients>=2 and not known then g.label='下游设备 · 类型待确认';g.link='inference';g.info.shared_downstream=true;g.info.learned_clients=#clients;g.evidence='同一交换机端口动态学习 '..#clients..' 个已关联终端 MAC；可能是无管理交换机、AP 或虚拟化主机，不推测品牌、型号或级联数量';for _,n in ipairs(clients)do n.info.shared_downstream_id=g.id end end
  end end
  local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
  out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
  out.counts.vlans=vlanCount;out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
  local readable=0;for _,s in ipairs(switches)do if s.available then readable=readable+1 end end
- out.counts.readable_switches=readable;out.capabilities.remote_snmp=readable>0
+ out.counts.readable_switches=readable;out.capabilities.remote_snmp=false;for _,s in ipairs(switches)do if s.available and not s.web then out.capabilities.remote_snmp=true end end
  out.warnings[2]='默认采集本机信息；配置交换机后增强读取远端接口、LLDP 与 MAC 表，缺失关系仍保留未知。不进行网络扫描或手动层级配置。'
- out.warnings[#out.warnings+1]='上联的 MAC/邻居交叉判断仅为虚线推断；多交换机候选不唯一时不推断层级。交换机仅使用显式配置的只读 SNMPv2c 目标，不扫描网络。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
+ out.warnings[#out.warnings+1]='上联的 MAC/邻居交叉判断仅为虚线推断；多交换机候选不唯一时不推断层级。交换机使用只读 SNMP 或手动导入的 Web MAC 表快照。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
  return out
 end
 return M

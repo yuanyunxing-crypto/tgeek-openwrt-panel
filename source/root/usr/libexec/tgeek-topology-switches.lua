@@ -9,7 +9,7 @@ local count=0
 for _,entry in ipairs(rows)do
  if count>=4 then write(dir..'/partial','');break end
  local n=cfg.normalize(entry)
- if n and n.enabled then
+ if n and n.enabled and n.version~='web' then
   local job=dir..'/switch-'..count
   local auth=n.version=='3'and ('defVersion 3\ndefSecurityName '..n.username..'\ndefSecurityLevel authPriv\ndefAuthType SHA\ndefPrivType AES\ndefAuthPassphrase '..n.password..'\ndefPrivPassphrase '..n.privacy_password..'\n')
    or ('defVersion 2c\ndefCommunity '..n.community..'\n')

@@ -2,7 +2,7 @@
 local json=require 'luci.jsonc'
 local cfg=dofile('/usr/share/tgeek-panel/switch-config.lua')
 local function reply(v) print(json.stringify(v)) end
-if arg[1]=='list'then reply({status={},save={address='',label='',version='',username='',password='',privacy_password='',community='',enabled=true},remove={address=''}});return end
+if arg[1]=='list'then reply({status={},save={address='',label='',version='',username='',password='',privacy_password='',community='',enabled=true,web_url='',web_fdb=''},remove={address=''}});return end
 if arg[1]~='call'then return end
 local rows,raw=cfg.read()
 if not rows then reply({error='交换机配置无法读取'});return end
@@ -10,15 +10,15 @@ local function status()
  local out={}
  for _,row in ipairs(rows)do
   local n=cfg.normalize(row)
-  if n then out[#out+1]={address=n.address,label=n.label,version=n.version,username=n.username,enabled=n.enabled}end
+  if n then out[#out+1]={address=n.address,label=n.label,version=n.version,username=n.username,enabled=n.enabled,web_url=n.web_url,web_fdb=n.web_fdb,web_at=n.web_at}end
  end
  reply({targets=out})
 end
 if arg[2]=='status'then status();return end
 if arg[2]~='save'and arg[2]~='remove'then return end
-local b=io.read(4097)or ''
+local b=io.read(8193)or ''
 local ok,req=pcall(json.parse,b)
-if #b>4096 or not ok or type(req)~='table'then reply({error='请求无效'});return end
+if #b>8192 or not ok or type(req)~='table'then reply({error='请求无效'});return end
 local entry=req
 local key=req.address
 local at
@@ -28,8 +28,9 @@ if arg[2]=='save'then
  if old and old.version==entry.version then
   for _,k in ipairs({'community','password','privacy_password'})do if entry[k]==''or entry[k]==nil then entry[k]=old[k]end end
  end
+ if entry.version=='web'then entry.web_at=os.time()end
  local n=cfg.normalize(entry)
- if not n or n.address~=entry.address then reply({error='检查 IPv4、SNMP 账户和密码格式'});return end
+ if not n or n.address~=entry.address then reply({error='检查管理 IPv4、认证配置或 MAC 表格式（最多 80 条）'});return end
  if not at and #rows>=4 then reply({error='最多配置四台交换机'});return end
  rows[at or #rows+1]=n
 elseif at then table.remove(rows,at)end
