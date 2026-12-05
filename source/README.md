@@ -1,6 +1,6 @@
-# TGEEK Panel 1.9.10 source
+# TGEEK Panel 1.9.11 source
 
-修复旧版无线模块返回普通对象造成的 LuCI `factory yields invalid constructor`：使用 baseclass.extend 导出，只在点击无线识别时加载。设置模块异常不再阻止基础监控页依赖加载。增加上游 24.10/25.12/master 实际类加载器回归，旧错误作为负例可复现。
+基于 1.9.10，合入响应式拓扑排列和 PVE 网卡对应视图。宿主桥成员观测决定展示层级，共享或未确认的接口保留原层级。PVE Exporter 沿用 1.4.2。
 
 保留无线识别采集与面板展示：终端分为无线接入、有线接入和接入待辨。无线身份与拓扑父级分别判断，AP 暂时未定位也保留当前无线身份。FDB 决定可确认的交换机端口/下游；没有关联表时不凭多个 MAC 或同网段反推 Wi-Fi。
 
@@ -8,9 +8,9 @@
 
 配置只写本项目 access-points.json，密码/团体名不返回页面、不放命令参数，SSH 仅使用 TGEEK 专用密钥与已核对主机密钥。最多四个来源，限时并行采集、60 秒缓存、防重入；旧数据和冲突降级。未新增菜单，不改系统或其他插件配置。
 
-沿用 1.9.8 的 PVE 当前配置匹配、多物理口/单口多 VLAN/多 WAN、LLDP/FDB 层级、LAN 临时归集。PVE 宿主增强使用 1.4.2；虚拟 PCI 网卡不冒充宿主物理口。主监控、overview 和 panel 布局脚本与 1.9.8 完全相同，保留全屏、手机、筛选及滚动行为。
+沿用 1.9.8 的 PVE 当前配置匹配、多物理口/单口多 VLAN/多 WAN、LLDP/FDB 层级、LAN 临时归集。PVE 宿主增强使用 1.4.2；虚拟 PCI 网卡不冒充宿主物理口。拓扑在桌面、手机及全屏按实际画布宽度重新排布。
 
-[面板安装、升级与回滚](../TGEEK-Panel-1.9.10-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
+[面板安装、升级与回滚](../TGEEK-Panel-1.9.11-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
 
 ```sh
 sh build-ipk.sh

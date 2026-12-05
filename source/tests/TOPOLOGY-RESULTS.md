@@ -1,3 +1,9 @@
+# Panel 1.9.11 verification
+
+- 27 Node fixture files passed, including uneven branch packing across seven widths, existing scroll behavior, PVE observed/configured attachment separation, shared OpenWrt carriers and immutable input.
+- Verified IPK payload against source and isolated APK upgrade from 1.9.10, configuration retention and uninstall. Package scripts were disabled and dependencies were simulated.
+- Physical hardware and native browser UI were not exercised in this release.
+
 # Panel 1.9.10 verification
 
 Baseline: published main `c7374144a4a86cf0c18ab88b113cd715e06490a6` (1.9.9). This release repairs the LuCI module contract and isolates optional wireless settings from the initial dashboard dependency chain. Backend wireless/FDB/AP/PVE processing remains byte-identical except the reported panel version. No layout, CSS, fullscreen or mobile sizing change.
