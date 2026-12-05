@@ -2,7 +2,6 @@
 'require baseclass';
 'require fs';
 'require poll';
-'require tgeek.wireless as wireless';
 
 const arr=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
 const text=v=>typeof v==='string'?v.slice(0,240):'';
@@ -237,7 +236,7 @@ return baseclass.extend({
   this.fullscreenButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>this.toggleFullscreen()},'全屏查看');
   this.foldButton=E('button',{class:'cbi-button',click:()=>{this.hideClients=!this.hideClients;this.foldButton.textContent=this.hideClients?'展开终端':'收起终端';this.draw(true);}},'收起终端');
   this.internetButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',title:'开启后每分钟向 Cloudflare/ipify 发起指定 WAN 的 HTTPS 检测，并向 RIPEstat 查询地址归属；页面隐藏、折叠或暂停时停止。',click:()=>{this.internetEnabled=!this.internetEnabled;this.internetButton.setAttribute('aria-pressed',String(this.internetEnabled));this.internetButton.textContent=this.internetEnabled?'停止联网检测':'联网检测';if(this.internetEnabled)this.checkInternet();}},'联网检测');
-  this.wirelessButton=E('button',{class:'cbi-button',type:'button',click:()=>wireless.open(this.data,()=>{this.lastAttempt=0;return this.refresh();})},'无线识别');
+  this.wirelessButton=E('button',{class:'cbi-button',type:'button',click:()=>this.openWireless()},'无线识别');
   this.mediumSummary=E('small',{class:'tgeek-nettop-legend'});
   this.content=E('div',{class:'tgeek-nettop-content'},[
    E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新'),this.internetButton,this.wirelessButton]),
@@ -292,6 +291,17 @@ return baseclass.extend({
   if(this.pageOverflow.value)document.body.style.setProperty('overflow',this.pageOverflow.value,this.pageOverflow.priority);else document.body.style.removeProperty('overflow');
   this.fullscreenButton.textContent='全屏查看';this.fullscreenButton.setAttribute('aria-pressed','false');this.fullscreenButton.focus({preventScroll:true});
   this.content.style.removeProperty('height');this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.resizeCanvas(true);
+ },
+ async openWireless(){
+  if(this.wirelessLoading)return;
+  this.wirelessLoading=true;this.wirelessButton.disabled=true;
+  try{
+   const wireless=await L.require('tgeek.wireless');
+   if(!wireless||typeof wireless.open!=='function')throw Error('无线模块接口无效');
+   await wireless.open(this.data,()=>{this.lastAttempt=0;return this.refresh();});
+  }catch(e){
+   this.message.textContent='无线设置暂时无法加载；基础拓扑继续显示。请确认安装 1.9.10 或更新版本并强制刷新。'+text(e&&e.message);
+  }finally{this.wirelessLoading=false;this.wirelessButton.disabled=false;}
  },
  observeSize(){
   this.onResize=()=>this.resizeCanvas();

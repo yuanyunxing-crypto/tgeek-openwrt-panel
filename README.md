@@ -1,16 +1,18 @@
 # TGEEK OpenWrt Panel
 
-当前面板 **1.9.9**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.10**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.9 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.9-1_all.ipk) |
-| OpenWrt 25 | [1.9.9 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.9-r1.apk) |
+| OpenWrt 24 | [1.9.10 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.10-1_all.ipk) |
+| OpenWrt 25 | [1.9.10 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.10-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.9-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.9-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.10-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.10-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-本版**升级面板本身**：每台终端显示 Wi-Fi / 有线 / 待辨，详情保留来源、采样时间、AP 待定位和无线回程区别。当前无线关联 MAC 足以确认无线身份，不再要求先找到具体 AP。只有 FDB、ARP、DHCP 或同网段关系时保留待辨，不伪装为无线。
+**1.9.10 修复 1.9.9-r1 在 OpenWrt 24/25 报 `"tgeek.wireless" factory yields invalid constructor` 的加载错误。无线设置改为合法 LuCI 类并按需加载，异常不再拖住整个监控页。升级后关闭旧标签页、重新登录并强制刷新，无需清空配置。**
+
+保留已实现的无线识别：每台终端显示 Wi-Fi / 有线 / 待辨，详情保留来源、采样时间、AP 待定位和无线回程区别。当前无线关联 MAC 足以确认无线身份，不再要求先找到具体 AP。只有 FDB、ARP、DHCP 或同网段关系时保留待辨，不伪装为无线。
 
 原拓扑卡片新增“无线识别”窗口，无新增二级菜单。一次接入主 Mesh/AC 的本机管理地址和既有授权后，按限时、缓存自动读取 ASUS/Linksys API、H3C 只读无线关联表或锐捷/H3C 固定 SSH 查询；无需填写型号或手工摆层级。各产品/固件接口不统一，首次授权不可省略，未宣称全部品牌实机兼容。转发表继续决定可确认的交换机端口和下游，真实 AP 关联优先。
 

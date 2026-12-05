@@ -1,4 +1,5 @@
 'use strict';
+'require baseclass';
 'require rpc';
 'require ui';
 
@@ -7,7 +8,7 @@ const save=rpc.declare({object:'tgeek.wireless',method:'save',params:['address',
 const remove=rpc.declare({object:'tgeek.wireless',method:'remove',params:['id'],expect:{'':{}}});
 const text=v=>typeof v==='string'?v.slice(0,160):'';
 let opening=false;
-return {
+return baseclass.extend({
  async open(snapshot,refresh){
   if(opening)return;opening=true;
   try{
@@ -50,4 +51,4 @@ return {
   }catch(e){ui.showModal('无线终端识别',[E('p',{},'无线接入设置不可用，请确认有管理本插件设置的权限；安装后需重新登录并加载插件接口。'+text(e.message)),E('button',{class:'cbi-button',click:()=>ui.hideModal()},'关闭')]);}
   finally{opening=false;}
  }
-};
+});

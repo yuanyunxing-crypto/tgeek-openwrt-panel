@@ -11,7 +11,8 @@ class Element{
 const E=(...args)=>new Element(...args),calls=[];let targets=[{id:'fixture',address:'10.99.0.2',kind:'http',vendor:'auto',port:80,username:'monitor',credentials_configured:true}],modal,refreshes=0,reject=false;
 const rpc={declare:({method})=>async(...args)=>{calls.push({method,args});if(reject)throw Error('fixture denied');if(method==='status')return {targets};if(method==='save'){targets=[{id:'new',address:args[0],kind:args[1],vendor:args[2],username:args[3],port:args[7],credentials_configured:true}];return {targets};}targets=[];return {targets};}};
 const ui={showModal:(title,body)=>{modal={title,body};},hideModal:()=>{modal=null;}};
-const component=new Function('rpc','ui','E',source)(rpc,ui,E);
+const Klass=new Function('baseclass','rpc','ui','E',source)({extend:methods=>class{constructor(){Object.assign(this,methods);}}},rpc,ui,E);
+assert.equal(typeof Klass,'function');const component=new Klass();
 function all(){const out=[];function walk(n){if(n instanceof Element){out.push(n);n.children.forEach(walk);}}modal.body.forEach(walk);return out;}
 function button(label){const n=all().find(n=>n.tag==='button'&&n.textContent===label);assert(n,label);return n;}
 function input(placeholder){const n=all().find(n=>n.tag==='input'&&n.attrs.placeholder===placeholder);assert(n,placeholder);return n;}
