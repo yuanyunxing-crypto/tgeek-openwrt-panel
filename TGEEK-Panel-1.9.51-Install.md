@@ -25,12 +25,15 @@ umask 077
 tar -czf /tmp/tgeek-panel-settings.tar.gz -C /etc tgeek-panel
 ```
 
-全新安装和升级均可在 LuCI 软件包页面上传对应安装包，也可使用下面的校验与安装命令（先将已下载的包上传到 OpenWrt 的 /tmp）。遇到依赖缺失时，从当前固件匹配的软件源安装所需依赖。
+全新安装和升级均可在 LuCI 软件包页面上传对应安装包，也可 SSH 登录 OpenWrt，按版本复制下面的命令，直接从 GitHub 下载、校验并安装。在线安装需要 `curl`。遇到依赖缺失时，从当前固件匹配的软件源安装所需依赖。
 
 OpenWrt 24
 
 ```sh
 cd /tmp &&
+curl -4 -fL --connect-timeout 10 --max-time 120 \
+  -o luci-app-tgeek-panel_1.9.51-1_all.ipk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.51-1_all.ipk' &&
 echo 'b56e7c27a37eaf43a966fae07c0f4e4d7e379e97475b3ac5ca88ae4a9b5fa19c  luci-app-tgeek-panel_1.9.51-1_all.ipk' | sha256sum -c - &&
 opkg install /tmp/luci-app-tgeek-panel_1.9.51-1_all.ipk &&
 /etc/init.d/rpcd restart
@@ -40,6 +43,9 @@ OpenWrt 25
 
 ```sh
 cd /tmp &&
+curl -4 -fL --connect-timeout 10 --max-time 120 \
+  -o luci-app-tgeek-panel-1.9.51-r1.apk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.51-r1.apk' &&
 echo '8536e9857738e7267c17dae9e5c8b685334370dcf8b7bad6a7296ebe209d91e7  luci-app-tgeek-panel-1.9.51-r1.apk' | sha256sum -c - &&
 apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.51-r1.apk &&
 /etc/init.d/rpcd restart
