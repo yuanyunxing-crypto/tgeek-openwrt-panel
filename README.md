@@ -1,19 +1,19 @@
 # TGEEK OpenWrt Panel
 
-当前版本 **1.9.8**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.9**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.8 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.8-1_all.ipk) |
-| OpenWrt 25 | [1.9.8 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.8-r1.apk) |
+| OpenWrt 24 | [1.9.9 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.9-1_all.ipk) |
+| OpenWrt 25 | [1.9.9 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.9-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.8-Install.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.8-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.9-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.9-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-**PVE 采集异常修复：宿主采集器 1.4.2 修正服务遗漏 AF_NETLINK 的问题，并在受限环境按 sysfs 降级。OpenWrt 面板 1.9.8 无需重装。** [修复安装说明](TGEEK-PVE-1.4.2-Install.md) · [宿主校验](TGEEK-PVE-1.4.2-SHA256SUMS) · [四品牌 Wi-Fi 识别资料与边界](TGEEK-WiFi-Identification-Plan.md)
+本版**升级面板本身**：每台终端显示 Wi-Fi / 有线 / 待辨，详情保留来源、采样时间、AP 待定位和无线回程区别。当前无线关联 MAC 足以确认无线身份，不再要求先找到具体 AP。只有 FDB、ARP、DHCP 或同网段关系时保留待辨，不伪装为无线。
 
-本版按标准 LLDP 已启用能力与唯一 FDB 端口，把终端展开到已识别的转发设备/AP 下；管理端点按唯一 MAC 和一致端口合并。AP 身份与无线关联分开判断，缺少证据仍显示共享下游，不固定 IP、型号、VLAN 或层级。尚未新增锐捷/H3C 私有 AC 关联表适配，不承诺各品牌全部可读。
+原拓扑卡片新增“无线识别”窗口，无新增二级菜单。一次接入主 Mesh/AC 的本机管理地址和既有授权后，按限时、缓存自动读取 ASUS/Linksys API、H3C 只读无线关联表或锐捷/H3C 固定 SSH 查询；无需填写型号或手工摆层级。各产品/固件接口不统一，首次授权不可省略，未宣称全部品牌实机兼容。转发表继续决定可确认的交换机端口和下游，真实 AP 关联优先。
 
-PVE 修正当前配置/PENDING/快照混读及网卡格式遗漏，按本地接收时间与宿主相对年龄判断新鲜度，并显示未匹配原因。**PVE 场景须同时更新面板 1.9.8 与宿主采集器 1.4.2**；只识别到虚拟驱动不代表已取得宿主桥与 VM 资料。
+PVE 沿用宿主采集器 1.4.2：修正 AF_NETLINK 限制并提供 sysfs 降级；面板保留当前配置、UUID/MAC 唯一匹配与过期诊断。PVE 场景需要宿主资料可读，单纯检测到 virtio 网卡不会虚构其他 VM 的链路。
 
-已通过本地前端、实际 Lua/Python 回归及隔离双包检查，用户路由器/PVE/交换机/AP/真实浏览器仍待验证。只改 TGEEK 文件，不改原版、主题、网络或其他插件配置，不重启网络/虚拟机。历史版本继续保留。
+通过本地 DOM/几何、实际 Lua/Python 解析与模拟采集、隔离双包检查。用户路由器/PVE/交换机/AP/真实浏览器及 ARM64 仍需验证。只改 TGEEK 文件，不改原版、主题、网络、VM 或其他插件配置，不重启网络。历史版本继续保留。

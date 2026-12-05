@@ -1,18 +1,18 @@
-# TGEEK Panel 1.9.8 source
+# TGEEK Panel 1.9.9 source
 
-面板采用 LuCI cgi-io 读取较大的拓扑输出，并保留 RPC 回退；错误信息区分返回格式/采集失败，避免统一显示无法读取。物理口承载多个逻辑网络时，两种视图都保留物理口、VLAN、每条 WAN 与互联网节点，不合并掉独立线路。
+新增实际运行的无线识别采集与面板展示：终端分为无线接入、有线接入和接入待辨。无线身份与拓扑父级分别判断，AP 暂时未定位也保留当前无线身份。FDB 决定可确认的交换机端口/下游；没有关联表时不凭多个 MAC 或同网段反推 Wi-Fi。
 
-本版修正 PVE 当前配置与 PENDING/快照混读、网卡型号枚举遗漏和系统时钟偏差，增加页面诊断。新增标准 LLDP 已启用角色与 FDB 下游层级；仅当前 AP 关联表能确认无线，未新增锐捷/H3C 私有 AC 适配。
+在原拓扑卡片内加入“无线识别”窗口，接入 ASUS/Linksys 本机 API、H3C 当前无线关联 SNMP 表、锐捷/H3C 固定只读 SSH 查询。型号不必填写，管理地址与既有授权需首次配置。HTTP 自动检测可选，固件差异和产品支持仍需实机验证；不是所有型号通用协议的承诺。
 
-PVE 当前网络映射：复用已有 TGEEK PVE 接入设置，从 exporter 1.4.1 获取脱敏网桥、物理口、QEMU/LXC 网卡与 VLAN。用唯一 MAC 或 VM UUID 匹配同机身份；UUID 不进入图节点/前端。虚拟 PCI 网卡不当作宿主物理网口，配置过期/冲突/超过预算时保留基础拓扑。直通口没有宿主桥证据时不虚构 vmbr，复杂 OVS/SDN/SR-IOV 映射仍有边界。
+配置只写本项目 access-points.json，密码/团体名不返回页面、不放命令参数，SSH 仅使用 TGEEK 专用密钥与已核对主机密钥。最多四个来源，限时并行采集、60 秒缓存、防重入；旧数据和冲突降级。未新增菜单，不改系统或其他插件配置。
 
-只有同 LAN 的终端可临时归到唯一可匹配的已发现交换机下，标明端口待定位；真实 FDB、AP 或 PVE 归属优先，多个交换机候选不任意挑选。现有已定位分支保持动态证据，不固化 IP、名称、端口或 VLAN 编号。保留桌面/手机/全屏、筛选及滚动。
+沿用 1.9.8 的 PVE 当前配置匹配、多物理口/单口多 VLAN/多 WAN、LLDP/FDB 层级、LAN 临时归集。PVE 宿主增强使用 1.4.2；虚拟 PCI 网卡不冒充宿主物理口。主监控、overview 和 panel 布局脚本与 1.9.8 完全相同，保留全屏、手机、筛选及滚动行为。
 
-[面板安装、升级与回滚](../TGEEK-Panel-1.9.8-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.1-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
+[面板安装、升级与回滚](../TGEEK-Panel-1.9.9-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
 
 ```sh
 sh build-ipk.sh
 sh build.sh  # apk-tools v3
 ```
 
-OpenWrt 24/IPK、25/APK，共用 all/noarch 源码，目标 x86/64、ARM64。PVE 网络需要单独升级 TGEEK 宿主采集器；裸机无需安装 PVE 组件。只改 TGEEK 文件，不改原版 LuCI、主题、网络、虚拟机、交换机或其他插件配置。
+OpenWrt 24/IPK、25/APK 共用 all/noarch 源码，目标 x86/64、ARM64。只有本地合成数据、实际解析器与模拟网络命令、隔离包验证；路由器/PVE/systemd、真实浏览器及各品牌设备、ARM64 仍待部署验证。

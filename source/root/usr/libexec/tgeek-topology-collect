@@ -7,7 +7,11 @@ export LC_ALL=C
 umask 077
 take() { name=$1; limit=$2; shift 2; (timeout 1 "$@" 2>/dev/null; printf '%s\n' "$?" > "$work/$name.status") | head -c "$((limit+1))" > "$work/$name"; }
 # Optional vendor requests run only for explicitly configured local targets.
-timeout 16 lua /usr/libexec/tgeek-topology-optional.lua "$work" ap &
+lua /usr/libexec/tgeek-topology-wireless.lua "$work" prepare 2>/dev/null || :
+for job in "$work"/wireless-[0-3]; do
+    [ -d "$job" ] || continue
+    timeout 18 lua /usr/libexec/tgeek-topology-wireless.lua "$job" collect &
+done
 timeout 5 lua /usr/libexec/tgeek-topology-pve.lua "$work" &
 # Start at most four optional SNMP jobs in parallel with local reads.
 lua /usr/libexec/tgeek-topology-switches.lua "$work" 2>/dev/null || :

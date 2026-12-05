@@ -31,6 +31,24 @@ with tempfile.TemporaryDirectory() as tmp:
  result,_=run();nic=next(n for n in result['nodes']if n['id']=='if:nicX');wan=next(n for n in result['nodes']if n['id']=='if:pppX');assert 19<=nic['info']['rx_rate']<=20 and wan['info']['role']=='uplink'and wan['info']['physical_ports']==['nicX'];assert 'operator'not in wan['info']
  (p/'operators').write_text(json.dumps({'enabled':True,'addresses':[{'address':'9.9.9.9','holder':'MOCK HOLDER','at':now}]}));result,_=run();wan=next(n for n in result['nodes']if n['id']=='if:pppX');assert wan['info']['operator']=='MOCK HOLDER'
  print('PASS: actual cross-module normalizer for non-main PPP, NIC resolution, two-sample rates, and ownership shown only after opt-in')
+ # Current station identity survives missing AP location, independently of FDB.
+ (p/'network').write_text(json.dumps({'interface':[{'interface':'inside','device':'office','l3_device':'office','up':True,'ipv4-address':[{'address':'10.99.0.1','mask':24}]}]}))
+ (p/'links').write_text(json.dumps([{'ifname':'office','operstate':'UP'}]))
+ neighbors=[];stations=[]
+ for i in range(96):
+  m=f'02:00:00:00:01:{i:02x}';neighbors.append({'dev':'office','dst':f'10.99.0.{i+2}','lladdr':m,'state':['REACHABLE']});stations.append({'mac':m,'wireless':i%2==0,'source':'fixture current association'})
+ (p/'neighbors').write_text(json.dumps(neighbors));(p/'wireless-status').write_text('{"configured":4}')
+ for i in range(4):
+  w=p/f'wireless-{i}';w.mkdir();(w/'sample').write_text(json.dumps({'at':now,'valid':True,'nodes':[],'clients':stations,'source':f'fixture{i}','target':{'address':f'10.99.0.{i+200}','kind':'snmp','state':'readable','reason':'fixture current table'}}))
+ result,raw=run();assert result['status']=='ok' and len(raw.encode())<=196608
+ assert result['counts']['medium_wireless']==48 and result['counts']['medium_wired']==48 and result['wireless']['valid_sources']==4
+ assert all(n['info'].get('medium_ap_pending')for n in result['nodes']if n['kind']=='client'and n['info']['connection_medium']=='wireless')
+ assert any(isinstance(n['info'],dict)and n['info'].get('medium_group')for n in result['nodes'])
+ # A failed/old station table does not turn its missing clients into wired ones.
+ for i in range(4):
+  (p/f'wireless-{i}'/'sample').write_text(json.dumps({'at':now-120,'valid':True,'clients':stations}))
+ result,_=run();assert result['counts']['medium_unknown']==96 and result['counts']['medium_wireless']==0 and result['counts']['medium_wired']==0
+ print('PASS: actual complete normalizer, 96 current terminals/four sources within output budget, AP-unlocated wireless grouping, explicit wired identity and expired-source downgrade')
  (p/'network.status').write_text('1');(p/'links.status').write_text('1');result,_=run();assert result['status']=='unavailable'
  # Run target preparer with only its own fixed paths redirected into a temp dir.
  config=p/'switches.json';config.write_text(json.dumps([{'address':'192.0.2.10','community':'SECRET_NEVER_RETURN','label':'core'},{'address':'1.2.3.4;touch /tmp/no','community':'bad'},{'address':'192.0.2.11','community':'bad\ndefCommunity injected'}]))

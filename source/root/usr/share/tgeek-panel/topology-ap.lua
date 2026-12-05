@@ -8,7 +8,7 @@ local function ip(v)if type(v)=='string'and #v<=45 and v:match('^[%x.:]+$')then 
 function M.linksys(devices,backhaul,at)
  devices=obj(devices);backhaul=obj(backhaul)
  local out={nodes={},clients={},at=at,source='Linksys 本机 JNAP',experimental=true};local ids={}
- if devices.result~='OK'then return out end
+ if devices.result~='OK'then return out end;out.valid=true
  for _,d in ipairs(obj(obj(devices.output).devices))do if #out.nodes<16 and type(d)=='table'and type(d.nodeType)=='string'and type(d.deviceID)=='string'and #d.deviceID<=80 then
   local addresses,macs={},{};for _,c in ipairs(obj(d.connections))do c=obj(c);if ip(c.ipAddress)then addresses[#addresses+1]=c.ipAddress end;if mac(c.macAddress)then macs[#macs+1]=mac(c.macAddress)end end
   for _,a in ipairs(obj(d.knownInterfaces))do a=obj(a);if mac(a.macAddress)then macs[#macs+1]=mac(a.macAddress)end end
@@ -23,24 +23,33 @@ function M.linksys(devices,backhaul,at)
  for _,d in ipairs(obj(obj(devices.output).devices))do if #out.clients<96 and type(d)=='table'and not d.nodeType then
   local types={};for _,i in ipairs(obj(d.knownInterfaces))do i=obj(i);if mac(i.macAddress)then types[mac(i.macAddress)]=i.interfaceType end end
   for _,c in ipairs(obj(d.connections))do c=obj(c);local m=mac(c.macAddress);local parent=ids[txt(c.parentDeviceID)]
-   if m and parent and parent.online and (types[m]=='Wireless'or types[m]=='Wired')then out.clients[#out.clients+1]={mac=m,parent=parent.id,address=ip(c.ipAddress),name=txt(d.friendlyName),wireless=types[m]=='Wireless',source=out.source}end
+   if m and (not parent or parent.online)and(types[m]=='Wireless'or types[m]=='Wired')then out.clients[#out.clients+1]={mac=m,parent=parent and parent.id or txt(c.parentDeviceID),address=ip(c.ipAddress),name=txt(d.friendlyName),wireless=types[m]=='Wireless',source=out.source}end
   end
  end end
  return out
 end
-function M.asus(nodes,clients,at)
+function M.asus(nodes,clients,at,current)
  local out={nodes={},clients={},at=at,source='ASUS 本机只读客户端表',experimental=true};local ids={}
  for _,d in ipairs(obj(obj(nodes).get_cfg_clientlist))do d=obj(d);local m=mac(d.mac)
   if m and #out.nodes<16 then local n={id=m,mac=m,name=txt(d.alias),addresses=ip(d.ip)and {d.ip}or {},online=d.online=='1'or d.online==1,source=out.source};ids[m]=n;out.nodes[#out.nodes+1]=n end
  end
  -- get_allclientlist is the per-node station snapshot, not the historical name list.
+ if type(obj(clients).get_allclientlist)=='table'then out.valid=true end
  for parent,bands in pairs(obj(obj(clients).get_allclientlist))do local p=ids[mac(parent)or '']
-  if p and p.online then for band,stations in pairs(obj(bands))do
+  if not p or p.online then for band,stations in pairs(obj(bands))do
    if band=='2G'or band=='5G'or band=='5G1'or band=='5G2'or band=='6G'then for key,c in pairs(obj(stations))do
     local m=mac(key);c=obj(c)
-    if m and not ids[m]and #out.clients<96 and c.isOnline~='0'and c.isOnline~=false then out.clients[#out.clients+1]={mac=m,parent=p.id,address=ip(c.ip),name=txt(c.name),wireless=true,band=band,source=out.source}end
+    if m and not ids[m]and #out.clients<96 and c.isOnline~='0'and c.isOnline~=false then out.clients[#out.clients+1]={mac=m,parent=p and p.id or mac(parent),address=ip(c.ip),name=txt(c.name),wireless=true,band=band,source=out.source}end
    end end
   end end
+ end
+ -- The current client list can identify medium even without an AiMesh parent.
+ -- Require an explicit online bit and a numeric interface value. Historical
+ -- names, missing flags and an absent wireless row are not wired evidence.
+ local rows=obj(obj(current).get_clientlist);if type(obj(current).get_clientlist)=='table'then out.valid=true end
+ for key,c in pairs(rows)do c=obj(c);local m=mac(c.mac)or mac(key);local online=c.isOnline=='1'or c.isOnline==1 or c.online=='1'or c.online==1
+  local wl=tonumber(c.isWL or c.wireless)
+  if m and online and wl and wl>=0 and wl<=16 and wl%1==0 and not ids[m]and #out.clients<192 then out.clients[#out.clients+1]={mac=m,parent=mac(c.amesh_papMac),address=ip(c.ip),name=txt(c.nickName)~=''and txt(c.nickName)or txt(c.name),wireless=wl>0,source=out.source}end
  end
  return out
 end

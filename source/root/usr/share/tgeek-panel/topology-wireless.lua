@@ -1,0 +1,108 @@
+-- Terminal medium and forwarding parent are independent observations.
+local M={}
+local function list(v)return type(v)=='table'and v or {}end
+local function text(v)return type(v)=='string'and(v:gsub('[%z\1-\31\127]',' ')):sub(1,96)or ''end
+local function mac(v)
+ if type(v)~='string'then return end
+ v=v:lower():gsub('[.:%-]','');if #v~=12 or not v:match('^%x+$')or v==string.rep('0',12)or tonumber(v:sub(1,2),16)%2==1 then return end
+ return (v:gsub('%x%x','%0:')):sub(1,-2)
+end
+M.mac=mac
+function M.h3c(body,at)
+ local out={at=at,nodes={},clients={},source='H3C SNMP 当前无线关联表',valid=false}
+ if type(body)~='string'or #body>131072 then return out end
+ local base='1.3.6.1.4.1.25506.2.75.3.1.1.1.5.'
+ for line in body:gmatch('[^\r\n]+')do
+  local oid,kind,value=line:match('^%.?([%d.]+)%s*=%s*([%w]+):%s*(%d+)%s*$')
+  if oid and oid:sub(1,#base)==base and(kind=='Unsigned32'or kind=='Gauge32'or kind=='INTEGER')then
+   local bytes={};for n in oid:sub(#base+1):gmatch('%d+')do local v=tonumber(n);if v>255 then bytes={};break end;bytes[#bytes+1]=string.format('%02x',v)end
+   local m=#bytes==6 and mac(table.concat(bytes,':'))
+   if m and #out.clients<96 then out.valid=true;out.clients[#out.clients+1]={mac=m,wireless=true,source=out.source}end
+  end
+ end
+ return out
+end
+function M.cli(body,at,flavor)
+ local out={at=at,nodes={},clients={},source=flavor=='h3c'and 'H3C 当前无线客户端查询'or '锐捷当前无线客户端查询',valid=false}
+ if type(body)~='string'or #body>131072 then return out end
+ local header=false
+ for line in body:gmatch('[^\r\n]+')do
+  local low=line:lower()
+  if flavor=='h3c'and low:find('mac',1,true)and(low:find('state',1,true)or low:find('ap name',1,true))or flavor~='h3c'and low:find('sta mac',1,true)and low:find('wlan',1,true)then header=true;out.valid=true
+  elseif header then
+   local first,rest=line:match('^%s*(%S+)%s+(.+)$');local m=mac(first)
+   local bad=low:find('offline',1,true)or low:find('disassoc',1,true)or low:find('failed',1,true)
+   if m and not bad and #out.clients<96 then
+    -- H3C table rows with explicit state must be current, not probing/logged
+    -- history. Ruijie's show ac-config client is the current client table.
+    local running=flavor~='h3c'or low:match('%f[%a]running%f[%A]')or low:match('%f[%a]online%f[%A]')or low:match('%f[%a]run%f[%A]')
+    if running then out.clients[#out.clients+1]={mac=m,wireless=true,source=out.source}end
+   end
+  end
+ end
+ return out
+end
+function M.merge(out,snapshots,diagnostics)
+ local map,macs,infrastructure,clientCount={},{},{},0;for _,n in ipairs(out.nodes)do map[n.id]=n;local m=mac(n.info.mac);if n.kind=='client'then clientCount=clientCount+1 end;if m and n.kind=='client'then macs[m]=macs[m]or {};macs[m][#macs[m]+1]=n elseif m then infrastructure[m]=true end end
+ local observations,valid={},0
+ local function observe(m,wireless,source,at,parent,band,address,label)
+  if not m or type(wireless)~='boolean'then return end
+  observations[m]=observations[m]or {};observations[m][#observations[m]+1]={wireless=wireless,source=text(source),at=at,parent=parent,band=text(band),address=type(address)=='string'and #address<=45 and address:match('^[%x.:]+$')and address or nil,label=text(label)}
+ end
+ for _,n in ipairs(out.nodes)do if n.kind=='client'and n.link=='wireless'then
+  local localAssociation=false;for _,source in ipairs(list(n.info.sources))do if source=='HOSTAPD'then localAssociation=true end end
+  if localAssociation then observe(mac(n.info.mac),true,'本机 hostapd 当前关联',out.sampled_at,n.parent,n.info.band)end
+ end end
+ for _,s in ipairs(list(snapshots))do s=list(s);if type(s.at)=='number'and s.at<=out.sampled_at and out.sampled_at-s.at<=90 and(s.valid==true or #list(s.clients)>0)then
+  valid=valid+1;local parents={}
+  for _,a in ipairs(list(s.nodes))do if a.online and mac(a.mac)then
+   local matches={};for _,n in ipairs(out.nodes)do if n.kind=='wifi'and mac(n.info.mac)==mac(a.mac)then matches[#matches+1]=n end end
+   if #matches==1 then parents[a.id]=matches[1].id end
+  end end
+  for _,c in ipairs(list(s.clients))do observe(mac(c.mac),c.wireless,c.source or s.source,s.at,parents[c.parent],c.band,c.address,c.name)end
+ end end
+ local function add(n)if #out.nodes>=192 then out.partial=true;return end;out.nodes[#out.nodes+1]=n;map[n.id]=n;return n end
+ for m,rows in pairs(observations)do
+  local existing=macs[m]or {};local n=#existing==1 and existing[1]
+  if #existing==0 and not infrastructure[m]then
+   if clientCount<96 then local c=rows[1];n=add({id='client:'..m,parent='router',kind='client',label=c.label~=''and c.label or c.address or m,state='sampled',link='reachability',evidence='无线采集来源当前终端；转发父级待定位',info={mac=m,addresses=c.address and {c.address}or {},sources={}}});if n then clientCount=clientCount+1 end
+   else out.partial=true end
+  end
+  if n then
+   local types,parents,sources={},{},{};local at=0;local band
+   for _,r in ipairs(rows)do types[r.wireless and 'wireless'or 'wired']=true;sources[r.source]=true;if r.parent then parents[r.parent]=true end;at=math.max(at,r.at);if r.band~=''then band=r.band end end
+   local medium=types.wireless and types.wired and 'unknown'or types.wireless and 'wireless'or 'wired'
+   local ss={};for s in pairs(sources)do ss[#ss+1]=s end;table.sort(ss)
+   n.info.connection_medium=medium;n.info.medium_at=at;n.info.medium_sources=ss;n.info.medium_conflict=types.wireless and types.wired or nil;n.info.band=band or n.info.band
+   if medium=='unknown'then n.link='reachability';n.info.ap_association=nil end
+   local parent,pc=nil,0;for p in pairs(parents)do parent=p;pc=pc+1 end
+   if medium~='unknown'and pc==1 and map[parent]and parent~=n.id then
+    n.parent=parent;n.link=medium=='wireless'and 'wireless'or 'learned';n.info.ap_association=true;n.info.association_at=at;n.info.attachment_pending=nil;n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil
+    n.evidence='当前客户端 MAC 与接入方式、唯一 AP 父级分别匹配；'..table.concat(ss,' / ')
+   elseif medium=='wireless'and not n.info.ap_association then
+    local p=n.parent;local cursor=map[p];local seen={}
+    while cursor and not seen[cursor.id]do seen[cursor.id]=true;if cursor.kind=='group'and cursor.parent=='router'and not cursor.info.medium_group then p='router';break end;cursor=map[cursor.parent]end
+    if not map[p]or p=='router'then
+     -- A wireless source alone does not locate an AP or LAN. Keep the node
+     -- visible in an explicitly logical, unlocated wireless group.
+     p='router'
+    end
+    if map[p]and map[p].info.medium_group then p=map[p].parent end
+    local id='group:wifi:'..p
+    if not map[id]then add({id=id,parent=p,kind='group',label='无线终端 · AP待定位',state='sampled',link='reachability',evidence='仅汇总当前无线关联；不是已识别的 AP 或物理直连',info={medium_group=true}})end
+    if map[id]then n.parent=id;n.link='wireless';n.info.medium_ap_pending=true end
+   end
+  end
+ end
+ out.counts.medium_wireless=0;out.counts.medium_wired=0;out.counts.medium_unknown=0
+ for _,n in ipairs(out.nodes)do if n.kind=='client'then
+  local medium=n.info.connection_medium;if medium~='wireless'and medium~='wired'then medium='unknown'end;n.info.connection_medium=medium
+  out.counts['medium_'..medium]=out.counts['medium_'..medium]+1
+  local p=n;local seen={};local backhaul=false
+  while p and not seen[p.id]do seen[p.id]=true;if p.info.backhaul and p.link=='wireless'then backhaul=true end;p=map[p.parent]end
+  n.info.wireless_path=medium=='wireless'and 'terminal'or backhaul and 'backhaul'or nil
+ end end
+ out.wireless={valid_sources=valid,targets=list(diagnostics),state=valid>0 and 'readable'or 'unavailable'}
+ return out
+end
+return M

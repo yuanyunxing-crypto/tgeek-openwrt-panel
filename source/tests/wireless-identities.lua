@@ -1,0 +1,33 @@
+local root=arg[1]or 'root/usr/share/tgeek-panel/'
+local w=dofile(root..'topology-wireless.lua');local ap=dofile(root..'topology-ap.lua')
+local function get(o,id)for _,n in ipairs(o.nodes)do if n.id==id then return n end end end
+local function base()
+ return {sampled_at=1000,capabilities={},counts={},nodes={{id='router',kind='router',info={}},{id='port',parent='router',kind='switch_port',info={}},{id='shared',parent='port',kind='group',info={shared_downstream=true}},
+ {id='a',parent='shared',kind='client',link='learned',info={mac='02:00:00:00:00:01',switch_port='port'}},
+ {id='b',parent='shared',kind='client',link='learned',info={mac='02:00:00:00:00:02',switch_port='port'}},
+ {id='c',parent='shared',kind='client',link='learned',info={mac='02:00:00:00:00:03',switch_port='port'}}}}
+end
+local function snapshot(rows,at)return {at=at or 1000,source='fixture current table',valid=true,nodes={},clients=rows}end
+local s=snapshot({{mac='02:00:00:00:00:01',wireless=true},{mac='02:00:00:00:00:02',wireless=false}})
+local o=w.merge(base(),{s});assert(get(o,'a').info.connection_medium=='wireless'and get(o,'a').link=='wireless'and get(o,'a').info.medium_ap_pending)
+assert(get(o,'b').info.connection_medium=='wired'and get(o,'b').parent=='shared')
+assert(get(o,'c').info.connection_medium=='unknown','absence from wireless table is not wired evidence')
+assert(o.counts.medium_wireless==1 and o.counts.medium_wired==1 and o.counts.medium_unknown==1)
+assert(not get(o,'a').info.ap_association,'wireless identity does not pretend to identify a particular AP')
+o=w.merge(base(),{s,snapshot({{mac='02:00:00:00:00:01',wireless=false}})});assert(get(o,'a').info.connection_medium=='unknown'and get(o,'a').info.medium_conflict)
+o=w.merge(base(),{snapshot({{mac='02:00:00:00:00:01',wireless=true}},800)});assert(get(o,'a').info.connection_medium=='unknown')
+o=base();o.nodes[#o.nodes+1]={id='ap',parent='router',kind='wifi',link='wireless',info={mac='02:00:00:00:aa:01',backhaul=true}}
+s=snapshot({{mac='02:00:00:00:00:01',wireless=false,parent='node'}});s.nodes={{id='node',mac='02:00:00:00:aa:01',online=true}}
+o=w.merge(o,{s});assert(get(o,'a').parent=='ap'and get(o,'a').info.connection_medium=='wired'and get(o,'a').info.wireless_path=='backhaul')
+o=base();o.nodes[#o.nodes+1]={id='self-port',kind='port',parent='router',info={mac='02:00:00:00:ff:01'}};o=w.merge(o,{snapshot({{mac='02:00:00:00:ff:01',wireless=false}})});assert(not get(o,'client:02:00:00:00:ff:01'),'do not clone router interfaces as terminals')
+local links=ap.linksys({result='OK',output={devices={{deviceID='station',friendlyName='station',connections={{macAddress='02:00:00:00:00:01',parentDeviceID='unavailable-node'}},knownInterfaces={{macAddress='02:00:00:00:00:01',interfaceType='Wireless'}}},{deviceID='offline',connections={},knownInterfaces={{macAddress='02:00:00:00:00:02',interfaceType='Wireless'}}}}}},{},1000)
+assert(#links.nodes==0 and #links.clients==1 and links.valid,'Linksys medium survives an absent Mesh-node record; historical interface list alone is excluded')
+local asus=ap.asus({}, {get_allclientlist={['02:00:00:00:aa:01']={['5G']={['02:00:00:00:00:01']={isOnline='1'}}}}},1000,{get_clientlist={['02:00:00:00:00:02']={mac='02:00:00:00:00:02',isOnline='1',isWL='0'},['02:00:00:00:00:03']={mac='02:00:00:00:00:03',isOnline='0',isWL='2'}}})
+assert(asus.valid and #asus.clients==2,'ASUS current medium survives missing AiMesh identities; offline clients excluded')
+o=w.merge(base(),{asus});assert(get(o,'a').info.connection_medium=='wireless'and get(o,'b').info.connection_medium=='wired'and get(o,'c').info.connection_medium=='unknown')
+local h=w.h3c('.1.3.6.1.4.1.25506.2.75.3.1.1.1.5.2.0.0.0.0.1 = Unsigned32: 0\n.1.3.6.1.4.1.25506.2.75.3.1.1.1.5.255.0.0.0.0.1 = Unsigned32: 3\n',1000)
+assert(h.valid and #h.clients==1 and h.clients[1].mac=='02:00:00:00:00:01')
+local r=w.cli('STA MAC        IPV4 Address   AP     Wlan Vlan Status\n0200.0000.0001 10.99.0.2 ap-A 1 23 Run\n0200.0000.0002 10.99.0.3 ap-A 1 23 Offline\n',1000,'ruijie');assert(r.valid and #r.clients==1)
+h=w.cli('MAC Address BSSID AID State PS Mode\n0200-0000-0001 0200-0000-aa01 1 Running Active\n0200-0000-0002 0200-0000-aa01 2 Offline Active\n',1000,'h3c');assert(h.valid and #h.clients==1)
+assert(not w.cli('login failed\n0200.0000.0001\n',1000,'ruijie').valid)
+print('PASS: wireless/wired/unknown identity independent of AP location, conflicts/expiry, current Linksys/ASUS records without parents, H3C association OID, bounded Ruijie/H3C current rows, Mesh backhaul separate from terminal medium, and no router-MAC clones')

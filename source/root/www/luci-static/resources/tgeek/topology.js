@@ -2,10 +2,16 @@
 'require baseclass';
 'require fs';
 'require poll';
+'require tgeek.wireless as wireless';
 
 const arr=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
 const text=v=>typeof v==='string'?v.slice(0,240):'';
 const records=v=>arr(v).filter(x=>typeof x==='object'&&!Array.isArray(x));
+function mediumInfo(n,now=Date.now()/1000){
+ const i=n.info||{},at=i.medium_at,stale=Number.isFinite(at)&&(at>now||now-at>90);
+ const state=!stale&&['wireless','wired'].includes(i.connection_medium)?i.connection_medium:'unknown';
+ return {state,label:state==='wireless'?'无线接入':state==='wired'?'有线接入':'接入待辨',color:state==='wireless'?'#437ac2':state==='wired'?'#3e9272':'#8591a2',stale};
+}
 const kinds={hypervisor:'PVE 同机物理主机',vm_router:'OpenWrt 虚拟机',vm:'虚拟机 / LXC',vm_nic:'虚拟网卡',host_bridge:'PVE 虚拟网桥',host_vlan:'PVE VLAN',host_port:'PVE 物理网口',host_interface:'PVE 主机接口',docker_service:'Docker 逻辑组件',upstream:'互联网 / 上联网络',docker_network:'Docker 网络',container:'Docker 容器端点',switch_vlan:'交换机 VLAN',switch:'交换机',switch_port:'交换机接口',router:'路由器',bridge:'本机网桥',vlan:'VLAN',port:'网络端口',interface:'逻辑接口',virtual:'虚拟接口',tunnel:'隧道接口',wifi:'无线 AP',network_device:'LLDP 邻居',client:'终端',group:'自动发现分组'};
 const states={route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
 const internetStates={online:'外网检测已连通',failed:'外网检测未成功',unavailable:'外网检测不可用',no_address:'缺少可用源地址',pending:'等待后续检测',not_checked:'外网尚未检测',link_down:'接口未连接',no_route:'未发现默认路由',stale:'外网检测已过期'};
@@ -136,7 +142,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   if(n.kind==='switch'&&n.state==='unavailable')unlocated.add(n.id);
   if(n.kind==='switch_port'&&!attachedPorts.has(n.id)&&!nodes.some(c=>c.parent===n.id))idlePorts.add(n.id);
   if(!logicalView&&n.kind==='switch_vlan')suppressed.add(n.id);
-  if(n.kind==='group'&&n.parent==='router')unlocated.add(n.id);
+  if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group)unlocated.add(n.id);
   if(!showVirtual&&!q&&(n.kind==='virtual'||!logicalView&&['tunnel','docker_network','container'].includes(n.kind)))suppressed.add(n.id);
  }
  for(let i=0;i<32;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
@@ -231,9 +237,11 @@ return baseclass.extend({
   this.fullscreenButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>this.toggleFullscreen()},'全屏查看');
   this.foldButton=E('button',{class:'cbi-button',click:()=>{this.hideClients=!this.hideClients;this.foldButton.textContent=this.hideClients?'展开终端':'收起终端';this.draw(true);}},'收起终端');
   this.internetButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',title:'开启后每分钟向 Cloudflare/ipify 发起指定 WAN 的 HTTPS 检测，并向 RIPEstat 查询地址归属；页面隐藏、折叠或暂停时停止。',click:()=>{this.internetEnabled=!this.internetEnabled;this.internetButton.setAttribute('aria-pressed',String(this.internetEnabled));this.internetButton.textContent=this.internetEnabled?'停止联网检测':'联网检测';if(this.internetEnabled)this.checkInternet();}},'联网检测');
+  this.wirelessButton=E('button',{class:'cbi-button',type:'button',click:()=>wireless.open(this.data,()=>{this.lastAttempt=0;return this.refresh();})},'无线识别');
+  this.mediumSummary=E('small',{class:'tgeek-nettop-legend'});
   this.content=E('div',{class:'tgeek-nettop-content'},[
-   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新'),this.internetButton]),
-   this.message,this.viewport,this.detail,
+   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新'),this.internetButton,this.wirelessButton]),
+   this.message,this.mediumSummary,this.viewport,this.detail,
    E('small',{class:'tgeek-nettop-legend'},'实线：本机接口归属、LLDP 或动态端口下游；点线：无线关联；虚线：网段/管理接入推测。加深线条表示该接口采样有流量；端口下游不等于终端物理直连。'),
    E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.1-Install.md#switch',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
   this.details=E('details',{open:''},[this.heading=E('summary',{},'网络拓扑 · 自动发现'),this.content]);
@@ -352,6 +360,9 @@ return baseclass.extend({
   if(this.data&&this.data.pve&&text(this.data.pve.reason))this.message.textContent+=' · PVE：'+text(this.data.pve.reason);
   if(expired){this.viewport.replaceChildren(E('p',{},this.busy?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
   const nodes=normalizeNodes(this.data).map(n=>arr(n.info.internet_links).length?{...n,info:{...n.info,internet_links:internetLinks(n.info,this.internetData)}}:n);
+  const media={wireless:0,wired:0,unknown:0};for(const n of nodes)if(n.kind==='client')media[mediumInfo(n).state]++;
+  const sources=Number(this.data.wireless?.valid_sources)||0;
+  this.mediumSummary.textContent='终端接入：无线 '+media.wireless+' · 有线 '+media.wired+' · 待辨 '+media.unknown+'；'+(sources?'当前可读无线来源 '+sources+' 个':'尚未取得远端当前关联表，可在“无线识别”中接入主 Mesh / AC')+'。无线接入与 Mesh 回程分别判断。';
   for(const n of nodes)if(!this.order.has(n.id))this.order.set(n.id,this.nextOrder++);
   if(this.order.size>2048){const ids=new Set(nodes.map(n=>n.id));for(const id of this.order.keys())if(!ids.has(id))this.order.delete(id);}
   const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
@@ -384,6 +395,7 @@ return baseclass.extend({
    g.appendChild(svg('rect',{x:0,y:0,width:128,height:82,rx:9,fill:'#fff',stroke:this.selected===n.id?'#2f5496':'#e0e7f0','stroke-width':this.selected===n.id?2:1}));
    const net=n.kind==='upstream'&&arr(n.info.internet_links).length?internetSummary(n.info):null;
    const icon=svg('g',{transform:net?'translate(54 3) scale(.62)':'translate(48 6)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.device_type||'device'):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
+   if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.state==='wireless'?'Wi-Fi':medium.state==='wired'?'有线':'待辨']));}
    const color=net?net.color:['local','up','associated','sampled'].includes(n.state)?'#4fa77b':n.state==='recent'||n.state==='neighbor'?'#669bd3':'#aeb7c3';
    g.appendChild(svg('circle',{cx:108,cy:12,r:4,fill:color}));
    if(net){
@@ -421,6 +433,13 @@ return baseclass.extend({
   const i=n.info;
   const info=[E('strong',{},n.label),E('span',{},(kinds[n.kind]||'设备')+' · '+(n.kind==='upstream'&&arr(i.internet_links).length?internetSummary(i).status:states[n.state]||states.unknown)),E('span',{},'依据：'+(text(n.evidence)||'未提供'))];
   if(i.attachment_pending)info.push(E('span',{},'临时归集：仅同 LAN，交换机端口与有线/无线尚未定位；后续真实采集自动覆盖'));
+  if(n.kind==='client'){
+   const medium=mediumInfo(n);info.push(E('span',{},'终端接入：'+medium.label+(medium.stale?' · 关联记录已过期':i.medium_conflict?' · 当前来源存在有线/无线冲突':'')));
+   info.push(E('span',{},'接入依据：'+(arr(i.medium_sources).map(text).join(' / ')||'缺少当前客户端关联记录；FDB/ARP 不足以判断无线或有线')));
+   if(Number.isFinite(i.medium_at))info.push(E('span',{},'接入采样：'+new Date(i.medium_at*1000).toLocaleString()));
+   if(i.medium_ap_pending)info.push(E('span',{},'已观测无线接入；具体 AP 待定位，保留已知转发表路径。'));
+   if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
+  }
   if(i.pve_vm)info.push(E('span',{},'PVE 同机设备 · VMID '+(Number(i.vmid)||'')+'；宿主网桥关系单独展示'));
   if(i.pve_bridge)info.push(E('span',{},'PVE 接入：'+text(i.pve_net)+' → '+text(i.pve_bridge)+(i.pve_vlan?' · VLAN '+i.pve_vlan:'')));
   if(n.id==='router'&&this.data.pve){const p=this.data.pve;info.push(E('span',{},'PVE 自动匹配：'+text(p.reason)+(Number.isFinite(p.config_age)?'；配置快照年龄 '+p.config_age+' 秒':'')));}

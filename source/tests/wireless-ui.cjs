@@ -1,0 +1,10 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const source=fs.readFileSync('root/www/luci-static/resources/tgeek/topology.js','utf8');
+const {mediumInfo,normalizeNodes,layoutNodes}=new Function(source.slice(0,source.indexOf('return baseclass.extend'))+'return {mediumInfo,normalizeNodes,layoutNodes};')();
+for(const kind of ['wireless','wired','unknown'])assert.equal(mediumInfo({info:{connection_medium:kind,medium_at:1000}},1020).state,kind);
+assert.equal(mediumInfo({info:{connection_medium:'wireless',medium_at:1000}},1100).state,'unknown');
+assert.equal(mediumInfo({info:{connection_medium:'wired',medium_at:1100}},1000).state,'unknown');
+const data={nodes:[{id:'router',kind:'router'},{id:'port',parent:'router',kind:'switch_port'},{id:'ap',parent:'port',kind:'wifi'},{id:'wifi-group',parent:'ap',kind:'group',info:{medium_group:true}},{id:'station',parent:'wifi-group',kind:'client',link:'wireless',info:{connection_medium:'wireless',medium_at:1000,switch_port:'port',logical_vlan_parent:'vlan'}},{id:'vlan',parent:'port',kind:'switch_vlan'},{id:'root-wifi',parent:'router',kind:'group',info:{medium_group:true}},{id:'unlocated-station',parent:'root-wifi',kind:'client',link:'wireless'}]};
+for(const logical of [true,false]){const l=layoutNodes(normalizeNodes(data),'',false,new Map(),1400,false,logical);assert.equal(l.map.get('station').parent,'wifi-group');assert.ok(l.map.get('station').y>l.map.get('wifi-group').y);assert.ok(l.map.has('unlocated-station'),'positively observed wireless identity is visible even without AP/LAN location');}
+assert.ok(source.includes("'无线识别'"));assert.ok(source.includes('this.wirelessButton]'));assert.ok(!source.includes('innerHTML'));
+console.log('PASS: three visible access states and source expiry, AP/FDB hierarchy retained in both projections, positive wireless group visible without location, configuration entry and text-only rendering; geometry simulation');

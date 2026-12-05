@@ -5,6 +5,9 @@
       "ubus": {
         "file": [
           "exec"
+        ],
+        "tgeek.wireless": [
+          "status"
         ]
       },
       "file": {
@@ -25,6 +28,17 @@
         ],
         "/usr/libexec/tgeek-panel-internet": [
           "exec"
+        ]
+      }
+    }
+  },
+  "tgeek-wireless-settings": {
+    "description": "Manage TGEEK-owned read-only wireless source credentials only",
+    "write": {
+      "ubus": {
+        "tgeek.wireless": [
+          "save",
+          "remove"
         ]
       }
     }

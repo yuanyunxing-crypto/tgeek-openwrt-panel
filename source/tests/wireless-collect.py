@@ -1,0 +1,99 @@
+"""Actual Lua private settings/RPC/collectors, all network CLIs simulated.
+python3 tests/wireless-collect.py /path/to/lua-with-popen /path/to/dkjson.lua
+"""
+import json,os,pathlib,shutil,subprocess,sys,tempfile
+base=pathlib.Path(__file__).resolve().parents[1];lua=pathlib.Path(sys.argv[1]).resolve();lib=pathlib.Path(sys.argv[2]).resolve()
+def lua_pattern(s):
+ return ''.join('%'+c if c in '^$()%.[]*+-?'else c for c in s)
+with tempfile.TemporaryDirectory()as tmp:
+ p=pathlib.Path(tmp);cfg=p/'cfg';cfg.mkdir();state=p/'state';state.mkdir();binary=p/'bin';binary.mkdir();modules=p/'modules';modules.mkdir();work=state/'work.fixture';work.mkdir()
+ source=base/'root/usr/share/tgeek-panel'
+ for f in ['topology-ap.lua','topology-wireless.lua']:
+  shutil.copy(source/f,modules/f)
+ code=(source/'wireless-config.lua').read_text().replace('/etc/tgeek-panel',str(cfg)).replace('/var/run/tgeek-wireless-admin',str(state/'admin')).replace('/var/run/tgeek-topology/',str(state)+'/')
+ code=code.replace("path:match('^/etc/tgeek%-panel/%.wireless%.[%w]+$')",'path:match('+json.dumps('^'+lua_pattern(str(cfg))+'/%.wireless%.[%w]+$')+')')
+ (modules/'wireless-config.lua').write_text(code)
+ rpc=(base/'root/usr/libexec/rpcd/tgeek.wireless').read_text().replace('/usr/share/tgeek-panel/',str(modules)+'/');(p/'rpc.lua').write_text(rpc)
+ worker=(base/'root/usr/libexec/tgeek-topology-wireless.lua').read_text().replace('/usr/share/tgeek-panel/',str(modules)+'/').replace('/etc/tgeek-panel/',str(cfg)+'/').replace('/var/run/tgeek-topology/',str(state)+'/').replace('^/var/run/tgeek%-topology', '^'+lua_pattern(str(state)))
+ (p/'worker.lua').write_text(worker)
+ shim='local d=dofile('+json.dumps(str(lib))+');package.preload["luci.jsonc"]=function()return {parse=function(s)return d.decode(s)end,stringify=function(v)return d.encode(v)end}end;'
+ env=dict(os.environ,PATH=str(binary)+':'+os.environ['PATH'],TGEEK_FIXTURE_LOG=str(p/'calls.jsonl'))
+ def run(script,args,body=''):
+  code=shim+'arg=dofile('+json.dumps(str(p/'args.lua'))+');dofile('+json.dumps(str(script))+')'
+  (p/'args.lua').write_text('return {'+','.join('['+str(i+1)+']='+json.dumps(v)for i,v in enumerate(args))+'}')
+  r=subprocess.run([str(lua),'-e',code],input=body,capture_output=True,text=True,env=env,umask=0o077)
+  assert r.returncode==0,r.stderr
+  assert 'NEVER_RETURN'not in r.stdout+r.stderr
+  return r.stdout
+ def call(method,data=None):return json.loads(run(p/'rpc.lua',['call',method],json.dumps(data or {})))
+ def calls():return [json.loads(x)for x in(p/'calls.jsonl').read_text().splitlines()]if(p/'calls.jsonl').exists()else []
+ (cfg/'access-points.json').write_text('[]')
+ signature=json.loads(run(p/'rpc.lua',['list']));assert signature['save']['password']==''and signature['save']['port']==32
+ result=call('save',{'address':'10.99.0.10','kind':'http','vendor':'linksys','username':'admin','password':'NEVER_RETURN_PASSWORD','port':80})
+ assert result['targets'][0]['credentials_configured']and 'password'not in json.dumps(result)
+ assert(cfg/'access-points.json').stat().st_mode&0o777==0o600
+ first_revision=json.loads((cfg/'access-points.json').read_text())[0]['revision'];assert len(first_revision)==32
+ result=call('save',{'address':'10.99.0.10','kind':'http','vendor':'linksys','username':'admin','password':'','port':80});assert not result.get('error')
+ saved=json.loads((cfg/'access-points.json').read_text())[0];assert saved['password']=='NEVER_RETURN_PASSWORD'and saved['revision']!=first_revision
+ for field,value in [('address','010.99.0.10'),('address','8.8.8.8'),('address','10.99.0.10;touch /tmp/evil'),('password','bad\nheader')]:
+  data={'address':'10.99.0.10','kind':'http','vendor':'linksys','password':'fixture','port':80};data[field]=value;assert call('save',data).get('error')
+ # The fake curl sees the private config, never credentials in process argv.
+ (binary/'curl').write_text('''#!/usr/bin/env python3
+import json,os,pathlib,sys
+lines=pathlib.Path(sys.argv[-1]).read_text().splitlines();v={};headers=[]
+for line in lines:
+ if ' = 'in line:
+  k,x=line.split(' = ',1);x=json.loads(x)if x.startswith('"')else x;v[k]=x
+  if k=='header':headers.append(x)
+assert 'NEVER_RETURN'not in str(sys.argv)
+with open(os.environ['TGEEK_FIXTURE_LOG'],'a')as f:f.write(json.dumps({'cli':'curl','argv':sys.argv[1:]})+'\\n')
+url=v['url'];data={};raw=None
+if url.endswith('/Main_Login.asp'):raw='<html>ASUS asusrouter login_authorization</html>'
+elif '/JNAP/'in url:
+ action=next(h for h in headers if h.startswith('X-JNAP-Action:'));assert 'Set'not in action and 'Reboot'not in action
+ if 'GetDevices3'in action:data={'result':'OK','output':{'secret':'NEVER_RETURN_RAW','devices':[{'deviceID':'station','friendlyName':'phone','connections':[{'macAddress':'02:00:00:00:00:01','parentDeviceID':'unavailable-ap'}],'knownInterfaces':[{'macAddress':'02:00:00:00:00:01','interfaceType':'Wireless'}]}]}}
+ else:data={'result':'OK','output':{}}
+elif url.endswith('/login.cgi'):data={'asus_token':'NEVER_RETURN_TOKEN'}
+elif 'get_cfg_clientlist()'in str(v):data={'get_cfg_clientlist':[]}
+elif 'get_allclientlist()'in str(v):data={'get_allclientlist':{'02:00:00:00:aa:01':{'5G':{'02:00:00:00:00:02':{'isOnline':'1'}}}}}
+elif 'get_clientlist()'in str(v):data={'get_clientlist':{'02:00:00:00:00:03':{'mac':'02:00:00:00:00:03','isOnline':'1','isWL':'0'}}}
+else:raise AssertionError(url)
+pathlib.Path(v['output']).write_text(raw if raw is not None else json.dumps(data))
+''');(binary/'curl').chmod(0o755)
+ # SNMP credential is available only via a private snmp.conf.
+ (binary/'snmpbulkwalk').write_text('''#!/usr/bin/env python3
+import json,os,pathlib,sys
+assert 'NEVER_RETURN'not in str(sys.argv)
+assert 'NEVER_RETURN_COMMUNITY'in(pathlib.Path(os.environ['SNMPCONFPATH'])/'snmp.conf').read_text()
+with open(os.environ['TGEEK_FIXTURE_LOG'],'a')as f:f.write(json.dumps({'cli':'snmp','argv':sys.argv[1:]})+'\\n')
+print('.1.3.6.1.4.1.25506.2.75.3.1.1.1.5.2.0.0.0.0.4 = Unsigned32: 7')
+''');(binary/'snmpbulkwalk').chmod(0o755)
+ (binary/'ssh').write_text('''#!/usr/bin/env python3
+import json,os,sys
+if sys.argv[1:]==['-V']:print('OpenSSH_fixture');raise SystemExit()
+assert 'NEVER_RETURN'not in str(sys.argv)
+assert sys.argv[-1]in['show ac-config client','display wlan client']
+assert '-oStrictHostKeyChecking=yes'in sys.argv and '-oClearAllForwardings=yes'in sys.argv
+with open(os.environ['TGEEK_FIXTURE_LOG'],'a')as f:f.write(json.dumps({'cli':'ssh','argv':sys.argv[1:]})+'\\n')
+print('STA MAC IPV4 Address AP Wlan Vlan Status')
+print('0200.0000.0005 10.99.0.5 ap 1 23 Run')
+''');(binary/'ssh').chmod(0o755)
+ (cfg/'keys').mkdir();(cfg/'keys'/'ac-key').write_text('NEVER_RETURN_PRIVATE_KEY');(cfg/'keys'/'known_hosts').write_text('fixture-pinned-key')
+ for data in [dict(address='10.99.0.11',kind='http',vendor='auto',username='admin',password='NEVER_RETURN_PASSWORD',port=80),dict(address='10.99.0.12',kind='snmp',community='NEVER_RETURN_COMMUNITY',port=161),dict(address='10.99.0.13',kind='ssh',username='monitor',key_name='ac-key',port=22)]:
+  assert not call('save',data).get('error')
+ run(p/'worker.lua',[str(work),'prepare'])
+ samples=[]
+ for job in sorted(work.glob('wireless-*')):
+  if not job.is_dir():continue
+  run(p/'worker.lua',[str(job),'collect']);sample=json.loads((job/'sample').read_text());samples.append(sample);assert 'NEVER_RETURN'not in(json.dumps(sample));assert sample['valid']
+  assert not(job/'config').exists()and not(job/'curl.conf').exists()and not(job/'snmp.conf').exists()
+ assert len(samples)==4 and any(c.get('wireless')is False for s in samples for c in s['clients'])
+ before=len(calls())
+ shutil.rmtree(work);work.mkdir();run(p/'worker.lua',[str(work),'prepare'])
+ for job in sorted(work.glob('wireless-*')):
+  if job.is_dir():run(p/'worker.lua',[str(job),'collect'])
+ assert len(calls())==before,'minute cache must avoid new login, walk or SSH requests'
+ assert 'NEVER_RETURN'not in json.dumps(calls())
+ target=call('status')['targets'][0];assert not call('remove',{'id':target['id']}).get('error')
+ assert len(call('status')['targets'])==3
+ print('PASS: actual private RPC save/list/remove, 0600 config, secret retention/redaction, revision cache isolation, canonical local targets and injection rejection; actual HTTP/SNMP/SSH workers with simulated CLIs, fixed commands/host-key checks, media without AP location, minute cache and temp cleanup')

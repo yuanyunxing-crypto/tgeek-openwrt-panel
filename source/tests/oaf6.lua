@@ -1,4 +1,4 @@
-local json=dofile('flowmap-open/test-vendor/dkjson.lua')
+local json=dofile(arg[1]or '../flowmap-system/test-vendor/dkjson.lua')
 package.preload['luci.jsonc']=function()return {parse=json.decode,stringify=json.encode} end
 local fixture={devlist={
  {mac='AA:BB',ip='192.0.2.2',hostname='*',nickname='',applist={{id=1002,name='Chat'},{id=1002,name='Chat'}}},
@@ -13,7 +13,7 @@ end
 local result
 io.write=function(value)result=json.decode(value)end
 arg={}
-local helper='overview-oaf163/root/usr/libexec/tgeek-overview-oaf6'
+local helper='root/usr/libexec/tgeek-overview-oaf6'
 dofile(helper)
 assert(calls==1 and result.status=='ok' and #result.list==2)
 assert(result.list[1].appname=='Chat' and result.list[1].ip=='192.0.2.2' and result.list[1].hostname=='')
