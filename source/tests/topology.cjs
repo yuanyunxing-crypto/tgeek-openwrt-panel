@@ -1,8 +1,11 @@
 const fs=require('fs'),assert=require('assert/strict');
 const source=fs.readFileSync(__dirname+'/../root/www/luci-static/resources/tgeek/topology.js','utf8');
 class Node{
- constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.isConnected=true;this.scrollLeft=0;this.scrollTop=0;this.clientWidth=700;this.clientHeight=390;this.events={};this.style={values:{},getPropertyValue(k){return this.values[k]?.value||'';},getPropertyPriority(k){return this.values[k]?.priority||'';},setProperty(k,value,priority=''){this.values[k]={value,priority};},removeProperty(k){delete this.values[k];}};}
+ constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.classList={toggle:(name,on)=>{this[name]=on;}};this.isConnected=true;this.scrollLeft=0;this.scrollTop=0;this.clientWidth=700;this.clientHeight=390;this.events={};this.style={values:{},getPropertyValue(k){return this.values[k]?.value||'';},getPropertyPriority(k){return this.values[k]?.priority||'';},setProperty(k,value,priority=''){this.values[k]={value,priority};},removeProperty(k){delete this.values[k];}};}
  setAttribute(k,v){this.attrs[k]=v;if(k==='open')this.open=true;}
+ hasAttribute(k){return Object.hasOwn(this.attrs,k);}
+ getAttribute(k){return this.attrs[k];}
+ removeAttribute(k){delete this.attrs[k];}
  appendChild(n){if(n&&typeof n==='object'){n.remove?.();n.parentNode=this;}this.children.push(n);return n;}
  insertBefore(n,ref){n.remove?.();const i=this.children.indexOf(ref);assert.ok(i>=0);this.children.splice(i,0,n);n.parentNode=this;return n;}
  remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(x=>x!==this);this.parentNode=null;}}
@@ -17,7 +20,10 @@ const document={body:new Node('body'),events:{},hidden:false,createElementNS:(ns
 let calls=0,callback,failed=false,wait,resize;global.ResizeObserver=class{constructor(fn){resize=fn;}observe(n){this.target=n;}};
 const snapshot={status:'ok',sampled_at:Date.now()/1000,capabilities:{remote_snmp:true},nodes:[null,{id:'router',label:'router',kind:'router'},{id:'s',parent:'router',kind:'switch',label:'<script>bad</script>',info:{addresses:['192.0.2.10']}},{id:'p',parent:'s',label:'port',kind:'switch_port'},{id:'c',parent:'p',label:'laptop',kind:'client',info:{mac:'02:00:00:00:00:01',addresses:['192.0.2.2']}}]};
 const api={exec:async(path,args)=>{calls++;assert.equal(path,'/usr/libexec/tgeek-panel-topology');assert.deepEqual(args,[]);if(wait)await wait;if(failed)throw Error('failure');return {code:0,stdout:JSON.stringify(snapshot)};}};
-const {normalizeNodes,layoutNodes}=new Function(source.slice(0,source.indexOf('return baseclass.extend'))+'return {normalizeNodes,layoutNodes};')();
+const {normalizeNodes,layoutNodes,clientCardAddress}=new Function(source.slice(0,source.indexOf('return baseclass.extend'))+'return {normalizeNodes,layoutNodes,clientCardAddress};')();
+assert.equal(clientCardAddress({kind:'client',label:'camera',info:{addresses:['fe80::1','192.168.2.9']}}),'192.168.2.9');
+assert.equal(clientCardAddress({kind:'client',label:'192.168.2.9',info:{addresses:['192.168.2.9']}}),'');
+assert.equal(clientCardAddress({kind:'client',label:'camera',info:{addresses:['fe80::1','fd00::1']}}),'fd00::1');
 const nodes=normalizeNodes({nodes:[null,{id:'x',parent:'y'},{id:'y',parent:'x'},{id:'z',parent:'absent'}]});
 const l=layoutNodes(nodes,'',false,new Map());assert.equal(l.nodes.length,4);assert.equal(l.map.get('z').parent,'router');
 const clean=normalizeNodes(snapshot),order=new Map(clean.map((n,i)=>[n.id,i]));assert.equal(layoutNodes(clean,'192.0.2.2',false,order).nodes.length,4);assert.equal(layoutNodes(clean,'',true,order).nodes.length,3);
@@ -48,6 +54,7 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  const saved=new Set(),custom=new Map();
  component.cameraRpc=async method=>method==='labels'
   ?async macs=>({ok:true,devices:macs.split(',').map(mac=>({mac,camera:saved.has(mac),...custom.get(mac)}))})
+  :method==='set_label'?async(mac,label,icon)=>{custom.set(mac,{label,icon});return {mac,label,icon};}
   :async(mac,enabled)=>{if(enabled)saved.add(mac);else saved.delete(mac);return {mac,enabled};};
  await component.loadCameraLabels();
  component.selected='c';component.showDetail();
@@ -84,8 +91,26 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  document.body.style.setProperty('overflow','auto','important');component.viewport.scrollTop=90;component.viewport.scrollLeft=25;component.zoom=.85;component.autoFit=false;
  component.toggleFullscreen();const firstShell=component.fullscreenShell;
  assert.equal(root.parentNode,firstShell);assert.equal(firstShell.open,true);assert.equal(component.fullscreenButton.textContent,'退出全屏');assert.equal(document.body.style.getPropertyValue('overflow'),'hidden');
- assert.equal(component.viewport.scrollTop,90);assert.equal(component.viewport.scrollLeft,25);assert.equal(component.zoom,.85);
- component.draw(false);assert.equal(root.parentNode,firstShell);assert.equal(component.viewport.scrollTop,90);
+ assert.equal(component.viewport.scrollTop,0);assert.equal(component.viewport.scrollLeft,0);assert.ok(component.zoom>=.5&&component.zoom<=.7);
+ component.scale(.15);assert.ok(component.zoom>.6);component.fit();assert.ok(component.zoom<=.7);
+ component.draw(false);assert.equal(root.parentNode,firstShell);assert.equal(component.viewport.scrollTop,0);
+ assert.equal(component.fullscreenTools.getAttribute('aria-expanded'),'false');
+ component.fullscreenTools.attrs.click();assert.equal(component.content['tgeek-nettop-tools-open'],true);
+ component.openNodePopup();assert.equal(component.detail.parentNode,component.popupPanel);
+ assert.equal(document.activeElement,component.detailClose);
+ const editor=component.popupEditor;
+ const fields=editor.children.filter(n=>n.tag==='p').slice(1,3).map(row=>row.children[0].children[1]);
+ fields[0].value='Office camera';fields[1].value='camera';
+ component.draw(false);assert.equal(component.popupEditor,editor,'refresh retains draft input');
+ await editor.children.find(n=>n.tag==='button').attrs.click();
+ assert.deepEqual(custom.get('02:00:00:00:00:01'),{label:'Office camera',icon:'camera'});
+ assert.equal(component.layout.map.get('c').label,'Office camera');
+ await labelButton().attrs.click();
+ assert.equal(component.layout.map.get('c').info.manual_camera,true);
+ assert.equal(component.fullscreenShell,firstShell);
+ document.events.keydown({key:'Escape',preventDefault(){}});
+ assert.equal(component.fullscreenShell,firstShell);assert.equal(component.detail.parentNode,component.content);
+ assert.equal(component.nodePopup.hasAttribute('hidden'),true);
  let prevented=false;document.events.keydown({key:'Escape',preventDefault(){prevented=true;}});assert.ok(prevented);assert.equal(root.parentNode,host);assert.equal(component.fullscreenShell,null);assert.equal(document.body.style.getPropertyPriority('overflow'),'important');assert.equal(document.body.style.getPropertyValue('overflow'),'auto');
  component.toggleFullscreen();const secondShell=component.fullscreenShell;firstShell.events.close();assert.equal(component.fullscreenShell,secondShell,'delayed old close event must not close a new fullscreen session');secondShell.close();assert.equal(root.parentNode,host);
  const modalMethod=Node.prototype.showModal;Node.prototype.showModal=null;component.toggleFullscreen();assert.equal(component.fullscreenShell.attrs['aria-modal'],'true');assert.equal(component.fullscreenShell.attrs.open,'');component.toggleFullscreen();Node.prototype.showModal=modalMethod;

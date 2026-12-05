@@ -16,7 +16,7 @@ for(const [width,height]of [[360,400],[390,600],[768,680],[950,450],[1380,660],[
  const relationships=l=>l.nodes.map(n=>[n.id,n.parent,n.link,n.edgeHidden]).sort();
  assert.deepEqual(relationships(layout),relationships(baseline.layout),'preserves displayed relationships at '+width);
  for(const [i,a] of layout.nodes.entries())for(const b of layout.nodes.slice(i+1)){
-  assert.ok(Math.abs(a.x-b.x)>=128||Math.abs(a.y-b.y)>=82,'cards do not overlap at '+width);
+  assert.ok(Math.abs(a.x-b.x)>=112||Math.abs(a.y-b.y)>=68,'cards do not overlap at '+width);
  }
  if(width===390){
   assert.ok(columns(layout)>columns(baseline.layout),'mobile puts some sibling terminals side by side');

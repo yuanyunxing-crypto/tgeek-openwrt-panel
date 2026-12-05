@@ -212,6 +212,14 @@ function projectNodes(input,logicalView){
  }
  return nodes;
 }
+function clientCardAddress(node){
+ if(node.kind!=='client')return '';
+ const addresses=arr(node.info.addresses).map(text).filter(Boolean);
+ if(addresses.includes(node.label))return '';
+ return addresses.find(address=>/^\d+(?:\.\d+){3}$/.test(address))
+  ||addresses.find(address=>address.includes(':')&&!/^fe80:/i.test(address))||addresses[0]||'';
+}
+const cardWidth=112,cardHeight=68,cardTop=26;
 function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false){
  const nodes=projectNodes(input,logicalView),map=new Map(nodes.map(n=>[n.id,n])),keep=new Set(['router']);
  const attachedPorts=new Set(nodes.flatMap(n=>records(n.info.local_attachments).map(a=>a.switch_port)));
@@ -252,7 +260,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   siblings.sort((x,y)=>(kind==='wan_group'?Number(x.kind==='upstream')-Number(y.kind==='upstream'):
    id==='router'||pve?rank(x,pve)-rank(y,pve):0)||(order.get(x.id)||0)-(order.get(y.id)||0));
  }
- const pitch=136,gutter=14,levelStep=96,rowGap=14,weights=new Map();
+ const pitch=cardWidth+8,gutter=12,levelStep=cardHeight+12,rowGap=12,weights=new Map();
  function count(n,seen=new Set()){
   if(seen.has(n.id))return 0;
   seen.add(n.id);
@@ -264,7 +272,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  count(root);
  function measure(n,budget){
   const source=children.get(n.id)||[];
-  if(!source.length)return {n,rows:[],width:pitch,height:82};
+  if(!source.length)return {n,rows:[],width:pitch,height:cardHeight};
   const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
   const bareRouter=logicalView&&n===root&&n.kind==='router'&&
    source.some(child=>child.info.role==='uplink'||child.kind==='docker_service'||child.kind==='tunnel');
@@ -334,8 +342,8 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  }
  const tree=measure(root,Math.max(pitch+gutter,availableWidth-40)),positioned=new Map();
  function place(box,left,top,parent){
-  const n={...box.n,x:left+box.width/2,y:top+41,zone:'main'};
-  if(parent&&parent.wrap){const bus=parent.left+6,join=n.y-43;n.edge='M '+parent.x+' '+(parent.y+49)+' L '+bus+' '+(parent.y+49)+' L '+bus+' '+join+' L '+n.x+' '+join+' L '+n.x+' '+(n.y-33);}
+  const n={...box.n,x:left+box.width/2,y:top+cardTop,zone:'main'};
+  if(parent&&parent.wrap){const bus=parent.left+6,join=n.y-cardTop-9;n.edge='M '+parent.x+' '+(parent.y+cardHeight-cardTop)+' L '+bus+' '+(parent.y+cardHeight-cardTop)+' L '+bus+' '+join+' L '+n.x+' '+join+' L '+n.x+' '+(n.y-cardTop);}
   positioned.set(n.id,n);
   let rowTop=top+levelStep;
   const inset=box.wrap?gutter:0;
@@ -401,26 +409,38 @@ return baseclass.extend({
   if(this.root)return this.root;
   this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
   this.cameraLabels=new Set();this.deviceLabels={};this.cameraReady=false;this.cameraEditing=false;
-  this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{'role':'status'});this.zoomLabel=E('span',{},'100%');
+  this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{class:'tgeek-nettop-status',role:'status'});this.zoomLabel=E('span',{},'100%');
   this.search=E('input',{type:'search',placeholder:'搜索名称、IP、MAC','aria-label':'搜索拓扑设备',input:e=>{this.query=e.target.value;this.draw(true);}});
   this.pauseButton=E('button',{class:'cbi-button',click:()=>{this.paused=!this.paused;this.pauseButton.textContent=this.paused?'恢复刷新':'暂停刷新';}},'暂停刷新');
   this.modeButton=E('button',{class:'cbi-button',type:'button',click:()=>{this.logicalView=!this.logicalView;this.modeButton.textContent=this.logicalView?'查看物理接口图':'查看逻辑接入图';this.draw(true);}},'查看物理接口图');
   this.virtualButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>{this.showVirtual=!this.showVirtual;this.virtualButton.textContent=this.showVirtual?'收起虚拟接口':'显示虚拟接口';this.virtualButton.setAttribute('aria-pressed',String(this.showVirtual));this.draw(true);}},'显示虚拟接口');
-  this.fullscreenButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>this.toggleFullscreen()},'全屏查看');
+  this.fullscreenButton=E('button',{class:'cbi-button tgeek-nettop-enter',type:'button','aria-pressed':'false',click:()=>this.toggleFullscreen()},'全屏查看');
   this.foldButton=E('button',{class:'cbi-button',click:()=>{this.hideClients=!this.hideClients;this.foldButton.textContent=this.hideClients?'展开终端':'收起终端';this.draw(true);}},'收起终端');
   this.internetButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',title:'开启后每分钟向 Cloudflare/ipify 发起指定 WAN 的 HTTPS 检测，并向 RIPEstat 查询地址归属；页面隐藏、折叠或暂停时停止。',click:()=>{this.internetEnabled=!this.internetEnabled;this.internetButton.setAttribute('aria-pressed',String(this.internetEnabled));this.internetButton.textContent=this.internetEnabled?'停止联网检测':'联网检测';if(this.internetEnabled)this.checkInternet();}},'联网检测');
   this.switchButton=E('button',{class:'cbi-button',type:'button',click:()=>this.openSwitches()},'交换机识别');
   this.wirelessButton=E('button',{class:'cbi-button',type:'button',click:()=>this.openWireless()},'无线识别');
   this.pveSummary=E('div',{class:'tgeek-nettop-pve'});
   this.mediumSummary=E('small',{class:'tgeek-nettop-legend'});
+  this.fullscreenTools=E('button',{class:'cbi-button',type:'button','aria-expanded':'false',click:()=>{
+   this.setFullscreenTools(this.fullscreenTools.getAttribute('aria-expanded')!=='true');
+  }},'工具和说明');
+  this.fullscreenExit=E('button',{class:'cbi-button',type:'button',click:()=>this.exitFullscreen()},'退出全屏');
+  this.detailClose=E('button',{class:'cbi-button',type:'button',click:()=>this.closeNodePopup()},'关闭');
+  this.nodePopup=E('div',{class:'tgeek-nettop-node-popup',hidden:'',click:e=>{if(e.target===this.nodePopup)this.closeNodePopup();}},[
+   this.popupPanel=E('div',{class:'tgeek-nettop-node-panel',role:'dialog','aria-modal':'true','aria-label':'设备详情'},[
+    E('div',{class:'tgeek-nettop-node-header'},[E('strong',{},'设备详情'),this.detailClose])
+   ])
+  ]);
   this.content=E('div',{class:'tgeek-nettop-content'},[
+   E('div',{class:'tgeek-nettop-fullscreen-bar'},[this.fullscreenTools,this.fullscreenExit]),
    E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新'),this.internetButton,this.wirelessButton,this.switchButton]),
-   this.message,this.mediumSummary,this.pveSummary,this.viewport,this.detail,
+   this.message,this.mediumSummary,this.pveSummary,this.viewport,this.detail,this.nodePopup,
    E('small',{class:'tgeek-nettop-legend'},'实线：本机接口归属、LLDP 或动态端口下游；点线：无线关联；虚线：网段/管理接入推测。加深线条表示该接口采样有流量；端口下游不等于终端物理直连。'),
    E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.25-Install.md#交换机识别',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
   this.details=E('details',{open:''},[this.heading=E('summary',{},'网络拓扑 · 自动发现'),this.content]);
   this.root=E('section',{class:'tgeek-nettop'},[
-   E('style',{},'.tgeek-nettop{border:1px solid #d4dce7;border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop-fullscreen{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:#fff;color:#334155;z-index:2147483647;overflow:auto}.tgeek-nettop-fullscreen::backdrop{background:#fff}.tgeek-nettop-fullscreen>.tgeek-nettop{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;margin:0}.tgeek-nettop-fullscreen>.tgeek-nettop>details[open]{display:block;height:100%;min-height:0}.tgeek-nettop-fullscreen .tgeek-nettop-content{height:calc(100dvh - 74px);display:flex;flex-direction:column;min-height:0;width:100%}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{flex:1 1 0;height:0!important;min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:90px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-notes{max-height:100px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-toolbar{flex-shrink:0;max-height:24dvh;overflow:auto;margin:4px 0;gap:5px}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-legend{max-height:32px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:min(90px,15dvh)}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:0;width:min(100%,280px);box-sizing:border-box;flex:1 1 180px}.tgeek-nettop-toolbar button{max-width:100%;white-space:normal}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:var(--tgeek-nettop-height,calc(100vh - 240px));height:var(--tgeek-nettop-height,calc(100dvh - 240px));min-height:280px;width:100%;min-width:0;box-sizing:border-box;overflow:auto;position:relative;border:1px solid #e0e7f0;border-radius:9px;background:#fff;overscroll-behavior:contain;scrollbar-gutter:stable;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-content{min-width:0}.tgeek-nettop-pve:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:6px;margin:6px 0;max-height:105px;overflow:auto;flex-shrink:0}.tgeek-nettop-pve>div{border:1px solid #e0e7f0;border-radius:6px;padding:6px 8px;overflow-wrap:anywhere}.tgeek-nettop-pve small{display:block;color:#55657a}.tgeek-nettop-fullscreen .tgeek-nettop-pve{max-height:12dvh;margin:3px 0}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{margin:4px 0}.tgeek-nettop-fullscreen .tgeek-nettop-legend{margin-top:4px}.tgeek-nettop-content>[role="status"]{flex-shrink:0;max-height:36px;overflow:auto}.tgeek-nettop-surface{position:relative;min-width:100%;min-height:100%}.tgeek-nettop-viewport svg{display:block;margin:0;max-width:none!important}.tgeek-nettop-detail{border:1px solid #e0e7f0;border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:#2f5496;stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{min-height:260px}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
+   E('style',{},'.tgeek-nettop{border:1px solid #d4dce7;border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop-fullscreen{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:#fff;color:#334155;z-index:2147483647;overflow:auto}.tgeek-nettop-fullscreen::backdrop{background:#fff}.tgeek-nettop-fullscreen>.tgeek-nettop{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;margin:0}.tgeek-nettop-fullscreen>.tgeek-nettop>details[open]{display:block;height:100%;min-height:0}.tgeek-nettop-fullscreen .tgeek-nettop-content{height:calc(100dvh - 74px);display:flex;flex-direction:column;min-height:0;width:100%}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{flex:1 1 0;height:0!important;min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:90px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-notes{max-height:100px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-toolbar{flex-shrink:0;max-height:24dvh;overflow:auto;margin:4px 0;gap:5px}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-legend{max-height:32px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:min(90px,15dvh)}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:0;width:min(100%,280px);box-sizing:border-box;flex:1 1 180px}.tgeek-nettop-toolbar button{max-width:100%;white-space:normal}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:var(--tgeek-nettop-height,calc(100vh - 240px));height:var(--tgeek-nettop-height,calc(100dvh - 240px));min-height:280px;width:100%;min-width:0;box-sizing:border-box;overflow:auto;position:relative;border:1px solid #e0e7f0;border-radius:9px;background:#fff;overscroll-behavior:contain;scrollbar-gutter:stable;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-content{min-width:0}.tgeek-nettop-pve:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:6px;margin:6px 0;max-height:105px;overflow:auto;flex-shrink:0}.tgeek-nettop-pve>div{border:1px solid #e0e7f0;border-radius:6px;padding:6px 8px;overflow-wrap:anywhere}.tgeek-nettop-node-panel{overflow:auto}.tgeek-nettop-node-header,.tgeek-nettop-device-editor,.tgeek-nettop-fullscreen .tgeek-nettop-node-panel .tgeek-nettop-detail{flex-shrink:0}.tgeek-nettop-device-editor :is(input,select){max-width:100%}.tgeek-nettop-pve small{display:block;color:#55657a}.tgeek-nettop-fullscreen .tgeek-nettop-pve{max-height:12dvh;margin:3px 0}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{margin:4px 0}.tgeek-nettop-fullscreen .tgeek-nettop-legend{margin-top:4px}.tgeek-nettop-content>[role="status"]{flex-shrink:0;max-height:36px;overflow:auto}.tgeek-nettop-surface{position:relative;min-width:100%;min-height:100%}.tgeek-nettop-viewport svg{display:block;margin:0;max-width:none!important}.tgeek-nettop-detail{border:1px solid #e0e7f0;border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-node-panel{overflow:auto}.tgeek-nettop-node-header,.tgeek-nettop-device-editor,.tgeek-nettop-fullscreen .tgeek-nettop-node-panel .tgeek-nettop-detail{flex-shrink:0}.tgeek-nettop-device-editor :is(input,select){max-width:100%}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:#2f5496;stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{min-height:260px}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
+  this.root.appendChild(E('style',{},'.tgeek-nettop-fullscreen-bar,.tgeek-nettop-fullscreen .tgeek-nettop-enter,.tgeek-nettop-node-popup[hidden]{display:none}.tgeek-nettop-fullscreen .tgeek-nettop-fullscreen-bar{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-content:not(.tgeek-nettop-tools-open) > :is(.tgeek-nettop-toolbar,.tgeek-nettop-status,.tgeek-nettop-legend,.tgeek-nettop-pve,.tgeek-nettop-notes),.tgeek-nettop-fullscreen .tgeek-nettop-content > .tgeek-nettop-detail{display:none}.tgeek-nettop-fullscreen .tgeek-nettop > details > summary{display:none}.tgeek-nettop-node-popup:not([hidden]){position:fixed;inset:0;z-index:2;display:grid;place-items:center;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42)}.tgeek-nettop-node-panel{box-sizing:border-box;width:min(100%,42rem);min-width:0;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;padding:12px;border:1px solid #d4dce7;border-radius:10px;background:#fff;color:#334155;box-shadow:0 12px 36px rgba(15,23,42,.2)}.tgeek-nettop-node-header{display:flex;align-items:center;justify-content:space-between;gap:10px}.tgeek-nettop-fullscreen .tgeek-nettop-node-panel .tgeek-nettop-detail{display:flex;flex-direction:column;align-items:flex-start;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overflow-wrap:anywhere}.tgeek-nettop-node-panel{overflow:auto}.tgeek-nettop-node-header,.tgeek-nettop-device-editor,.tgeek-nettop-fullscreen .tgeek-nettop-node-panel .tgeek-nettop-detail{flex-shrink:0}.tgeek-nettop-device-editor :is(input,select){max-width:100%}'));
   this.observeSize();
   this.details.addEventListener('toggle',()=>{if(this.details.open&&!document.hidden)this.refresh();});
   poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh().then(()=>this.internetEnabled?this.checkInternet():undefined);},30);
@@ -428,44 +448,75 @@ return baseclass.extend({
   if(!document.hidden)this.startup=this.refresh();
   return this.root;
  },
+ setFullscreenTools(open){
+  this.fullscreenTools.setAttribute('aria-expanded',String(open));
+  this.content.classList.toggle('tgeek-nettop-tools-open',open);
+  if(this.fullscreenShell)this.resizeCanvas(true);
+ },
+ openNodePopup(){
+  this.popupPanel.appendChild(this.detail);
+  const node=this.layout.map.get(this.selected);
+  const mac=node?.kind==='client'&&deviceMac(node.info.mac);
+  if(mac&&this.cameraReady){
+   this.popupEditor=this.deviceEditor(mac);
+   this.popupPanel.appendChild(this.popupEditor);
+  }
+  this.nodePopup.removeAttribute('hidden');
+  this.detailClose.focus({preventScroll:true});
+ },
+ closeNodePopup(restoreFocus=true){
+  if(this.nodePopup.hasAttribute('hidden'))return;
+  this.nodePopup.setAttribute('hidden','');
+  this.popupEditor?.remove();this.popupEditor=null;
+  this.content.insertBefore(this.detail,this.nodePopup);
+  if(restoreFocus){
+   const node=[...this.viewport.querySelectorAll('[data-node]')].find(el=>el.getAttribute('data-node')===this.selected);
+   (node||this.fullscreenTools).focus({preventScroll:true});
+  }
+ },
  toggleFullscreen(){
   if(this.fullscreenShell){this.exitFullscreen();return;}
   const parent=this.root.parentNode;if(!parent)return;
-  const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
+  this.embeddedView={zoom:this.zoom,autoFit:this.autoFit,layoutWidth:this.layoutWidth,
+   left:this.viewport.scrollLeft,top:this.viewport.scrollTop};
+  this.autoFit=true;
   this.fullscreenPlaceholder=E('span',{hidden:''});parent.insertBefore(this.fullscreenPlaceholder,this.root);
   this.fullscreenShell=E('dialog',{class:'tgeek-nettop-fullscreen','aria-label':'网络拓扑全屏查看'});
   this.pageOverflow={value:document.body.style.getPropertyValue('overflow'),priority:document.body.style.getPropertyPriority('overflow')};
   document.body.appendChild(this.fullscreenShell);this.fullscreenShell.appendChild(this.root);
   this.details.open=true;document.body.style.setProperty('overflow','hidden');
   this.fullscreenKeydown=e=>{
-   if(e.key==='Escape'){e.preventDefault();this.exitFullscreen();}
+   if(e.key==='Escape'){e.preventDefault();if(this.nodePopup.hasAttribute('hidden'))this.exitFullscreen();else this.closeNodePopup();}
    else if(e.key==='Tab'){
-    const controls=[...this.root.querySelectorAll('button,input,select,a[href],summary,[tabindex="0"]')].filter(n=>n.getClientRects().length&&!n.disabled);
+    const focusRegion=this.nodePopup.hasAttribute('hidden')?this.root:this.popupPanel;
+    const controls=[...focusRegion.querySelectorAll('button,input,select,a[href],summary,[tabindex="0"]')].filter(n=>n.getClientRects().length&&!n.disabled);
     if(!controls.length)return;
     const first=controls[0],last=controls[controls.length-1];
-    if(e.shiftKey&&(document.activeElement===first||!this.root.contains(document.activeElement))){e.preventDefault();last.focus();}
-    else if(!e.shiftKey&&(document.activeElement===last||!this.root.contains(document.activeElement))){e.preventDefault();first.focus();}
+    if(e.shiftKey&&(document.activeElement===first||!focusRegion.contains(document.activeElement))){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&(document.activeElement===last||!focusRegion.contains(document.activeElement))){e.preventDefault();first.focus();}
    }
   };
   document.addEventListener('keydown',this.fullscreenKeydown);
   const shell=this.fullscreenShell;
-  shell.addEventListener('cancel',e=>{e.preventDefault();if(this.fullscreenShell===shell)this.exitFullscreen();});
+  shell.addEventListener('cancel',e=>{e.preventDefault();if(this.fullscreenShell===shell){if(this.nodePopup.hasAttribute('hidden'))this.exitFullscreen();else this.closeNodePopup();}});
   shell.addEventListener('close',()=>{if(this.fullscreenShell===shell)this.exitFullscreen();});
   try{if(typeof this.fullscreenShell.showModal==='function')this.fullscreenShell.showModal();else throw Error('unsupported');}
   catch(e){this.fullscreenShell.setAttribute('open','');this.fullscreenShell.setAttribute('role','dialog');this.fullscreenShell.setAttribute('aria-modal','true');}
-  this.fullscreenButton.textContent='退出全屏';this.fullscreenButton.setAttribute('aria-pressed','true');this.fullscreenButton.focus({preventScroll:true});
-  this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.resizeCanvas(true);
+  this.fullscreenButton.textContent='退出全屏';this.fullscreenButton.setAttribute('aria-pressed','true');this.fullscreenTools.focus({preventScroll:true});
+  this.resizeCanvas(true);
  },
  exitFullscreen(){
   const shell=this.fullscreenShell;if(!shell)return;this.fullscreenShell=null;
-  const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
+  this.closeNodePopup(false);this.setFullscreenTools(false);
+  const {zoom,autoFit,layoutWidth,left,top}=this.embeddedView;
+  Object.assign(this,{zoom,autoFit,layoutWidth});
   const marker=this.fullscreenPlaceholder;
   if(marker&&marker.parentNode){marker.parentNode.insertBefore(this.root,marker);marker.remove();}
   document.removeEventListener('keydown',this.fullscreenKeydown);this.fullscreenKeydown=null;
   if(typeof shell.close==='function'&&shell.open)shell.close();shell.remove();
   if(this.pageOverflow.value)document.body.style.setProperty('overflow',this.pageOverflow.value,this.pageOverflow.priority);else document.body.style.removeProperty('overflow');
   this.fullscreenButton.textContent='全屏查看';this.fullscreenButton.setAttribute('aria-pressed','false');this.fullscreenButton.focus({preventScroll:true});
-  this.content.style.removeProperty('height');this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.resizeCanvas(true);
+  this.showDetail();this.content.style.removeProperty('height');this.draw(autoFit);this.resizeCanvas(true);this.viewport.scrollLeft=left;this.viewport.scrollTop=top;
  },
  async openSwitches(){
   if(this.switchLoading)return;
@@ -481,29 +532,34 @@ return baseclass.extend({
   try{
    const ui=await L.require('ui');
    if(this.fullscreenShell)this.exitFullscreen();
-   const existing=this.deviceLabels[mac]||{};
-   const name=E('input',{type:'text',value:existing.label||'',maxlength:80,placeholder:'自动识别的名称'});
-   const icon=E('select',{},[E('option',{value:''},'自动识别'),...Object.entries(deviceIcons).map(([value,label])=>E('option',{value},label))]);
-   icon.value=existing.icon||'';
-   const notice=E('p',{role:'status'});
-   const apply=E('button',{type:'button',class:'cbi-button cbi-button-apply',click:async()=>{
-    if(this.cameraEditing)return;
-    this.cameraEditing=true;this.cameraGeneration={};apply.disabled=true;
-    let saved=false;
-    try{
-     const label=name.value.trim(),kind=icon.value;
-     const call=await this.cameraRpc('set_label',['mac','label','icon']);
-     const result=await call(mac,label,kind);
-     if(result.mac!==mac||result.label!==label||result.icon!==kind)throw Error(result.error||'未收到保存确认');
-     if(label||kind)this.deviceLabels[mac]={label,icon:kind};else delete this.deviceLabels[mac];
-     ui.hideModal();saved=true;
-    }catch(e){notice.textContent=text(e.message)||'保存失败';}
-    finally{apply.disabled=false;this.cameraEditing=false;if(saved)this.draw(false);}
-   }},'保存');
-   ui.showModal('编辑终端 · '+mac,[E('p',{},'名称和图标按 MAC 保存在 OpenWrt。名称留空、图标选自动可清除自定义设置。'),
-    E('p',{},E('label',{},['名称 ',name])),E('p',{},E('label',{},['图标 ',icon])),notice,
-    E('button',{type:'button',class:'cbi-button',click:()=>ui.hideModal()},'取消'),apply]);
+   ui.showModal('编辑终端 · '+mac,[this.deviceEditor(mac,()=>ui.hideModal())]);
   }catch(e){this.message.textContent='终端编辑无法打开 · '+text(e.message);}
+ },
+ deviceEditor(mac,close){
+  const existing=this.deviceLabels[mac]||{};
+  const name=E('input',{type:'text',value:existing.label||'',maxlength:80,placeholder:'自动识别的名称'});
+  const icon=E('select',{},[E('option',{value:''},'自动识别'),...Object.entries(deviceIcons).map(([value,label])=>E('option',{value},label))]);
+  icon.value=existing.icon||'';
+  const notice=E('p',{role:'status'});
+  const apply=E('button',{type:'button',class:'cbi-button cbi-button-apply',click:async()=>{
+   if(this.cameraEditing)return;
+   this.cameraEditing=true;this.cameraGeneration={};apply.disabled=true;notice.textContent='保存中…';
+   let saved=false;
+   try{
+    const label=name.value.trim(),kind=icon.value;
+    const call=await this.cameraRpc('set_label',['mac','label','icon']);
+    const result=await call(mac,label,kind);
+    if(result.mac!==mac||result.label!==label||result.icon!==kind)throw Error(result.error||'未收到保存确认');
+    if(label||kind)this.deviceLabels[mac]={label,icon:kind};else delete this.deviceLabels[mac];
+    notice.textContent='已保存到 OpenWrt';saved=true;
+    if(close)close();
+   }catch(e){notice.textContent=text(e.message)||'保存失败';}
+   finally{apply.disabled=false;this.cameraEditing=false;if(saved)this.draw(false);}
+  }},'保存');
+  return E('div',{class:'tgeek-nettop-device-editor'},[
+   E('p',{},'名称和图标按 MAC 保存在 OpenWrt。名称留空、图标选自动可清除自定义设置。'),
+   E('p',{},E('label',{},['名称 ',name])),E('p',{},E('label',{},['图标 ',icon])),
+   ...(close?[E('button',{type:'button',class:'cbi-button',click:close},'取消')]:[]),apply,notice]);
  },
  async openWireless(){
   if(this.wirelessLoading)return;
@@ -544,10 +600,7 @@ return baseclass.extend({
   this.viewportSize={w,h,embedded,fullscreen};
   if(!this.layout)return;
   if(this.autoFit)this.draw(true);
-  else if(old&&old.fullscreen!==fullscreen&&this.logicalView&&!this.sharedDesktopLayout()&&this.layout.map.get('router')?.kind==='hypervisor'){
-   this.layoutWidth=Math.max(212,(w-22)/this.zoom);
-   this.draw(false);
-  }else{
+  else{
    if(old&&old.w===w&&old.h===h){const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;return;}
    const offset=this.surfaceOffset||{x:0,y:0};
    const x=(this.viewport.scrollLeft+(old?old.w:w)/2-offset.x)/this.zoom,y=(this.viewport.scrollTop+(old?old.h:h)/2-offset.y)/this.zoom;
@@ -627,14 +680,14 @@ return baseclass.extend({
   const stale=!!this.error||age<0||age>60,expired=age<0||age>120;
   this.message.textContent=(stale?'过期／不可用 · ':'')+(this.error||'只读自动发现 · 不手动配置层级')+' · 采样：'+(this.data&&Number.isFinite(this.data.sampled_at)?new Date(this.data.sampled_at*1000).toLocaleString():'未提供');
   if(this.data&&this.data.pve&&text(this.data.pve.reason))this.message.textContent+=' · PVE：'+text(this.data.pve.reason);
-  if(expired){this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
+  if(expired){this.closeNodePopup();this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
   const nodes=normalizeNodes(this.data).map(n=>{
    if(arr(n.info.internet_links).length)n.info.internet_links=internetLinks(n.info,this.internetData);
    if(n.kind==='client'){
     const mac=deviceMac(n.info.mac),tag=this.deviceLabels[mac];
     if(text(tag?.label))n.label=text(tag.label);
     if(Object.hasOwn(deviceIcons,tag?.icon))n.info.manual_icon=tag.icon;
-    if(!n.info.manual_icon&&this.cameraLabels.has(mac))n.info.manual_camera=true;
+    if(this.cameraLabels.has(mac))n.info.manual_camera=true;
    }
    return n;
   });
@@ -657,11 +710,13 @@ return baseclass.extend({
    const args=[nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView];
    const choice=typeof window!=='undefined'
     ?previewLayout(...args,window.innerWidth,window.innerHeight,!!this.fullscreenShell):adaptiveLayout(...args,!!this.fullscreenShell);
-   this.layout=choice.layout;this.layoutWidth=choice.budget;this.zoom=choice.zoom;
+   this.layout=choice.layout;this.layoutWidth=choice.budget;this.zoom=this.fullscreenShell
+    ?Math.max(.5,Math.min(.7,(size.width-22)/this.layout.width,(size.height-18)/this.layout.height))
+    :choice.zoom;
    if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
   }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell||this.sharedDesktopLayout());
   this.paint();if(autoFit){this.viewport.scrollLeft=0;this.viewport.scrollTop=0;}else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
-  if(!this.layout.map.has(this.selected))this.selected='router';this.showDetail();
+  if(!this.layout.map.has(this.selected)){this.selected='router';this.closeNodePopup();}this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};
   this.notes.replaceChildren(...arr(this.data.warnings).map(w=>E('small',{},text(w))),E('small',{},'显示 '+this.layout.nodes.length+' 个图示节点 · 采集节点 '+nodes.length+' 个'+(this.layout.hiddenIdlePorts?' · 已收起 '+this.layout.hiddenIdlePorts+' 个未关联终端的交换机端口':'')+(this.layout.hiddenUnlocated?' · 未定位已收起 '+this.layout.hiddenUnlocated+' 个节点':'')+(this.layout.hiddenVirtual?' · 已收起 '+this.layout.hiddenVirtual+' 个虚拟/隧道节点':'')+(this.data.partial?' · 部分数据达到采集上限':'')),...Object.keys(cap).sort().map(k=>E('small',{},k+'：'+(cap[k]?'本轮可读':'未提供／不可用'))));
  },
@@ -676,29 +731,30 @@ return baseclass.extend({
   }
   for(const n of l.nodes){const p=l.map.get(n.parent);if(!p||n.edgeHidden)continue;
    const certain=['local','membership','lldp','learned','route'].includes(n.link),wireless=n.link==='wireless',active=(Number(n.info.rx_rate)||0)+(Number(n.info.tx_rate)||0)>0;
-   drawing.appendChild(svg('path',{d:n.edge||'M '+p.x+' '+(p.y+26)+' C '+p.x+' '+(p.y+70)+', '+n.x+' '+(n.y-64)+', '+n.x+' '+(n.y-32),fill:'none',stroke:active?'#548cdf':certain?'#a6c8ee':'#b8c3d2','stroke-width':active?2.2:1.6,...(wireless?{'stroke-dasharray':'1 5','stroke-linecap':'round'}:!certain?{'stroke-dasharray':'5 5'}:{})}));
+   drawing.appendChild(svg('path',{d:n.edge||'M '+p.x+' '+(p.y+cardHeight-cardTop)+' C '+p.x+' '+(p.y+cardHeight-cardTop+6)+', '+n.x+' '+(n.y-cardTop-6)+', '+n.x+' '+(n.y-cardTop),fill:'none',stroke:active?'#548cdf':certain?'#a6c8ee':'#b8c3d2','stroke-width':active?2.2:1.6,...(wireless?{'stroke-dasharray':'1 5','stroke-linecap':'round'}:!certain?{'stroke-dasharray':'5 5'}:{})}));
   }
   for(const e of l.extraEdges||[]){const from=l.map.get(e.from),to=l.map.get(e.to);if(!from||!to)continue;const path=svg('path',{d:'M '+from.x+' '+(from.y+49)+' C '+from.x+' '+(from.y+85)+', '+to.x+' '+(to.y-70)+', '+to.x+' '+(to.y-33),fill:'none',stroke:'#91b7dd','stroke-width':1.5});path.appendChild(svg('title',{},[e.label]));drawing.appendChild(path);}
   for(const n of l.nodes){
-   const g=svg('g',{transform:'translate('+(n.x-64)+' '+(n.y-33)+')','data-node':n.id,tabindex:0,role:'button','aria-label':n.label});
-   g.appendChild(svg('rect',{x:0,y:0,width:128,height:82,rx:9,fill:'#fff',stroke:this.selected===n.id?'#2f5496':'#e0e7f0','stroke-width':this.selected===n.id?2:1}));
+   const g=svg('g',{transform:'translate('+(n.x-cardWidth/2)+' '+(n.y-cardTop)+')','data-node':n.id,tabindex:0,role:'button','aria-label':n.label});
+   g.appendChild(svg('rect',{x:0,y:0,width:cardWidth,height:cardHeight,rx:8,fill:'#fff',stroke:this.selected===n.id?'#2f5496':'#e0e7f0','stroke-width':this.selected===n.id?2:1}));
    const net=(n.kind==='upstream'||n.info.role==='uplink'&&n.parent==='view:wan-group')&&arr(n.info.internet_links).length?internetSummary(n.info):null;
-   const icon=svg('g',{transform:net?'translate(54 3) scale(.62)':'translate(48 6)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
+   const icon=svg('g',{transform:net?'translate(48 2) scale(.5)':'translate(43 4) scale(.8)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
    if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.state==='wireless'?'Wi-Fi':medium.state==='wired'?'有线':'待辨']));}
    const color=net?net.color:['local','up','associated','sampled'].includes(n.state)?'#4fa77b':n.state==='recent'||n.state==='neighbor'?'#669bd3':'#aeb7c3';
-   g.appendChild(svg('circle',{cx:108,cy:12,r:4,fill:color}));
+   g.appendChild(svg('circle',{cx:cardWidth-14,cy:11,r:4,fill:color}));
    const mappings=records(n.info.pve_mappings);
    const carrier=mappings.length===1?mappings[0].net+' · '+mappings[0].device:mappings.map(m=>m.net).join(' / ');
    if(net){
-    for(const [line,y,size]of [[(n.kind==='upstream'?'互联网':arr(n.logical).join('/')||n.label)+' · '+net.status,34,10],[net.address,49,9],[net.owner,63,9],[carrier||net.wan,76,8]])g.appendChild(svg('text',{x:64,y,'text-anchor':'middle','font-size':size,fill:y===34?'#334155':'#7b8795'},[text(line).slice(0,y===34?18:23)]));
+    for(const [line,y,size]of [[(n.kind==='upstream'?'互联网':arr(n.logical).join('/')||n.label)+' · '+net.status,28,10],[net.address,40,9],[net.owner,51,9],[carrier||net.wan,62,8]])g.appendChild(svg('text',{x:cardWidth/2,y,'text-anchor':'middle','font-size':size,fill:y===28?'#334155':'#7b8795'},[text(line).slice(0,y===28?18:23)]));
    }else{
-   g.appendChild(svg('text',{x:64,y:53,'text-anchor':'middle','font-size':11,fill:'#334155'},[((n.info.role==='uplink'?'WAN · ':n.info.role==='access'?'LAN · ':'')+n.label+(n.kind==='switch'&&n.state==='unavailable'?' · 未读通':'')).slice(0,19)]));
+   g.appendChild(svg('text',{x:cardWidth/2,y:43,'text-anchor':'middle','font-size':11,fill:'#334155',...(n.label.length>14?{textLength:cardWidth-12,lengthAdjust:'spacingAndGlyphs'}:{})},[((n.info.role==='uplink'?'WAN · ':n.info.role==='access'?'LAN · ':'')+n.label+(n.kind==='switch'&&n.state==='unavailable'?' · 未读通':'')).slice(0,n.kind==='client'&&arr(n.info.addresses).includes(n.label)?48:19)]));
    const hostAddress=n.kind==='hypervisor'&&text(n.info.reader_address);
-   const sub=n.info.manual_icon?(deviceIcons[n.info.manual_icon]+' · 自定义'):n.info.manual_camera?'摄像头 · 手动标记':n.state==='lease_only'?'DHCP 保留 · 在线未确认':n.state==='static_only'?'静态绑定 · 在线未确认':hostAddress?((n.info.management_address?'管理 ':'采集 ')+hostAddress):carrier?carrier:arr(n.info.vm_bridges).length?arr(n.info.vm_bridges).join(' / '):n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
-   g.appendChild(svg('text',{x:64,y:70,'text-anchor':'middle','font-size':hostAddress&&sub.length>24?8:9,...(hostAddress&&sub.length>30?{textLength:116,lengthAdjust:'spacingAndGlyphs'}:{}),fill:'#7b8795'},[text(sub).slice(0,hostAddress?48:22)]));
+   const address=clientCardAddress(n);
+   const sub=address||(n.info.manual_icon?(deviceIcons[n.info.manual_icon]+' · 自定义'):n.info.manual_camera?'摄像头 · 手动标记':n.state==='lease_only'?'DHCP 保留 · 在线未确认':n.state==='static_only'?'静态绑定 · 在线未确认':hostAddress?((n.info.management_address?'管理 ':'采集 ')+hostAddress):carrier?carrier:arr(n.info.vm_bridges).length?arr(n.info.vm_bridges).join(' / '):n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'?(arr(n.info.addresses).includes(n.label)?'终端':n.info.mac||'地址未提供'):n.kind==='container'?(arr(n.info.addresses)[0]||'地址未提供'):(kinds[n.kind]||'设备'));
+   g.appendChild(svg('text',{x:cardWidth/2,y:57,'text-anchor':'middle','font-size':hostAddress&&sub.length>24?8:9,...((address&&sub.length>22||hostAddress&&sub.length>30)?{textLength:cardWidth-12,lengthAdjust:'spacingAndGlyphs'}:{}),fill:'#7b8795'},[address||text(sub).slice(0,hostAddress?48:22)]));
    }
    g.appendChild(svg('title',{},[net?[n.label,net.status,net.probeStatus,net.wan,net.address,net.owner,...net.rows.map(r=>'IPv'+r.family+'：'+arr(r.addresses).map(text).join(' / '))].join(' · '):n.label+' · '+(states[n.state]||states.unknown)+' · '+text(n.evidence)]));
-   const select=()=>{this.selected=n.id;const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.showDetail();};
+   const select=()=>{this.selected=n.id;const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.showDetail();if(this.fullscreenShell)this.openNodePopup();};
    g.addEventListener('click',select);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});drawing.appendChild(g);
   }
   const w=this.viewport.clientWidth||900,h=this.viewport.clientHeight||390,rw=Math.ceil(l.width*z),rh=Math.ceil(l.height*z);
@@ -725,7 +781,7 @@ return baseclass.extend({
   const i=n.info;
   const info=[E('strong',{},n.label),E('span',{},(kinds[n.kind]||'设备')+' · '+(n.kind==='upstream'&&arr(i.internet_links).length?internetSummary(i).status:states[n.state]||states.unknown)),E('span',{},'依据：'+(text(n.evidence)||'未提供'))];
   if(n.kind==='client'&&this.cameraReady&&deviceMac(i.mac)){
-   info.push(E('button',{type:'button',class:'cbi-button',click:()=>this.editDevice(deviceMac(i.mac))},'编辑名称与图标'));
+   if(!this.fullscreenShell)info.push(E('button',{type:'button',class:'cbi-button',click:()=>this.editDevice(deviceMac(i.mac))},'编辑名称与图标'));
    info.push(E('button',{type:'button',class:'cbi-button','aria-pressed':String(!!i.manual_camera),...(this.cameraEditing?{disabled:''}:{}),
     click:()=>this.setCamera(deviceMac(i.mac),!i.manual_camera)},i.manual_camera?'取消摄像头标记':'标为摄像头'));
    if(this.cameraError)info.push(E('span',{role:'status'},this.cameraError));
