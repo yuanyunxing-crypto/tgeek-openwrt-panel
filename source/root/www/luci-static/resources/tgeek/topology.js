@@ -211,7 +211,7 @@ function projectNodes(input,logicalView){
  }
  return nodes;
 }
-function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true){
+function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false){
  const nodes=projectNodes(input,logicalView),map=new Map(nodes.map(n=>[n.id,n])),keep=new Set(['router']);
  const attachedPorts=new Set(nodes.flatMap(n=>records(n.info.local_attachments).map(a=>a.switch_port)));
  const q=query.trim().toLowerCase(),suppressed=new Set(),unlocated=new Set(),idlePorts=new Set();
@@ -267,7 +267,12 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
   const wideLan=logicalView&&n.kind==='vm_router'&&source.length>1
    ?source.find(child=>child.info.role!=='uplink'&&arr(child.logical).includes('lan')&&children.has(child.id)):null;
-  const peers=wideLan?source.filter(child=>child!==wideLan):source;
+  // The guest shares the host's tree, but gets the full canvas width
+  // below the other host branches in fullscreen.
+  const fullRowGuest=fullscreen&&logicalView&&n.kind==='hypervisor'&&source.length>1
+   ?source.find(child=>child.kind==='vm_router'):null;
+  const separated=wideLan||fullRowGuest;
+  const peers=separated?source.filter(child=>child!==separated):source;
   const height=rows=>rows.reduce((sum,row)=>sum+row.height,0)+Math.max(0,rows.length-1)*rowGap;
   function pack(items,width){
    const largest=Math.max(...items.map(child=>weights.get(child.id)));
@@ -309,11 +314,16 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    const maxLan=Math.min(limit-peers.length*pitch,branch.width);
    for(let width=maxLan;width>=minimumLan;width-=pitch){
     const lan=measure(wideLan,width);
+    if(fullscreen&&lan.width<branch.width*.75)continue;
     const other=pack(peers,limit-lan.width);
     if(other.length!==1||lan.width+other[0].width>limit)continue;
     const row={kids:[lan,...other[0].kids],width:lan.width+other[0].width,height:Math.max(lan.height,other[0].height)};
     if(row.height<height(rows)||(row.height===height(rows)&&row.width>rows[0].width))rows=[row];
    }
+  }
+  if(fullRowGuest){
+   const branch=measure(fullRowGuest,limit);
+   rows.push({kids:[branch],width:branch.width,height:branch.height});
   }
   const wrap=rows.length>1;
   return {n,rows,wrap,width:Math.max(...rows.map(row=>row.width))+(wrap?gutter:0),
@@ -345,12 +355,12 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
 }
 // Fit the arrangement to the viewport at native card size. Use scrolling
 // if the viewport is too small to display the resulting layout.
-function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView){
+function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,fullscreen=false){
  const w=Math.max(1,width-22),h=Math.max(180,height-18);
  let best;
  for(const factor of [1.45,1.3,1.15,1,.92,.84,.76,.68]){
   const budget=Math.max(212,w*factor);
-  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView);
+  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView,fullscreen);
   const overflow=Math.max(0,layout.width-w);
   const unused=Math.max(0,w-layout.width);
   const score=(overflow?10000+overflow*4:0)+layout.height+Math.max(0,layout.height-h)*.35+unused*.5;
@@ -478,10 +488,15 @@ return baseclass.extend({
   this.sizeFullscreen();
   const w=this.viewport.clientWidth,h=this.viewport.clientHeight;if(!w||!h)return;
   const embedded=!this.fullscreenShell&&typeof window!=='undefined'&&window.innerWidth>900;
-  const old=this.viewportSize;if(!force&&old&&old.w===w&&old.h===h&&old.embedded===embedded)return;this.viewportSize={w,h,embedded};
+  const fullscreen=!!this.fullscreenShell,old=this.viewportSize;
+  if(!force&&old&&old.w===w&&old.h===h&&old.embedded===embedded&&old.fullscreen===fullscreen)return;
+  this.viewportSize={w,h,embedded,fullscreen};
   if(!this.layout)return;
   if(this.autoFit)this.draw(true);
-  else{
+  else if(old&&old.fullscreen!==fullscreen&&this.logicalView&&this.layout.map.get('router')?.kind==='hypervisor'){
+   this.layoutWidth=Math.max(212,(w-22)/this.zoom);
+   this.draw(false);
+  }else{
    if(old&&old.w===w&&old.h===h){const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;return;}
    const offset=this.surfaceOffset||{x:0,y:0};
    const x=(this.viewport.scrollLeft+(old?old.w:w)/2-offset.x)/this.zoom,y=(this.viewport.scrollTop+(old?old.h:h)/2-offset.y)/this.zoom;
@@ -573,10 +588,10 @@ return baseclass.extend({
    const size=this.canvasSize();
    const args=[nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView];
    const choice=!this.fullscreenShell&&typeof window!=='undefined'
-    ?previewLayout(...args,window.innerWidth,window.innerHeight):adaptiveLayout(...args);
+    ?previewLayout(...args,window.innerWidth,window.innerHeight):adaptiveLayout(...args,!!this.fullscreenShell);
    this.layout=choice.layout;this.layoutWidth=choice.budget;this.zoom=choice.zoom;
    if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
-  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView);
+  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell);
   this.paint();if(autoFit){this.viewport.scrollLeft=0;this.viewport.scrollTop=0;}else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
   if(!this.layout.map.has(this.selected))this.selected='router';this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};

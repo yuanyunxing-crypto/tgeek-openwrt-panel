@@ -118,6 +118,26 @@ assert.deepEqual(normal.layout.nodes.map(n=>[n.id,n.parent,n.x,n.y]),
 const narrow=preview(dense,'',false,denseOrder,390,400,false,true,2112,1000);
 assert.ok(narrow.layout.width*narrow.zoom<=368);
 assert.equal(narrow.layout.map.get('lan').parent,'vm');
+const switched=dense.filter(n=>!n.id.startsWith('lan-client-')).concat(
+ Array.from({length:24},(_,i)=>({id:'sw-terminal-'+i,parent:'switch',kind:'client',info:{}})),
+ Array.from({length:4},(_,i)=>({id:'pve:if:fwbr'+i,parent:'router',kind:'host_bridge',info:{}}))
+);
+const swOrder=new Map(switched.map((n,i)=>[n.id,i]));
+const stacked=now.adaptiveLayout(switched,'',false,swOrder,1920,840,false,true,true);
+const regular=now.adaptiveLayout(switched,'',false,swOrder,1920,840,false,true);
+const maxColumns=l=>{
+ const rows=new Map();
+ for(const n of l.nodes.filter(n=>n.id.startsWith('sw-terminal-')))rows.set(n.y,(rows.get(n.y)||0)+1);
+ return Math.max(...rows.values());
+};
+assert.equal(stacked.zoom,1);
+assert.equal(stacked.layout.map.get('vm').parent,'router');
+assert.ok(stacked.layout.map.get('vm').y>stacked.layout.map.get('ubuntu:net0').y);
+assert.equal(stacked.layout.map.get('switch').parent,'lan');
+assert.ok(maxColumns(stacked.layout)>maxColumns(regular.layout),'the switch gets more terminals per row in fullscreen');
+const midFull=now.adaptiveLayout(switched,'',false,swOrder,1364,840,false,true,true);
+assert.ok(maxColumns(midFull.layout)>=8,'WAN and Docker must not squeeze the LAN at a medium fullscreen width');
+assert.ok(stacked.layout.height<regular.layout.height);
 const guestBridge=single.map(n=>n.id==='eth0'?{...n,parent:'lan'}:n);
 const bridged=new Map(project.projectNodes(guestBridge,true).map(n=>[n.id,n]));
 assert.equal(bridged.get('lan').parent,'vm');
