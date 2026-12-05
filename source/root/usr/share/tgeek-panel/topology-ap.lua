@@ -74,7 +74,19 @@ function M.merge(out,snapshots,contains)
     if n then n.kind='wifi';n.info.ap_source=s.source;n.info.experimental=true;n.info.sampled_at=s.at;if a.name~=''then n.label=a.name end;ids[a.id]=n end
    end
   end end
-  for _,a in ipairs(s.nodes)do local n,p=ids[a.id],ids[a.parent];if n and p and n~=p then n.parent=p.id;n.link=a.wireless and 'wireless'or 'membership';n.evidence=txt(a.backhaul_evidence);n.info.backhaul=true end end
+  for _,a in ipairs(s.nodes)do
+   local n,p=ids[a.id],ids[a.parent]
+   if n and p and n~=p then
+    local port=map[n.info.switch_port] or (n.info.local_port and map['if:'..n.info.local_port])
+    if not a.wireless and port then
+     n.parent=port.id;n.link='learned'
+     n.evidence='AP 管理记录报告有线上联；动态 MAC 转发表定位端口下游'
+    else
+     n.parent=p.id;n.link=a.wireless and 'wireless'or 'membership'
+     n.evidence=txt(a.backhaul_evidence);n.info.backhaul=true
+    end
+   end
+  end
   for _,c in ipairs(obj(s.clients))do local p=ids[c.parent];local m=mac(c.mac)
    if p and m then proposals[m]=proposals[m]or {};proposals[m][p.id]={client=c,parent=p,at=s.at}end
   end

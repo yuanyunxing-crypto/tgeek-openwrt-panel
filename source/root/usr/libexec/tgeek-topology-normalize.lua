@@ -66,7 +66,7 @@ result=downstream.merge(result)
 local access=dofile('/usr/share/tgeek-panel/topology-access.lua')
 result=access.merge(result,evidence.contains)
 local wireless=dofile('/usr/share/tgeek-panel/topology-wireless.lua')
-result=wireless.merge(result,apSnapshots,wirelessDiagnostics)
+result=wireless.merge(result,apSnapshots,wirelessDiagnostics,evidence.contains)
 if wirelessStatus.error then result.warnings[#result.warnings+1]='无线接入配置无法读取，请在无线识别入口检查'end
 if tonumber(aps.attempted)and aps.attempted>0 and not result.capabilities.remote_ap then result.warnings[#result.warnings+1]='已配置 AP 未取得可关联的当前节点/终端资料；保留 LAN 接入，未虚构 Wi-Fi 或 Mesh 层级。ASUS/Linksys 适配为实验性，具体固件需实机验证。'end
 local operators=parse('operators',16384)or {};result.capabilities.operator_lookup=operators.enabled==true
@@ -98,7 +98,7 @@ if #body>196608 and pveBase and result.capabilities.pve_topology then
  result=json.parse(pveBase);result.partial=true;result.capabilities.pve_topology=false
  result.warnings[#result.warnings+1]='PVE 展开超过结果预算，已保留基础拓扑'
  result=access.merge(result,evidence.contains)
- result=wireless.merge(result,apSnapshots,wirelessDiagnostics)
+ result=wireless.merge(result,apSnapshots,wirelessDiagnostics,evidence.contains)
  result=internet.enrich(result,s.network,parse('routes4',65536),parse('routes6',65536),s.links,checks)
  result=access.finalizeClients(result,evidence.contains);body=json.stringify(result)
 end

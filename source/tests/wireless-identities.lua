@@ -25,6 +25,33 @@ local localClient=get(o,'b');localClient.info.switch_port=nil;localClient.info.l
 o=w.merge(o,{snapshot({{mac=localClient.info.mac,wireless=false}})})
 assert(localClient.parent=='if:lan1' and localClient.info.connection_medium=='wired')
 o=base();o.nodes[#o.nodes+1]={id='self-port',kind='port',parent='router',info={mac='02:00:00:00:ff:01'}};o=w.merge(o,{snapshot({{mac='02:00:00:00:ff:01',wireless=false}})});assert(not get(o,'client:02:00:00:00:ff:01'),'do not clone router interfaces as terminals')
+o=base()
+local managedAP=get(o,'a')
+o.nodes[#o.nodes+1]={id='lan',parent='router',device='lan',kind='port',info={role='access',addresses={'192.0.2.1/24'}}}
+o.nodes[#o.nodes+1]={id='sw',parent='lan',kind='switch',info={}}
+get(o,'port').parent='sw'
+local mesh=snapshot({})
+mesh.nodes={
+ {id='main',mac='02:00:00:00:aa:01',name='main',online=true,addresses={'192.0.2.2'}},
+ {id='child',mac=managedAP.info.mac,name='child',online=true,parent='main',wireless=false}}
+mesh.clients={{mac=get(o,'b').info.mac,parent='child',wireless=true,source=mesh.source},{mac=get(o,'c').info.mac,parent='child',wireless=false,source=mesh.source}}
+get(o,'c').info.switch_port=nil
+o=ap.merge(o,{mesh},function()return true end)
+o=w.merge(o,{mesh})
+assert(managedAP.kind=='wifi' and managedAP.parent=='port')
+assert(get(o,'b').parent==managedAP.id and get(o,'b').link=='wireless')
+assert(get(o,'c').parent=='group:wired:sw' and get(o,'group:wired:sw').parent=='sw')
+o=base()
+local unplaced=get(o,'a');unplaced.parent='router';unplaced.info.switch_port=nil;unplaced.info.addresses={'192.0.2.10'}
+o.nodes[#o.nodes+1]={id='lan',parent='router',kind='port',info={role='access',addresses={'192.0.2.1/24'}}}
+local observed=snapshot({{mac=unplaced.info.mac,wireless=false}})
+local contains=function(prefix,address)return prefix=='192.0.2.1/24' and address=='192.0.2.10' end
+o=w.merge(o,{observed},nil,contains)
+assert(unplaced.parent=='group:wired:lan' and get(o,unplaced.parent).parent=='lan')
+unplaced.parent='router'
+o.nodes[#o.nodes+1]={id='lan2',parent='router',kind='port',info={role='access',addresses={'192.0.2.1/24'}}}
+o=w.merge(o,{observed},nil,contains)
+assert(unplaced.parent=='router','ambiguous LAN remains unplaced')
 local links=ap.linksys({result='OK',output={devices={{deviceID='station',friendlyName='station',connections={{macAddress='02:00:00:00:00:01',parentDeviceID='unavailable-node'}},knownInterfaces={{macAddress='02:00:00:00:00:01',interfaceType='Wireless'}}},{deviceID='offline',connections={},knownInterfaces={{macAddress='02:00:00:00:00:02',interfaceType='Wireless'}}}}}},{},1000)
 assert(#links.nodes==0 and #links.clients==1 and links.valid,'Linksys medium survives an absent Mesh-node record; historical interface list alone is excluded')
 local asus=ap.asus({}, {get_allclientlist={['02:00:00:00:aa:01']={['5G']={['02:00:00:00:00:01']={isOnline='1'}}}}},1000,{get_clientlist={['02:00:00:00:00:02']={mac='02:00:00:00:00:02',isOnline='1',isWL='0'},['02:00:00:00:00:03']={mac='02:00:00:00:00:03',isOnline='0',isWL='2'}}})

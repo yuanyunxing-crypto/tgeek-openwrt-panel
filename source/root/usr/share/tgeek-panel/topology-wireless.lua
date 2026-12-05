@@ -42,7 +42,7 @@ function M.cli(body,at,flavor)
  end
  return out
 end
-function M.merge(out,snapshots,diagnostics)
+function M.merge(out,snapshots,diagnostics,contains)
  local map,macs,infrastructure,clientCount={},{},{},0;for _,n in ipairs(out.nodes)do map[n.id]=n;local m=mac(n.info.mac);if n.kind=='client'then clientCount=clientCount+1 end;if m and n.kind=='client'then macs[m]=macs[m]or {};macs[m][#macs[m]+1]=n elseif m then infrastructure[m]=true end end
  local observations,valid={},0
  local function observe(m,wireless,source,at,parent,band,address,label)
@@ -62,6 +62,21 @@ function M.merge(out,snapshots,diagnostics)
   for _,c in ipairs(list(s.clients))do observe(mac(c.mac),c.wireless,c.source or s.source,s.at,parents[c.parent],c.band,c.address,c.name)end
  end end
  local function add(n)if #out.nodes>=192 then out.partial=true;return end;out.nodes[#out.nodes+1]=n;map[n.id]=n;return n end
+ local function uniqueAccess(n)
+  local observed=map[n.info.subnet_access]
+  if observed and observed.info.role=='access'then return observed end
+  if not contains then return end
+  local match
+  for _,iface in ipairs(out.nodes)do if iface.info.role=='access'then
+   for _,prefix in ipairs(list(iface.info.addresses))do
+    for _,address in ipairs(list(n.info.addresses))do if contains(prefix,address)then
+     if match and match~=iface then return end
+     match=iface
+    end end
+   end
+  end end
+  return match
+ end
  for m,rows in pairs(observations)do
   local existing=macs[m]or {};local n=#existing==1 and existing[1]
   if #existing==0 and not infrastructure[m]then
@@ -85,15 +100,25 @@ function M.merge(out,snapshots,diagnostics)
      n.parent=port.id;n.link='learned';n.info.ap_association=nil;n.info.forwarding_parent=nil
      n.info.shared_downstream_id=nil;n.info.attachment_pending=nil;n.info.display_switch=nil
      n.evidence='当前有线接入与 MAC 转发表端口对应；表示该端口下游，可能经过其他交换设备'
-    elseif ap or map[n.parent]and map[n.parent].kind=='wifi' then
-     local anchor=ap or map[n.parent]
-     local id='group:wired:'..anchor.id
-     if not map[id]then add({id=id,parent=anchor.id,kind='group',label='有线终端 · LAN 口待定位',state='sampled',link='reachability',evidence='已知有线接入，具体 LAN 口待定位',info={medium_group=true}})end
-     if map[id]then
-      n.parent=id;n.link='learned';n.info.ap_association=ap and true or nil
-      n.info.association_at=ap and at or nil;n.info.attachment_pending=nil
-      n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil
-      n.evidence='当前有线终端；'..table.concat(ss,' / ')..'；具体 LAN 口待定位'
+    else
+     local cursor,seen=ap or map[n.parent],{}
+     local anchor,wirelessBackhaul
+     while cursor and not seen[cursor.id]do
+      seen[cursor.id]=true
+      if cursor.info.backhaul and cursor.link=='wireless'then wirelessBackhaul=true end
+      if cursor.info.role=='access' or cursor.kind=='switch' and not wirelessBackhaul then anchor=cursor;break end
+      cursor=map[cursor.parent]
+     end
+     anchor=anchor or uniqueAccess(n) or ap
+     if anchor then
+      local id='group:wired:'..anchor.id
+      if not map[id]then add({id=id,parent=anchor.id,kind='group',label='有线终端 · LAN 口待定位',state='sampled',link='reachability',evidence='已知有线接入，具体 LAN 口待定位',info={medium_group=true}})end
+      if map[id]then
+       n.parent=id;n.link='reachability';n.info.ap_association=anchor==ap and true or nil
+       n.info.association_at=anchor==ap and at or nil;n.info.attachment_pending=nil
+       n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil
+       n.evidence='当前有线终端；'..table.concat(ss,' / ')..'；具体 LAN 口待定位'
+      end
      end
     end
    elseif medium=='wireless'and pc==1 and map[parent]and parent~=n.id then
