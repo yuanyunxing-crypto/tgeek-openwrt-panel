@@ -251,7 +251,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   siblings.sort((x,y)=>(kind==='wan_group'?Number(x.kind==='upstream')-Number(y.kind==='upstream'):
    id==='router'||pve?rank(x,pve)-rank(y,pve):0)||(order.get(x.id)||0)-(order.get(y.id)||0));
  }
- const pitch=140,gutter=16,levelStep=102,rowGap=16,weights=new Map();
+ const pitch=136,gutter=14,levelStep=96,rowGap=14,weights=new Map();
  function count(n,seen=new Set()){
   if(seen.has(n.id))return 0;
   seen.add(n.id);
@@ -268,45 +268,56 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const wideLan=logicalView&&n.kind==='vm_router'&&source.length>1
    ?source.find(child=>child.info.role!=='uplink'&&arr(child.logical).includes('lan')&&children.has(child.id)):null;
   const peers=wideLan?source.filter(child=>child!==wideLan):source;
-  const largest=Math.max(...peers.map(child=>weights.get(child.id)));
-  // Give deep branches room to lay out their own children. Small sibling
-  // branches can fill the remaining space without inheriting that width.
-  const share=logicalView&&['vm_router','hypervisor'].includes(n.kind)&&limit>=peers.length*pitch;
-  let budgets;
-  if(share){
-   const slots=Math.floor(limit/pitch)-peers.length;
-   const demand=peers.map(child=>Math.sqrt(weights.get(child.id))-1);
-   const total=demand.reduce((sum,value)=>sum+value,0);
-   budgets=demand.map(value=>pitch*(1+(total?Math.floor(slots*value/total):0)));
+  const height=rows=>rows.reduce((sum,row)=>sum+row.height,0)+Math.max(0,rows.length-1)*rowGap;
+  function pack(items,width){
+   const largest=Math.max(...items.map(child=>weights.get(child.id)));
+   const share=logicalView&&['vm_router','hypervisor'].includes(n.kind)&&width>=items.length*pitch;
+   let budgets;
+   if(share){
+    const slots=Math.floor(width/pitch)-items.length;
+    const demand=items.map(child=>Math.sqrt(weights.get(child.id))-1);
+    const total=demand.reduce((sum,value)=>sum+value,0);
+    const quota=demand.map((value,i)=>({i,exact:total?slots*value/total:0}));
+    budgets=quota.map(q=>1+Math.floor(q.exact));
+    const remainder=slots+items.length-budgets.reduce((sum,value)=>sum+value,0);
+    if(total)for(const q of quota.sort((a,b)=>(b.exact%1)-(a.exact%1)).slice(0,remainder))budgets[q.i]++;
+   }
+   const rows=[];
+   for(const [i,item]of items.entries()){
+    const child=measure(item,budgets?budgets[i]*pitch:Math.min(width,
+     Math.max(pitch,Math.round(width*Math.sqrt(weights.get(item.id)/largest)/pitch)*pitch)));
+    let row;
+    if(item.id!=='view:internet'){
+     row=rows.find(row=>row.width+child.width<=width&&row.height>=child.height);
+     const last=rows[rows.length-1];
+     if(!row&&last&&last.width+child.width<=width)row=last;
+    }
+    if(!row){row={kids:[],width:0,height:0};rows.push(row);}
+    row.kids.push(child);
+    row.width+=child.width;
+    row.height=Math.max(row.height,child.height);
+   }
+   return rows;
   }
-  const kids=peers.map((child,i)=>measure(child,budgets?budgets[i]:Math.min(limit,
-   Math.max(pitch,Math.round(limit*Math.sqrt(weights.get(child.id)/largest)/pitch)*pitch))));
-  const rows=[];
-  for(const child of kids){
-   if(child.n.id==='view:internet'){
-    rows.push({kids:[child],width:child.width,height:child.height});
-    continue;
-   }
-   let row=rows.find(row=>row.width+child.width<=limit&&row.height>=child.height);
-   if(!row){
-    const last=rows[rows.length-1];
-    if(last&&last.width+child.width<=limit)row=last;
-   }
-   if(!row){
-    row={kids:[],width:0,height:0};
-    rows.push(row);
-   }
-   row.kids.push(child);
-   row.width+=child.width;
-   row.height=Math.max(row.height,child.height);
-  }
+  let rows=pack(peers,limit);
   if(wideLan){
    const branch=measure(wideLan,limit);
    rows.push({kids:[branch],width:branch.width,height:branch.height});
+   // Prefer a shorter side-by-side view when there is room for a wide LAN
+   // and the other branches fit next to it in a single row.
+   const minimumLan=pitch*(weights.get(wideLan.id)>=7?5:3);
+   const maxLan=Math.min(limit-peers.length*pitch,branch.width);
+   for(let width=maxLan;width>=minimumLan;width-=pitch){
+    const lan=measure(wideLan,width);
+    const other=pack(peers,limit-lan.width);
+    if(other.length!==1||lan.width+other[0].width>limit)continue;
+    const row={kids:[lan,...other[0].kids],width:lan.width+other[0].width,height:Math.max(lan.height,other[0].height)};
+    if(row.height<height(rows)||(row.height===height(rows)&&row.width>rows[0].width))rows=[row];
+   }
   }
   const wrap=rows.length>1;
   return {n,rows,wrap,width:Math.max(...rows.map(row=>row.width))+(wrap?gutter:0),
-   height:levelStep+rows.reduce((sum,row)=>sum+row.height,0)+(rows.length-1)*rowGap};
+   height:levelStep+height(rows)};
  }
  const tree=measure(root,Math.max(pitch+gutter,availableWidth-40)),positioned=new Map();
  function place(box,left,top,parent){
@@ -341,11 +352,22 @@ function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,l
   const budget=Math.max(212,w*factor);
   const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView);
   const overflow=Math.max(0,layout.width-w);
-  const unused=Math.max(0,w-layout.width)/w;
-  const score=(overflow?10000+overflow*4:0)+layout.height+Math.max(0,layout.height-h)*.35+unused*40;
+  const unused=Math.max(0,w-layout.width);
+  const score=(overflow?10000+overflow*4:0)+layout.height+Math.max(0,layout.height-h)*.35+unused*.5;
   if(!best||score<best.score)best={layout,zoom:1,budget,score};
  }
  return best;
+}
+function previewLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,screenWidth,screenHeight){
+ const minimumZoom=.85;
+ const usable=Math.max(1,width-22);
+ const targetWidth=Math.max(width,screenWidth-64);
+ const targetHeight=Math.max(height,screenHeight-160);
+ const fit=(w,h)=>adaptiveLayout(nodes,query,hideClients,order,w,h,showVirtual,logicalView);
+ const fullscreen=fit(targetWidth,targetHeight);
+ const choice=fullscreen.layout.width*minimumZoom<=usable
+  ?fullscreen:fit(usable/minimumZoom+22,targetHeight);
+ return {...choice,zoom:Math.max(minimumZoom,Math.min(.95,usable/choice.layout.width))};
 }
 function svg(tag,attrs,children){
  const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -547,7 +569,11 @@ return baseclass.extend({
   if(this.order.size>2048){const ids=new Set(nodes.map(n=>n.id));for(const id of this.order.keys())if(!ids.has(id))this.order.delete(id);}
   const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;
   if(autoFit||!this.layout){
-   this.autoFit=true;const size=this.canvasSize(),choice=adaptiveLayout(nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView);
+   this.autoFit=true;
+   const size=this.canvasSize();
+   const args=[nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView];
+   const choice=!this.fullscreenShell&&typeof window!=='undefined'
+    ?previewLayout(...args,window.innerWidth,window.innerHeight):adaptiveLayout(...args);
    this.layout=choice.layout;this.layoutWidth=choice.budget;this.zoom=choice.zoom;
    if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
   }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView);

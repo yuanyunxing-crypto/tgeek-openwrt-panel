@@ -12,7 +12,8 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  await component.startup;
  assert.deepEqual(root.style.values,before.rootStyle);assert.deepEqual(document.body.style.values,before.bodyStyle);assert.equal(component.viewport.clientWidth,before.viewportWidth);
  let surface=component.viewport.children[0];assert.ok(surface.attrs.style.startsWith('position:absolute;left:0;top:0;'),'desktop pixel surface is out of normal-flow intrinsic sizing');
- assert.ok(component.layout.width*component.zoom>=1358*.98&&component.layout.width*component.zoom<=1358.1);
+ assert.ok(component.zoom>=.85&&component.zoom<=.95);
+ assert.ok(component.layout.width*component.zoom<=1358.1);
  for(let i=0;i<5;i++)component.scale(.3);
  surface=component.viewport.children[0];const width=+surface.attrs.style.match(/(?:^|;)width:(\d+)px/)[1];assert.ok(width>component.viewport.clientWidth,'oversized drawing remains inside the scroll viewport');
  assert.ok(surface.attrs.style.startsWith('position:absolute;'));assert.equal(component.viewport.clientWidth,1380);

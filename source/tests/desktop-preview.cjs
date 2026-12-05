@@ -102,6 +102,22 @@ const denseLayout=now.adaptiveLayout(dense,'',false,denseOrder,1380,660,false,tr
 const clients=denseLayout.nodes.filter(n=>n.id.startsWith('lan-client-'));
 assert.ok(new Set(clients.map(n=>n.x)).size>=5,'busy LAN fits at least five terminal columns at desktop width');
 assert.ok(clients.every(n=>n.parent==='lan'&&n.y>denseLayout.map.get('lan').y));
+const wideLayout=now.adaptiveLayout(dense,'',false,denseOrder,2048,840,false,true);
+assert.equal(wideLayout.zoom,1);
+assert.equal(wideLayout.layout.map.get('lan').parent,'vm');
+assert.equal(wideLayout.layout.map.get('lan').y,wideLayout.layout.map.get('view:wan-group').y,'wide LAN starts alongside WAN');
+assert.ok(wideLayout.layout.height<denseLayout.height,'wide view reduces the vertical stack');
+assert.ok(new Set(wideLayout.layout.nodes.filter(n=>n.id.startsWith('lan-client-')).map(n=>n.x)).size>=8);
+assert.ok(wideLayout.layout.width>1800&&wideLayout.layout.width<=2026,'wide view uses the available horizontal space');
+const preview=new Function(current.slice(0,current.indexOf('return baseclass.extend'))+'return previewLayout;')();
+const normal=preview(dense,'',false,denseOrder,1840,620,false,true,2112,1000);
+assert.ok(normal.zoom>=.85&&normal.zoom<=.95);
+assert.ok(normal.layout.width*normal.zoom<=1818);
+assert.deepEqual(normal.layout.nodes.map(n=>[n.id,n.parent,n.x,n.y]),
+ wideLayout.layout.nodes.map(n=>[n.id,n.parent,n.x,n.y]),'reuse the fullscreen arrangement when it fits');
+const narrow=preview(dense,'',false,denseOrder,390,400,false,true,2112,1000);
+assert.ok(narrow.layout.width*narrow.zoom<=368);
+assert.equal(narrow.layout.map.get('lan').parent,'vm');
 const guestBridge=single.map(n=>n.id==='eth0'?{...n,parent:'lan'}:n);
 const bridged=new Map(project.projectNodes(guestBridge,true).map(n=>[n.id,n]));
 assert.equal(bridged.get('lan').parent,'vm');

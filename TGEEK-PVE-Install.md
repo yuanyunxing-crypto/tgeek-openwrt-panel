@@ -67,7 +67,7 @@ systemctl disable --now tgeek-pve-monitor.service
 
 ## B. OpenWrt 配置（只在 OpenWrt 执行）
 
-先按 [面板 1.6.8 安装说明](TGEEK-Panel-1.6.8-Install.md) 安装对应 IPK/APK。24 用 IPK，25 用 APK，不要把 PVE 压缩包当作 opkg/apk 包。然后：
+先按 [面板安装说明](TGEEK-Panel-1.9.20-Install.md) 安装对应 IPK/APK。24 用 IPK，25 用 APK，不要把 PVE 压缩包当作 opkg/apk 包。然后：
 
 ```sh
 # 更换地址时只修改 PVE_IP。这里不填写 OpenWrt 自己的地址。

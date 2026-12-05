@@ -1,4 +1,6 @@
-# TGEEK Panel 1.9.18 source
+# TGEEK Panel 1.9.20 source
+
+普通视图自动缩放至 85%–95%，空间足够时沿用全屏排列，窄屏按宽度换行。全屏保持 100% 自动缩放，设备层级不变。宽屏空间足够时 LAN 可与其他分支并排。
 
 1.9.18 缩短拓扑卡片间距和连线留白，预览和全屏均按可用宽度重排，自动布局保留 100% 卡片尺寸。包含 1.9.17 的 PVE 管理端点去重及 DHCP 租约终端归集。
 
@@ -14,7 +16,7 @@
 
 沿用 1.9.8 的 PVE 当前配置匹配、多物理口/单口多 VLAN/多 WAN、LLDP/FDB 层级、LAN 临时归集。PVE 宿主增强使用 1.4.2；虚拟 PCI 网卡不冒充宿主物理口。拓扑在桌面、手机及全屏按实际画布宽度重新排布。
 
-[面板安装、升级与回滚](../TGEEK-Panel-1.9.18-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
+[面板安装、升级与回滚](../TGEEK-Panel-1.9.20-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
 
 ```sh
 sh build-ipk.sh

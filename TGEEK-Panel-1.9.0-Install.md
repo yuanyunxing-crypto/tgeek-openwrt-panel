@@ -191,7 +191,7 @@ opkg remove luci-app-tgeek-panel
 apk del luci-app-tgeek-panel
 ```
 
-修改后的配置可能保留，先备份。回滚至 [1.8.3](TGEEK-Panel-1.8.3-Install.md) 或 [无拓扑 1.7.2](TGEEK-Panel-1.7.2-Install.md)，下载对应历史包后执行：
+修改后的配置可能保留，先备份。回滚至 [1.8.3](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/7e0a77bb313dac1d9deddeca364b68467f592790/TGEEK-Panel-1.8.3-Install.md) 或 [无拓扑 1.7.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/7e0a77bb313dac1d9deddeca364b68467f592790/TGEEK-Panel-1.7.2-Install.md)，下载对应历史包后执行：
 
 ```sh
 # 24 示例
