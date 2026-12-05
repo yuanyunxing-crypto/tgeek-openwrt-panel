@@ -1,16 +1,16 @@
-# TGEEK Panel 1.9.38 安装与升级
+# TGEEK Panel 1.9.43 安装与升级
 
-可从 1.9.37 直接升级。交换机识别打开后直接显示已保存的交换机，并提供编辑和移除。有线终端缺少交换机端口证据时，归到能唯一确认的软路由 LAN 下，标为「LAN 口待定位」。LAN 数据有歧义时保留待定位。
+可从 1.9.41 直接升级。终端详情支持按 MAC 保存手动指定的上一级设备。目标暂不可用时，面板显示自动关系并保留选择。
 
 ## 下载
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 / opkg | [面板 1.9.38 IPK](luci-app-tgeek-panel_1.9.38-1_all.ipk) |
-| OpenWrt 25 / apk | [面板 1.9.38 APK](luci-app-tgeek-panel-1.9.38-r1.apk) |
+| OpenWrt 24 / opkg | [面板 1.9.43 IPK](luci-app-tgeek-panel_1.9.43-1_all.ipk) |
+| OpenWrt 25 / apk | [面板 1.9.43 APK](luci-app-tgeek-panel-1.9.43-r1.apk) |
 | PVE 宿主增强（沿用） | [TGEEK PVE 1.4.2](TGEEK-PVE-1.4.2-Install.md) |
 
-[校验](TGEEK-Panel-1.9.38-SHA256SUMS) · [源码归档](TGEEK-Panel-1.9.38-Source.tar.gz) · [面板源码](source) · [PVE 源码](pve-source) · [四品牌接入与边界](TGEEK-WiFi-Identification-Plan.md)
+[校验](TGEEK-Panel-1.9.43-SHA256SUMS) · [源码归档](TGEEK-Panel-1.9.43-Source.tar.gz) · [面板源码](source) · [PVE 源码](pve-source) · [四品牌接入与边界](TGEEK-WiFi-Identification-Plan.md)
 
 同一 all/noarch 源码面向 OpenWrt 24/25、x86/64 与 ARM64。PVE 增强依赖宿主采集器资料可读；本次无需改动已安装的 1.4.2。裸机不安装 PVE 组件。
 
@@ -30,10 +30,10 @@ OpenWrt 24
 ```sh
 cd /tmp &&
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  -o luci-app-tgeek-panel_1.9.38-1_all.ipk \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.38-1_all.ipk' &&
-echo '014b29efe5cf2cd907eaa65e47120c80ff7cc96205a9d6bd74dabf4e6e8e313b  luci-app-tgeek-panel_1.9.38-1_all.ipk' | sha256sum -c - &&
-opkg install /tmp/luci-app-tgeek-panel_1.9.38-1_all.ipk &&
+  -o luci-app-tgeek-panel_1.9.43-1_all.ipk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.43-1_all.ipk' &&
+echo '5b3b44c5a9aaf30839de810daf823b101696f4d4f09134e2553c7705543a4346  luci-app-tgeek-panel_1.9.43-1_all.ipk' | sha256sum -c - &&
+opkg install /tmp/luci-app-tgeek-panel_1.9.43-1_all.ipk &&
 /etc/init.d/rpcd restart
 ```
 
@@ -42,15 +42,15 @@ OpenWrt 25
 ```sh
 cd /tmp &&
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  -o luci-app-tgeek-panel-1.9.38-r1.apk \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.38-r1.apk' &&
-echo '2803f53b59fe2222d87f2e4b5d9a725a88285c3a249e450acf21fa320e443cbe  luci-app-tgeek-panel-1.9.38-r1.apk' | sha256sum -c - &&
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.38-r1.apk &&
+  -o luci-app-tgeek-panel-1.9.43-r1.apk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.43-r1.apk' &&
+echo 'ab17516b124f96b8e03cab5dd899c9150adad577301ada6fff42c32e3b9e3173  luci-app-tgeek-panel-1.9.43-r1.apk' | sha256sum -c - &&
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.43-r1.apk &&
 /etc/init.d/rpcd restart
 ```
 
 
-APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本次安装。通过 LuCI 上传软件包后，也需要重启 rpcd、重新登录并强制刷新。重启 rpcd 不需要重启网络。可用 `cat /usr/share/tgeek-panel/version` 确认版本为 `1.9.38-r1`。
+APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本次安装。通过 LuCI 上传软件包后，也需要重启 rpcd、重新登录并强制刷新。重启 rpcd 不需要重启网络。可用 `cat /usr/share/tgeek-panel/version` 确认版本为 `1.9.43-r1`。
 
 ## 管理已保存的无线连接
 
@@ -105,10 +105,22 @@ APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本�
 
 [PVE 接入设置](TGEEK-PVE-1.4.2-Install.md)
 
+## 手动指定终端的上一级设备
+
+打开「网络拓扑 → 有线终端 · LAN 口待定位」，选中终端。在「上一级设备」选择当前拓扑里的交换机、端口、AP 或 LAN 接口，再保存。下拉菜单显示设备所在路径。选择「自动定位」并保存，可清除手动关系。
+
+## 手动指定 AP 上联
+
+点击拓扑上的无线 AP，选择「AP 上联设备」，可绑定已配置的交换机、手动标记为交换机的设备，或已识别的交换机端口，再保存。AP 使用采集到的 MAC 或 LLDP Chassis MAC 保存绑定。无线终端继续跟随无线关联记录。若之前单独把终端手动挂到交换机，请到该终端详情选择「自动定位」并保存。
+
 ## 验证与回滚
 
 安装后可标记一台摄像头，再刷新页面检查图标和搜索结果。PVE 环境可选择主机节点核对 IP 和接口。
 
-回滚前备份 `/etc/tgeek-panel/`。下载 [1.9.37 安装包](TGEEK-Panel-1.9.37-Install.md#下载) 后，用 `opkg install --force-downgrade 旧包.ipk` 或 `apk add --allow-untrusted 旧包.apk` 安装对应版本，再重启 rpcd、重新登录并强制刷新。保留备份可供恢复到新版时使用。
+回滚前备份 `/etc/tgeek-panel/`。下载 [1.9.42 安装包](TGEEK-Panel-1.9.42-Install.md#下载) 后，用 `opkg install --force-downgrade 旧包.ipk` 或 `apk add --allow-untrusted 旧包.apk` 安装对应版本，再重启 rpcd、重新登录并强制刷新。保留备份可供恢复到新版时使用。
 
-已通过交换机保存、编辑、移除确认、SNMP 回归和从 1.9.37 升级的隔离测试。实机尚待验证。
+已通过交换机保存、编辑、移除确认、SNMP 回归和从 1.9.37 升级的隔离测试。已验证状态方法注册声明为 JSON 对象，并通过 LuCI 模块及配置操作测试。实机尚待验证。
+
+已验证 Web 快照终端展示、上联未知分组与快照过期后的移除。
+
+已通过手动归位、目标缺失时回退、恢复自动定位和从 1.9.41 升级的隔离测试。实机待验证。

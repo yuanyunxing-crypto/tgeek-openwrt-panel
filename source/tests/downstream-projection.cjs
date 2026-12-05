@@ -42,3 +42,30 @@ for(const logical of [true,false]){
  manualFixture.find(n=>n.id==='endpoint').info.manual_parent='port6';
 }
 console.log('PASS: manual port placement, offline-target fallback and unknown uplink visibility in both views');
+const apFixture=normalizeNodes({nodes:[
+ {id:'router',kind:'router'},
+ {id:'switch-group',parent:'router',kind:'group'},
+ {id:'configured-switch',parent:'switch-group',kind:'switch',state:'unavailable'},
+ {id:'wifi-ap',parent:'router',kind:'wifi',info:{chassis_id:'02:00:00:00:00:0a',manual_parent:'configured-switch'}},
+ {id:'wifi-client',parent:'wifi-ap',kind:'client',link:'wireless',info:{ap_association:true,connection_medium:'wireless'}}
+]});
+for(const logical of [true,false]){
+ const view=layoutNodes(apFixture,'',false,new Map(),1400,false,logical).map;
+ assert.equal(view.get('wifi-ap').parent,'configured-switch');
+ assert.equal(view.get('wifi-ap').link,'inference');
+ assert.equal(view.get('wifi-client').parent,'wifi-ap');
+ assert.equal(view.get('wifi-client').link,'wireless');
+}
+console.log('PASS: AP manual uplink to configured switch retains wireless clients under the AP');
+
+const manualSwitch=apFixture.find(n=>n.id==='configured-switch');
+manualSwitch.kind='client';
+manualSwitch.state='recent';
+manualSwitch.info.manual_icon='switch';
+for(const logical of [true,false]){
+ const view=layoutNodes(apFixture,'',false,new Map(),1400,false,logical).map;
+ assert.equal(view.get('wifi-ap').parent,manualSwitch.id);
+ assert.equal(view.get('wifi-client').parent,'wifi-ap');
+}
+assert(layoutNodes(apFixture,'',true,new Map(),1400,false,true).map.has(manualSwitch.id));
+console.log('PASS: manually marked switch is available as an AP uplink');
