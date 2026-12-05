@@ -85,10 +85,31 @@ def network_ports():
 VM_MAP = pathlib.Path('/var/cache/tgeek-pve-exporter/vm-links.json')
 _NETWORK_MODULE = pathlib.Path(__file__).with_name('tgeek-pve-network.py')
 network_topology = None
+_network_state = 'module_missing'
 if _NETWORK_MODULE.is_file():
-    spec = importlib.util.spec_from_file_location('tgeek_pve_network', _NETWORK_MODULE)
-    network_topology = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(network_topology)
+    try:
+        spec = importlib.util.spec_from_file_location('tgeek_pve_network', _NETWORK_MODULE)
+        network_topology = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(network_topology)
+        _network_state = 'ok'
+    except Exception:
+        network_topology = None
+        _network_state = 'module_load_failed'
+
+
+def collect_network_topology():
+    if network_topology is None:
+        return {'available': False, 'reason_code': _network_state}
+    try:
+        value = network_topology.topology()
+        if not isinstance(value, dict):
+            return {'available': False, 'reason_code': 'invalid_topology'}
+        if len(json.dumps(value)) > 180000:
+            return {'available': False, 'partial': True, 'reason_code': 'metadata_limit'}
+        return value
+    except Exception:
+        # Static code only. Do not expose exception text or private file paths.
+        return {'available': False, 'reason_code': 'collector_failed'}
 
 
 def generate_vm_snapshot(config_dir='/etc/pve/qemu-server'):
@@ -270,12 +291,7 @@ def payload():
     sensor_text += '\n\n' + kernel_temperatures()
     try: uptime = float(read('/proc/uptime', '0').split()[0])
     except (ValueError, IndexError): uptime = 0.0
-    try:
-        topology = network_topology.topology() if network_topology else {'available': False}
-        if len(json.dumps(topology)) > 180000:
-            topology = {'available': False, 'partial': True}
-    except Exception:
-        topology = {'available': False}
+    topology = collect_network_topology()
     body = json.dumps({'host': socket.gethostname(), 'time': uptime, 'sensors': sensor_text,
                        'ports': network_ports(), 'vm_links': mapped_vm_links(), 'cpu': cpu_metrics(),
                        'temperatures': structured_temperatures(), 'schema_version': 3,

@@ -13,7 +13,7 @@ MAPTIMER=/etc/systemd/system/tgeek-pve-network-snapshot.timer
 STATE=/var/lib/tgeek-pve-exporter-install
 ORIGINAL=$STATE/original
 PREVIOUS=$STATE/previous
-VERSION=1.4.1
+VERSION=1.4.2
 log(){ printf '%s\n' "$*"; }
 needroot(){ [[ $(id -u) -eq 0 ]] || { log '请使用 root'; exit 1; }; }
 checkenv(){ command -v systemctl >/dev/null && command -v python3 >/dev/null || { log '需要 systemd 和 Python3'; exit 1; }; }
@@ -121,7 +121,7 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 CapabilityBoundingSet=
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target

@@ -1,6 +1,7 @@
 """Whitelisted TGEEK PVE network metadata; never changes a VM or host network."""
 import ipaddress
 import json
+import os
 import pathlib
 import re
 import socket
@@ -71,27 +72,85 @@ def config_snapshot(qemu='/etc/pve/qemu-server', lxc='/etc/pve/lxc', now=None):
     return result
 
 
-def command_json(args):
+def command_json(args, diagnostics=None, key=None):
     # Bound process time and output reads. No shell, per-guest processes or remote contexts.
+    def result(value, reason, code=None):
+        if diagnostics is not None and key:
+            diagnostics[key] = {'status': reason}
+            if code is not None:
+                diagnostics[key]['code'] = code
+        return value
     try:
-        with tempfile.TemporaryFile() as output:
-            completed = subprocess.run(args, stdout=output, stderr=subprocess.DEVNULL, timeout=2, check=False)
+        with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+            completed = subprocess.run(args, stdout=output, stderr=errors, timeout=2, check=False)
             output.seek(0)
             data = output.read(262145)
-        if completed.returncode or len(data) > 262144:
-            return None
+            errors.seek(0)
+            error = errors.read(2048).lower()
+        if completed.returncode:
+            denied = b'netlink' in error and any(v in error for v in (b'not permitted', b'permission denied', b'family not supported'))
+            return result(None, 'netlink_denied' if denied else 'command_failed', completed.returncode)
+        if len(data) > 262144:
+            return result(None, 'output_limit')
         value = json.loads(data)
-        return value if isinstance(value, list) else None
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return None
+        return result(value, 'ok') if isinstance(value, list) else result(None, 'invalid_json')
+    except FileNotFoundError:
+        return result(None, 'missing_command')
+    except PermissionError:
+        return result(None, 'permission_denied')
+    except subprocess.TimeoutExpired:
+        return result(None, 'timeout')
+    except ValueError:
+        return result(None, 'invalid_json')
+    except OSError:
+        return result(None, 'io_error')
+
+
+def sysfs_links(sysnet):
+    """Read-only fallback when ip/Netlink is unavailable; no guessed VLAN IDs."""
+    try:
+        paths = sorted(pathlib.Path(sysnet).iterdir())[:192]
+    except OSError:
+        return []
+    rows = []
+    for path in paths:
+        if path.name == 'lo' or not NAME.fullmatch(path.name):
+            continue
+        row = {'ifname': path.name, 'operstate': bounded(path / 'operstate', 64).strip().upper(),
+               'address': bounded(path / 'address', 64).strip()}
+        try:
+            master = pathlib.Path(os.readlink(path / 'master')).name
+            if NAME.fullmatch(master):
+                row['master'] = master
+        except OSError:
+            pass
+        try:
+            lower = [p.name[6:] for p in path.glob('lower_*') if NAME.fullmatch(p.name[6:])]
+            if len(lower) == 1:
+                row['link'] = lower[0]
+        except OSError:
+            pass
+        if (path / 'bridge').exists():
+            row['linkinfo'] = {'info_kind': 'bridge'}
+        rows.append(row)
+    return rows
 
 
 def topology(sysnet='/sys/class/net', config=CONFIG, now=None, links=None, addresses=None, vlans=None):
     now = int(time.time() if now is None else now)
-    links = command_json(['ip', '-j', '-d', 'link', 'show']) if links is None else links
-    addresses = command_json(['ip', '-j', 'address', 'show']) if addresses is None else addresses
-    vlans = command_json(['bridge', '-j', 'vlan', 'show']) if vlans is None else vlans
+    diagnostics = {}
+    links = command_json(['ip', '-j', '-d', 'link', 'show'], diagnostics, 'links') if links is None else links
+    addresses = command_json(['ip', '-j', 'address', 'show'], diagnostics, 'addresses') if addresses is None else addresses
+    vlans = command_json(['bridge', '-j', 'vlan', 'show'], diagnostics, 'vlans') if vlans is None else vlans
     out = {'schema': 1, 'at': now, 'host': socket.gethostname()[:96], 'interfaces': [], 'guests': [], 'config_fresh': False}
+    out['commands'] = diagnostics
+    out['link_source'] = 'netlink'
+    out['network_partial'] = any(d['status'] != 'ok' for d in diagnostics.values())
+    fallback = links is None
+    if fallback:
+        links = sysfs_links(sysnet)
+        out['link_source'] = 'sysfs'
+        out['network_partial'] = True
     address_map = {}
     for row in (addresses or [])[:192]:
         if not isinstance(row, dict) or not NAME.fullmatch(str(row.get('ifname', ''))):
@@ -172,4 +231,6 @@ def topology(sysnet='/sys/class/net', config=CONFIG, now=None, links=None, addre
             out['guests'].append({'vmid': guest['vmid'], 'type': guest.get('type', 'qemu'), 'name': str(guest.get('name', ''))[:96], 'uuid': guest.get('uuid'), 'nics': nics,
                                   'passthrough': [p for p in guest.get('passthrough', [])[:16] if isinstance(p, str) and re.fullmatch(r'(?:[0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}(?:\.[0-7])?', p)]})
     out['available'] = bool(out['interfaces'])
+    if not out['available']:
+        out['reason_code'] = 'host_interfaces_unavailable'
     return out
