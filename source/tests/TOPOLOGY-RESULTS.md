@@ -1,3 +1,7 @@
+# Panel 1.9.16 verification
+
+Frontend regression tests, including the wide LAN branch layout, and isolated APK upgrade from 1.9.15 passed. Live deployment remains untested.
+
 # Panel 1.9.15 verification
 
 Frontend regression tests, Lua PVE topology tests and isolated APK upgrade from 1.9.14 passed. Live deployment remains untested.

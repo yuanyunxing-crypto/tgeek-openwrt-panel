@@ -265,18 +265,21 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const source=children.get(n.id)||[];
   if(!source.length)return {n,rows:[],width:pitch,height:82};
   const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
-  const largest=Math.max(...source.map(child=>weights.get(child.id)));
+  const wideLan=logicalView&&n.kind==='vm_router'&&source.length>1
+   ?source.find(child=>child.info.role!=='uplink'&&arr(child.logical).includes('lan')&&children.has(child.id)):null;
+  const peers=wideLan?source.filter(child=>child!==wideLan):source;
+  const largest=Math.max(...peers.map(child=>weights.get(child.id)));
   // Give deep branches room to lay out their own children. Small sibling
   // branches can fill the remaining space without inheriting that width.
-  const share=logicalView&&['vm_router','hypervisor'].includes(n.kind)&&limit>=source.length*pitch;
+  const share=logicalView&&['vm_router','hypervisor'].includes(n.kind)&&limit>=peers.length*pitch;
   let budgets;
   if(share){
-   const slots=Math.floor(limit/pitch)-source.length;
-   const demand=source.map(child=>Math.sqrt(weights.get(child.id))-1);
+   const slots=Math.floor(limit/pitch)-peers.length;
+   const demand=peers.map(child=>Math.sqrt(weights.get(child.id))-1);
    const total=demand.reduce((sum,value)=>sum+value,0);
    budgets=demand.map(value=>pitch*(1+(total?Math.floor(slots*value/total):0)));
   }
-  const kids=source.map((child,i)=>measure(child,budgets?budgets[i]:Math.min(limit,
+  const kids=peers.map((child,i)=>measure(child,budgets?budgets[i]:Math.min(limit,
    Math.max(pitch,Math.round(limit*Math.sqrt(weights.get(child.id)/largest)/pitch)*pitch))));
   const rows=[];
   for(const child of kids){
@@ -296,6 +299,10 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    row.kids.push(child);
    row.width+=child.width;
    row.height=Math.max(row.height,child.height);
+  }
+  if(wideLan){
+   const branch=measure(wideLan,limit);
+   rows.push({kids:[branch],width:branch.width,height:branch.height});
   }
   const wrap=rows.length>1;
   return {n,rows,wrap,width:Math.max(...rows.map(row=>row.width))+(wrap?gutter:0),

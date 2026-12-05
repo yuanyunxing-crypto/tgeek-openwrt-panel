@@ -88,11 +88,20 @@ assert.equal(projected.get('switch').parent,'lan','uniquely mapped LAN inherits 
 assert.ok(!projected.has('eth0')&&!projected.has('eth1'));
 const vmOrder=new Map(single.map((n,i)=>[n.id,i]));
 const vmLayout=now.adaptiveLayout(single,'',false,vmOrder,1380,660,false,true).layout;
-assert.equal(vmLayout.map.get('lan').y,vmLayout.map.get('view:wan-group').y);
+assert.ok(vmLayout.map.get('lan').y>vmLayout.map.get('view:wan-group').y);
+assert.equal(vmLayout.map.get('lan').parent,'vm');
 assert.equal(vmLayout.map.get('view:wan-group').y,vmLayout.map.get('view:docker').y);
 assert.ok(vmLayout.map.get('view:internet').y>vmLayout.map.get('wan7').y);
 assert.deepEqual(vmLayout.extraEdges.filter(e=>e.to==='view:internet').map(e=>e.from).sort(),['wan','wan7']);
 assert.equal(physical.get('ubuntu').parent,'pve:if:vmbr0');
+const dense=single.concat(Array.from({length:18},(_,i)=>({
+ id:'lan-client-'+i,parent:'lan',kind:'client',label:'LAN client '+i,info:{}
+})));
+const denseOrder=new Map(dense.map((n,i)=>[n.id,i]));
+const denseLayout=now.adaptiveLayout(dense,'',false,denseOrder,1380,660,false,true).layout;
+const clients=denseLayout.nodes.filter(n=>n.id.startsWith('lan-client-'));
+assert.ok(new Set(clients.map(n=>n.x)).size>=5,'busy LAN fits at least five terminal columns at desktop width');
+assert.ok(clients.every(n=>n.parent==='lan'&&n.y>denseLayout.map.get('lan').y));
 const guestBridge=single.map(n=>n.id==='eth0'?{...n,parent:'lan'}:n);
 const bridged=new Map(project.projectNodes(guestBridge,true).map(n=>[n.id,n]));
 assert.equal(bridged.get('lan').parent,'vm');
