@@ -1,14 +1,16 @@
 # TGEEK OpenWrt Panel
 
-当前面板 **1.9.48**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.50**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.48 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.48-1_all.ipk) |
-| OpenWrt 25 | [1.9.48 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.48-r1.apk) |
+| OpenWrt 24 | [1.9.50 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.50-1_all.ipk) |
+| OpenWrt 25 | [1.9.50 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.50-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.48-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.48-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.50-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.50-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+
+确认无线接入的终端显示「Wi-Fi」。沿用历史无线链路时显示「Wi-Fi · 上次」。
 
 设备详情提供 9 类、79 种图标，可按类型搜索。设备掉线或暂时缺少转发记录时，可以查看上次确认的接入位置。
 

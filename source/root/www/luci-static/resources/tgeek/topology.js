@@ -112,13 +112,22 @@ function deviceMac(value){
  return /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/.test(mac)?mac:'';
 }
 function mediumInfo(n,now=Date.now()/1000){
- if(n.link==='remembered'){
-  const last=n.info?.last_attachment_medium;
-  return {state:'unknown',label:last==='wireless'?'上次为无线接入':last==='wired'?'上次为有线接入':'上次链路',color:'#8591a2',historical:true};
+ const i=n.info||{};
+ if(n.link==='remembered'||Number.isFinite(i.last_attachment_at)){
+  const last=i.last_attachment_medium;
+  return {state:'unknown',label:last==='wireless'?'上次为无线接入':last==='wired'?'上次为有线接入':'上次链路',
+   badge:last==='wireless'?'Wi-Fi · 上次':last==='wired'?'有线 · 上次':'上次链路',color:'#8591a2',historical:true};
  }
- const i=n.info||{},at=i.medium_at,stale=Number.isFinite(at)&&(at>now||now-at>90);
- const state=!stale&&['wireless','wired'].includes(i.connection_medium)?i.connection_medium:'unknown';
- return {state,label:state==='wireless'?'无线接入':state==='wired'?'有线接入':'接入待辨',color:state==='wireless'?'#437ac2':state==='wired'?'#3e9272':'#8591a2',stale};
+ const at=i.medium_at??i.association_at;
+ const stale=Number.isFinite(at)&&(at>now||now-at>90);
+ let state='unknown';
+ if(!stale&&!i.medium_conflict){
+  if(['wireless','wired'].includes(i.connection_medium))state=i.connection_medium;
+  else if(n.kind==='client'&&(n.link==='wireless'||i.observed_wireless_link))state='wireless';
+ }
+ return {state,label:state==='wireless'?'无线接入':state==='wired'?'有线接入':'接入待辨',
+  badge:state==='wireless'?'Wi-Fi':state==='wired'?'有线':'待辨',
+  color:state==='wireless'?'#437ac2':state==='wired'?'#3e9272':'#8591a2',stale};
 }
 const kinds={hypervisor:'PVE 同机物理主机',vm_router:'OpenWrt 虚拟机',vm:'虚拟机 / LXC',vm_nic:'虚拟网卡',host_bridge:'PVE 虚拟网桥',host_vlan:'PVE VLAN',host_port:'PVE 物理网口',host_interface:'PVE 主机接口',docker_service:'Docker 逻辑组件',wan_group:'WAN 上联',upstream:'互联网 / 上联网络',docker_network:'Docker 网络',container:'Docker 容器端点',switch_vlan:'交换机 VLAN',switch:'交换机',switch_port:'交换机接口',router:'路由器',bridge:'本机网桥',vlan:'VLAN',port:'网络端口',interface:'逻辑接口',virtual:'虚拟接口',tunnel:'隧道接口',wifi:'无线 AP',network_device:'LLDP 邻居',client:'终端',group:'自动发现分组'};
 const states={fdb_observed:'当前转发表记录 · 在线未确认',history_only:'离线或暂无活动记录 · 上次链路',web_fdb_only:'Web MAC 表快照 · 在线未确认',static_only:'静态绑定 · 在线未确认',lease_only:'DHCP 租约有效 · 暂无在线证据',route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
@@ -354,6 +363,7 @@ function projectNodes(input,logicalView){
   let owner=target;
   while(owner&&!seen.has(owner.id)&&(owner.state!=='unavailable'||owner.kind==='switch')){seen.add(owner.id);owner=map.get(owner.parent);}
   if(owner)continue;
+  if(n.kind==='client'&&n.link==='wireless')n.info.observed_wireless_link=true;
   n.parent=target.id;n.link='inference';n.info.manual_parent_label=target.label;
   for(const id of seen){const ancestor=map.get(id);if(ancestor&&ancestor.id!==n.id)ancestor.info.manual_attachment_group=true;}
  }
@@ -963,7 +973,7 @@ return baseclass.extend({
    g.appendChild(svg('rect',{x:0,y:0,width:cardWidth,height:cardHeight,rx:8,fill:'#fff',stroke:this.selected===n.id?'#2f5496':'#e0e7f0','stroke-width':this.selected===n.id?2:1}));
    const net=(n.kind==='upstream'||n.info.role==='uplink'&&n.parent==='view:wan-group')&&arr(n.info.internet_links).length?internetSummary(n.info):null;
    const icon=svg('g',{transform:net?'translate(48 2) scale(.5)':'translate(43 4) scale(.8)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
-   if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.historical?(n.state==='history_only'?'未确认':'上次链路'):medium.state==='wireless'?'Wi-Fi':medium.state==='wired'?'有线':'待辨']));}
+   if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.badge]));}
    const color=net?net.color:['local','up','associated','sampled'].includes(n.state)?'#4fa77b':n.state==='recent'||n.state==='neighbor'?'#669bd3':'#aeb7c3';
    g.appendChild(svg('circle',{cx:cardWidth-14,cy:11,r:4,fill:color}));
    const mappings=records(n.info.pve_mappings);

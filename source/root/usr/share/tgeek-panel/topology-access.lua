@@ -75,11 +75,22 @@ function M.remember(out,previous)
   if type(last)=='table'and last.kind=='client'and type(last.info)=='table'and last.info.mac and not infra[last.info.mac]then
    local n=devices[last.info.mac]
    local oldMedium,oldLearned=observedParent(last,old)
-   local at=last.info.last_attachment_at or ((oldMedium or oldLearned)and previous.sampled_at)
+   local observedAt=last.info.association_at or last.info.medium_at
+   if type(observedAt)~='number' or observedAt>previous.sampled_at then observedAt=previous.sampled_at end
+   local at=last.info.last_attachment_at or ((oldMedium or oldLearned)and observedAt)
    local medium=last.info.last_attachment_medium or oldMedium
    local newMedium,newLearned
    if n then newMedium,newLearned=observedParent(n,current)end
-   if at and not (newMedium or newLearned) and (n or count<96)then
+   -- A wireless client is also learned by the LAN bridge behind its AP.
+   -- Require current, independent activity as well as wired port evidence
+   -- before letting an AP report and a remaining FDB entry move that client.
+   local confirmed=newMedium or newLearned
+   if confirmed and medium=='wireless' and newMedium~='wireless'then
+    local seen=n.info.medium_at
+    confirmed=newMedium=='wired' and n.state=='recent' and type(seen)=='number'
+     and seen>at and seen<=out.sampled_at and out.sampled_at-seen<=90
+   end
+   if at and not confirmed and (n or count<96)then
     local id=n and n.id or last.id
     local slots=192-#out.nodes-(n and 0 or 1)
     if slots>=0 and restore(last.parent,id,slots)then
@@ -111,8 +122,8 @@ function M.finalizeClients(out,contains)
    for _,value in ipairs(list(i.addresses))do if contains(prefix,value)then duplicate=true;break end end
   end
   local active=n.state=='recent'or n.state=='associated'or n.state=='associated_unverified'or
-   type(i.medium_at)=='number'and i.medium_at<=out.sampled_at and out.sampled_at-i.medium_at<=90 or
-   i.ap_association and type(i.association_at)=='number'and i.association_at<=out.sampled_at and out.sampled_at-i.association_at<=90
+   n.link~='remembered' and (type(i.medium_at)=='number'and i.medium_at<=out.sampled_at and out.sampled_at-i.medium_at<=90 or
+   i.ap_association and type(i.association_at)=='number'and i.association_at<=out.sampled_at and out.sampled_at-i.association_at<=90)
   local lease=i.lease_until==0 or type(i.lease_until)=='number'and i.lease_until>out.sampled_at
   local web=i.switch_port and type(i.web_fdb_at)=='number' and i.web_fdb_at<=out.sampled_at and out.sampled_at-i.web_fdb_at<86400
   if duplicate then remove[n.id]='router'
