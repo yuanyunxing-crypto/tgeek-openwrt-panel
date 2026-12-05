@@ -29,3 +29,22 @@ assert.ok(src.includes("this.zoom=Math.max(.12,Math.min(4"));
 assert.ok(src.includes('tgeek-nettop-surface'));assert.ok(src.includes('overflow:auto'));
 assert.ok(src.includes('this.content.style.height=h+'));assert.ok(!src.includes('details[open]{display:flex'),'do not rely on native details anonymous box for remaining-height flex');
 console.log('PASS: six viewport sizes, native-size cards, full-width row fitting with tall-content scroll, more than six columns, unchanged graph evidence, native-details wrapper sizing, restored desktop cap and original card columns');
+
+const switchChildren=['a','ap','b','c'];
+const siblingTree=normalizeNodes({nodes:[
+ {id:'router',kind:'router'},
+ {id:'sw',kind:'switch',parent:'router',state:'sampled'},
+ {id:'other',kind:'switch',parent:'router',state:'sampled'},
+ ...switchChildren.map(id=>({id,parent:'sw',kind:id==='ap'?'wifi':'client'})),
+ ...Array.from({length:7},(_,i)=>({id:'ap-child-'+i,parent:'ap',kind:'client'})),
+ ...Array.from({length:8},(_,i)=>({id:'other-child-'+i,parent:'other',kind:'client'}))
+]});
+for(const logical of [true,false]){
+ const siblings=width=>layoutNodes(siblingTree,'',false,new Map(),width,false,logical);
+ const wideRow=siblings(1270),narrowRow=siblings(620);
+ assert.equal(new Set(switchChildren.map(id=>wideRow.map.get(id).y)).size,1);
+ assert.ok(new Set(switchChildren.map(id=>narrowRow.map.get(id).y)).size>1);
+ assert(wideRow.width<=1270);
+ assert.equal(wideRow.map.get('ap-child-0').parent,'ap');
+}
+console.log('PASS: fourth switch child uses available row space, narrow canvases wrap, AP children retain their parent');

@@ -318,7 +318,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  }
  const root=map.get('router');
  count(root);
- function measure(n,budget){
+ function measure(n,budget,allowExpand=true){
   const source=children.get(n.id)||[];
   if(!source.length)return {n,rows:[],width:pitch,height:cardHeight};
   const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
@@ -349,7 +349,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    const rows=[];
    for(const [i,item]of items.entries()){
     const child=measure(item,budgets?budgets[i]*pitch:Math.min(width,
-     Math.max(pitch,Math.round(width*Math.sqrt(weights.get(item.id)/largest)/pitch)*pitch)));
+     Math.max(pitch,Math.round(width*Math.sqrt(weights.get(item.id)/largest)/pitch)*pitch)),allowExpand);
     let row;
     if(item.id!=='view:internet'){
      row=rows.find(row=>row.width+child.width<=width&&row.height>=child.height);
@@ -361,18 +361,32 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
     row.width+=child.width;
     row.height=Math.max(row.height,child.height);
    }
+   // A branch can initially receive a narrow weight-based budget even
+   // when neighbouring branches leave room unused on its row.
+   if(allowExpand)for(const row of rows){
+    for(const [i,child]of row.kids.entries()){
+     const spare=width-row.width;
+     if(spare<gutter||!child.wrap||
+      (child.n.kind!=='switch'&&child.n.info.manual_icon!=='switch'))continue;
+     const expanded=measure(child.n,child.width+spare,false);
+     if(expanded.width>child.width+spare||expanded.height>=child.height)continue;
+     row.kids[i]=expanded;
+     row.width+=expanded.width-child.width;
+     row.height=Math.max(...row.kids.map(kid=>kid.height));
+    }
+   }
    return rows;
   }
   let rows=pack(bareRouter?source:peers,limit);
   if(wideLan){
-   const branch=measure(wideLan,limit);
+   const branch=measure(wideLan,limit,allowExpand);
    if(!bareRouter)rows.push({kids:[branch],width:branch.width,height:branch.height});
    // Prefer a shorter side-by-side view when there is room for a wide LAN
    // and the other branches fit next to it in a single row.
    const minimumLan=pitch*(weights.get(wideLan.id)>=7?5:3);
    const maxLan=Math.min(limit-peers.length*pitch,branch.width);
    for(let width=maxLan;width>=minimumLan;width-=pitch){
-    const lan=measure(wideLan,width);
+    const lan=measure(wideLan,width,allowExpand);
     if(fullscreen&&n.kind==='vm_router'&&lan.width<branch.width*.75)continue;
     const other=pack(peers,limit-lan.width);
     if(other.length!==1||lan.width+other[0].width>limit)continue;
@@ -381,7 +395,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    }
   }
   if(fullRowGuest){
-   const branch=measure(fullRowGuest,limit);
+   const branch=measure(fullRowGuest,limit,allowExpand);
    rows.push({kids:[branch],width:branch.width,height:branch.height});
   }
   const wrap=rows.length>1;
