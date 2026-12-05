@@ -580,17 +580,27 @@ return baseclass.extend({
   const rpc=await L.require('rpc');
   return rpc.declare({object:'tgeek.devices',method,params,expect:{'':{}}});
  },
- async loadCameraLabels(){
+ async loadCameraLabels(data=this.data){
   if(this.cameraEditing)return;
+  const generation=this.cameraGeneration;
+  const macs=[...new Set(records(data?.nodes).slice(0,192).filter(n=>n.kind==='client')
+   .map(n=>deviceMac(n.info?.mac)).filter(Boolean))];
   try{
-   const call=await this.cameraRpc('cameras');
-   const generation=this.cameraGeneration;
-   const result=await call();
-   if(generation!==this.cameraGeneration||this.cameraEditing||result.error)return;
-   this.cameraLabels=new Set(arr(result.cameras).map(deviceMac).filter(Boolean));
-   this.deviceLabels=result.labels&&typeof result.labels==='object'?result.labels:{};
+   const call=await this.cameraRpc('labels',['macs']);
+   const result=await call(macs.join(','));
+   if(generation!==this.cameraGeneration||this.cameraEditing||result.ok!==true)return;
+   const cameras=new Set(),labels={};
+   for(const row of records(result.devices)){
+    const mac=deviceMac(row.mac);
+    if(!mac)continue;
+    if(row.camera===true)cameras.add(mac);
+    const label=text(row.label),icon=Object.hasOwn(deviceIcons,row.icon)?row.icon:'';
+    if(label||icon)labels[mac]={label,icon};
+   }
+   this.cameraLabels=cameras;
+   this.deviceLabels=labels;
    this.cameraReady=true;
-  }catch(e){/* Older backends still display the topology. */}
+  }catch(e){/* Keep the last successful read if the settings RPC is unavailable. */}
  },
  async setCamera(mac,enabled){
   if(this.cameraEditing)return;
@@ -606,8 +616,9 @@ return baseclass.extend({
  async refresh(){
   if(this.busy||Date.now()-this.lastAttempt<30000)return;this.busy=true;this.lastAttempt=Date.now();
   try{
-   const [data]=await Promise.all([this.readSnapshot(),this.loadCameraLabels()]);
+   const data=await this.readSnapshot();
    if(!data||data.status!=='ok')throw Error(data&&typeof data.reason==='string'?data.reason.slice(0,160):'采集接口未返回有效拓扑');this.data=data;this.error='';
+   await this.loadCameraLabels(data);
   }catch(e){this.error='本轮拓扑不可读，保留旧资料并标记过期；其他监控不受影响。 '+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);}
   finally{this.busy=false;this.draw(!this.layout);}
  },

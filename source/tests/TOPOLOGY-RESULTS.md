@@ -1,3 +1,7 @@
+# Panel 1.9.26 verification
+
+Frontend regression, separate-process disk persistence with a test JSON adapter, and isolated APK upgrade from 1.9.25 passed. Live deployment remains untested.
+
 # Panel 1.9.25 verification
 
 Switch settings validation, frontend regressions and isolated APK upgrade from 1.9.24 passed. Switch hardware authentication remains untested.

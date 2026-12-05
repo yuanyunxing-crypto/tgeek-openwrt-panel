@@ -10,7 +10,8 @@
           "status"
         ],
         "tgeek.devices": [
-          "cameras"
+          "cameras",
+          "labels"
         ],
         "tgeek.switches": [
           "status"

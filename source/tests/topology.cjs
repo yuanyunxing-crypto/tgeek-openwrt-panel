@@ -45,9 +45,9 @@ assert.equal(peerLayout.map.get('docknet').parent,'view:docker');assert.equal(pe
 const component=new Function('baseclass','fs','poll','E','document',source)({extend:x=>x},api,{add:(f,sec)=>{assert.equal(sec,30);callback=f;}},E,document);
 (async()=>{
  const root=component.render();assert.equal(component.render(),root);await component.startup;assert.equal(calls,1);assert.ok(component.layout);
- const saved=new Set();
- component.cameraRpc=async method=>method==='cameras'
-  ?async()=>({cameras:[...saved]})
+ const saved=new Set(),custom=new Map();
+ component.cameraRpc=async method=>method==='labels'
+  ?async macs=>({ok:true,devices:macs.split(',').map(mac=>({mac,camera:saved.has(mac),...custom.get(mac)}))})
   :async(mac,enabled)=>{if(enabled)saved.add(mac);else saved.delete(mac);return {mac,enabled};};
  await component.loadCameraLabels();
  component.selected='c';component.showDetail();
@@ -63,13 +63,15 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  component.query='';component.draw(true);
  await labelButton().attrs.click();
  assert.equal(component.layout.map.get('c').info.manual_camera,undefined);
- component.deviceLabels['02:00:00:00:00:01']={label:'Front desk',icon:'printer'};
- component.draw(false);
+ custom.set('02:00:00:00:00:01',{label:'Front desk',icon:'printer'});
+ component.deviceLabels={};await component.loadCameraLabels();component.draw(false);
  assert.equal(component.layout.map.get('c').label,'Front desk');
  assert.equal(component.layout.map.get('c').info.manual_icon,'printer');
  component.query='打印机';component.draw(true);
  assert.ok(component.layout.map.has('c'));
- component.deviceLabels={};component.query='';component.draw(true);
+ custom.clear();await component.loadCameraLabels();
+ component.query='';component.draw(true);
+ assert.equal(component.layout.map.get('c').label,'laptop');
  const host=E('main',{},[root]);document.body.appendChild(host);
  component.autoFit=true;component.viewport.clientWidth=1000;component.viewport.clientHeight=700;resize();
  assert.ok(component.layout.width*component.zoom<=978.1);assert.ok(component.layout.height*component.zoom>0,'height flows independently of width fit');

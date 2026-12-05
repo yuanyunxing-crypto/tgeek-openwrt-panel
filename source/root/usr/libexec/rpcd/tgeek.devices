@@ -14,7 +14,7 @@ local function mac(value)
  if type(value)~='string' or #value~=17 then return end
  return value:lower():match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$')
 end
-if arg[1]=='list' then reply({cameras={},set_camera={mac='',enabled=true},set_label={mac='',label='',icon=''}});return end
+if arg[1]=='list' then reply({cameras={},labels={macs=''},set_camera={mac='',enabled=true},set_label={mac='',label='',icon=''}});return end
 if arg[1]~='call' then return end
 local function success(command)
  local result=os.execute(command)
@@ -40,6 +40,30 @@ if arg[2]=='cameras' then
  end
  reply({cameras=labels,labels=custom});return
 end
+if arg[2]=='labels'then
+ local body=io.read(4097)or ''
+ local ok,req=pcall(json.parse,body)
+ if #body>4096 or not ok or type(req)~='table' or type(req.macs)~='string' or #req.macs>3456 then
+  reply({error='终端查询参数无效'});return
+ end
+ local rows,seen,cameras={},{},{}
+ local listing=io.popen('if [ -d '..directory..' ]; then LC_ALL=C ls -1 '..directory..'; fi')
+ if listing then
+  for line in listing:lines()do local key=mac(line);if key then cameras[key]=true end end
+  listing:close()
+ end
+ for item in req.macs:gmatch('[^,]+')do
+  local value=mac(item)
+  if not value then reply({error='终端 MAC 无效'});return end
+  if not seen[value]then
+   seen[value]=true
+   local tag=readLabel(labelsDir..'/'..value)
+   local camera=cameras[value]==true
+   if tag or camera then rows[#rows+1]={mac=value,label=tag and tag.label or '',icon=tag and tag.icon or '',camera=camera}end
+  end
+ end
+ reply({ok=true,devices=rows});return
+end
 if arg[2]~='set_camera' and arg[2]~='set_label' then return end
 local body=io.read(1025) or ''
 local ok,data=pcall(json.parse,body)
@@ -51,7 +75,7 @@ if arg[2]=='set_label'then
  local saved
  if data.label==''and data.icon==''then
   saved=os.remove(path)
-  if not saved then local f=io.open(path,'rb');if f then f:close()else saved=true end end
+  if not saved then saved=success('test ! -e '..path)end
  elseif success('umask 077 && mkdir -p '..labelsDir)then
   local proc=io.popen('mktemp '..labelsDir..'/.label.XXXXXX')
   local tmp=proc and proc:read('*l');if proc then proc:close()end
@@ -66,7 +90,15 @@ if arg[2]=='set_label'then
   end
  end
  if not saved then reply({error='无法保存设备标记'});return end
- reply({mac=value,label=data.label,icon=data.icon});return
+ if data.label==''and data.icon==''then
+  if not success('test ! -e '..path)then reply({error='无法确认标记已清除'});return end
+  reply({mac=value,label='',icon=''});return
+ end
+ local check=readLabel(path)
+ if not check or check.label~=data.label or check.icon~=data.icon then
+  reply({error='写入后校验失败，无法确认标记已保存'});return
+ end
+ reply({mac=value,label=check.label,icon=check.icon});return
 end
 if #body>256 or not value or type(data.enabled)~='boolean' then reply({error='设备标记参数无效'});return end
 local path=directory..'/'..value
