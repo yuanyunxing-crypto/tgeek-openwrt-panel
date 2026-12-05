@@ -1,14 +1,16 @@
 # TGEEK OpenWrt Panel
 
-当前面板 **1.9.26**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.27**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.26 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.26-1_all.ipk) |
-| OpenWrt 25 | [1.9.26 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.26-r1.apk) |
+| OpenWrt 24 | [1.9.27 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.27-1_all.ipk) |
+| OpenWrt 25 | [1.9.27 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.27-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.26-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.26-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.27-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.27-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+
+读取 OpenWrt 的 DHCP 静态绑定。没有动态租约时仍可按配置显示终端，缺少在线证据时标为「静态绑定 · 在线未确认」。无线状态仍由关联证据决定。补齐独立运行的 OAF 6 回归测试依赖。
 
 修复终端名称与图标在刷新后丢失的问题。设置按 MAC 写入 OpenWrt，保存时从磁盘回读确认，页面刷新后按当前终端 MAC 重新读取。
 

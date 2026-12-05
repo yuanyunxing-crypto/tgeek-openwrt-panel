@@ -9,6 +9,8 @@ local function read(name,limit,keepPartial)
 end
 local function parse(name,limit)local b=read(name,limit);if not b then return nil end;local ok,data=pcall(json.parse,b);return ok and type(data)=='table'and data or nil end
 local s={at=os.time(),network=parse('network',262144),board=parse('board',65536),links=parse('links',262144),neighbors=parse('neighbors',524288),fdb=parse('fdb',524288),lldp=parse('lldp',262144),leases=read('leases',131072),physical=read('physical',16384),wifi={}}
+local hosts=parse('static-hosts',131072)
+s.static_hosts=hosts and hosts.values
 for i=0,3 do local device=read('wifi-'..i..'.device',128);local data=parse('wifi-'..i,262144);if device and data then s.wifi[#s.wifi+1]={device=device:match('^%s*(.-)%s*$'),data=data}end end
 s.partial=partial or read('partial')~=nil
 s.capabilities={network=s.network~=nil,links=s.links~=nil,neighbors=s.neighbors~=nil,fdb=s.fdb~=nil,lldp=s.lldp~=nil,dhcp=s.leases~=nil,local_wifi=#s.wifi>0}

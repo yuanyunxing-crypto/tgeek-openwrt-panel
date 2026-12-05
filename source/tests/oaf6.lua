@@ -1,4 +1,4 @@
-local json=dofile(arg[1]or '../flowmap-system/test-vendor/dkjson.lua')
+local json=dofile(arg[1]or 'tests/vendor/dkjson.lua')
 package.preload['luci.jsonc']=function()return {parse=json.decode,stringify=json.encode} end
 local fixture={devlist={
  {mac='AA:BB',ip='192.0.2.2',hostname='*',nickname='',applist={{id=1002,name='Chat'},{id=1002,name='Chat'}}},

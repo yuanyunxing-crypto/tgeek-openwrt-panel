@@ -45,8 +45,8 @@ function M.finalizeClients(out,contains)
   local lease=i.lease_until==0 or type(i.lease_until)=='number'and i.lease_until>out.sampled_at
   if duplicate then remove[n.id]='router'
   elseif not active then
-   if lease then
-    n.state='lease_only'
+   if lease or i.static_binding then
+    n.state=lease and 'lease_only'or 'static_only'
     local parent=map[n.parent]
     if parent and parent.kind=='group'then parent.info.lease_group=true end
    else remove[n.id]=n.parent or 'router' end

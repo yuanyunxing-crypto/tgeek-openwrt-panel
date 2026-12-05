@@ -57,6 +57,7 @@ take fdb 524288 bridge -j fdb show
 take lldp 262144 lldpctl -f json
 leasefile=$(uci -q get 'dhcp.@dnsmasq[0].leasefile' 2>/dev/null) || leasefile=/tmp/dhcp.leases
 case "$leasefile" in /*) if [ -f "$leasefile" ]; then head -c 131073 "$leasefile" > "$work/leases"; fi ;; esac
+take static-hosts 131072 ubus -t 1 call uci get '{"config":"dhcp","type":"host"}'
 take wifi-list 16384 ubus -t 1 list 'hostapd.*'
 count=0
 while IFS= read -r object; do

@@ -1,3 +1,7 @@
+# Panel 1.9.27 verification
+
+OAF 6 regression, static-host topology fixtures, frontend tests and isolated APK upgrade from 1.9.26 passed. Hardware deployment remains untested.
+
 # Panel 1.9.26 verification
 
 Frontend regression, separate-process disk persistence with a test JSON adapter, and isolated APK upgrade from 1.9.25 passed. Live deployment remains untested.

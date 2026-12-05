@@ -34,3 +34,14 @@ o=snmp.merge(model.build(ms),{broken});assert(node(o,broken.id).state=='unavaila
 for i=1,300 do s.links[#s.links+1]={ifname='eth'..i,ifindex=i+3}end
 o=model.build(s);assert(#o.nodes<=192 and o.partial)
 print('PASS: topology local membership, DHCP expiry, invalid inputs, wireless, LLDP mapping, FDB ambiguity, switch uplinks, deep branch and limits')
+
+local access=dofile(path..'topology-access.lua')
+local evidence=dofile(path..'topology-evidence.lua')
+local stat=snapshot()
+stat.neighbors={};stat.leases='';stat.static_hosts={camera={ip='192.0.2.9',mac={'02:11:22:33:44:55'},name='Camera'}}
+local result=access.finalizeClients(model.build(stat),evidence.contains)
+local camera=assert(node(result,'client:02:11:22:33:44:55'))
+assert(camera.state=='static_only' and camera.info.addresses[1]=='192.0.2.9' and camera.link~='wireless')
+stat.neighbors={{dev='br-lan',dst='192.0.2.19',lladdr='02:11:22:33:44:55',state={'REACHABLE'}}}
+camera=assert(node(access.finalizeClients(model.build(stat),evidence.contains),'client:02:11:22:33:44:55'))
+assert(camera.state=='recent'and camera.info.addresses[1]=='192.0.2.19')

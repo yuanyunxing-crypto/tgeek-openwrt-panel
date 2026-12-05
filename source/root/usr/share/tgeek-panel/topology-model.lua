@@ -19,7 +19,7 @@ local function has(t,x)for _,v in ipairs(list(t))do if v==x then return true end
 M.dev=dev;M.mac=mac;M.ip=ip
 function M.build(s)
  s=obj(s);local now=tonumber(s.at)or 0
- local out={version='1.9.26',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
+ local out={version='1.9.27',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
  local nodes,devices,localMacs,clients={},{},{},{}
  local function add(n)
   if nodes[n.id]then return nodes[n.id]end
@@ -123,6 +123,22 @@ function M.build(s)
    elseif type(v)=='table'then for d,item in pairs(v)do if dev(d)then neighbor(d,item)end end end
   end
  end
+ -- Static DHCP bindings supply identity, independently of lease or link state.
+ for _,host in pairs(obj(s.static_hosts))do
+  if type(host)=='table' and ip(host.ip)then
+   local candidates=type(host.mac)=='string'and {host.mac}or list(host.mac)
+   for _,entry in ipairs(candidates)do if type(entry)=='string'then
+    for value in entry:gmatch('%S+')do
+     local c=client(mac(value))
+     if c then
+      c.static_binding=true;c.sources['DHCP 静态绑定']=true
+      if not next(c.addresses)then c.addresses[host.ip]=true end
+      if c.name==''and type(host.name)=='string'then c.name=text(host.name,96)end
+     end
+    end
+   end end
+  end
+ end
  local fdb={}
  for _,v in ipairs(list(s.fdb))do
   v=obj(v);local m=mac(v.mac);local d=dev(v.dev)
@@ -153,7 +169,7 @@ function M.build(s)
     local g=group('router','unplaced','发现的设备 · 位置未确认','仅有租约或关联网络不唯一，不能推断接在哪个端口');parent=g and g.id;evidence='租约或多个接口信息，未确定接入位置';edge='reachability'
    end
   end
-  add({id='client:'..m,parent=parent or 'router',kind='client',label=c.name~=''and c.name or sorted(c.addresses)[1]or m,state=#radios==1 and (c.authorized and 'associated'or 'associated_unverified')or c.recent and 'recent'or 'unknown',link=edge or 'reachability',evidence=evidence or '位置未确认',info={mac=m,addresses=sorted(c.addresses),sources=sorted(c.sources),interfaces=sorted(c.interfaces),neighbor_state=c.neighbor_state,lease_until=c.lease_until}})
+  add({id='client:'..m,parent=parent or 'router',kind='client',label=c.name~=''and c.name or sorted(c.addresses)[1]or m,state=#radios==1 and (c.authorized and 'associated'or 'associated_unverified')or c.recent and 'recent'or 'unknown',link=edge or 'reachability',evidence=evidence or '位置未确认',info={mac=m,addresses=sorted(c.addresses),sources=sorted(c.sources),interfaces=sorted(c.interfaces),neighbor_state=c.neighbor_state,lease_until=c.lease_until,static_binding=c.static_binding}})
  end
  -- Bad/missing parents or malicious cycles never reach the renderer as a cycle.
  for _,n in ipairs(out.nodes)do
