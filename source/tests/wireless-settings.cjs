@@ -33,7 +33,7 @@ function input(placeholder){const n=all().find(n=>n.tag==='input'&&n.attrs.place
  assert.equal(button('移除').disabled,false);assert.equal(button('编辑').disabled,false);
  button('编辑').attrs.click();const password=input('首次填写；修改时留空保留'),community=input('交换机 / AC 上已有的只读团体名');assert.equal(password.value,'');assert.equal(community.value,'');
  password.value='fixture-new-password';await button('保存修改').attrs.click();
- const saved=calls.find(c=>c.method==='save');assert.deepEqual(saved.args,['10.99.0.2','http','auto','monitor','fixture-new-password','','',80,false,true,'fixture']);assert.equal(password.value,'');assert.equal(community.value,'');assert.equal(refreshes,1);
+ const saved=calls.find(c=>c.method==='save');assert.deepEqual(saved.args,['10.99.0.2','http','auto','monitor','fixture-new-password','','',80,false,true,'fixture','','']);assert.equal(password.value,'');assert.equal(community.value,'');assert.equal(refreshes,1);
  button('添加连接').attrs.click();input('主 Mesh / AC 的管理 IP').value='10.99.0.3';
  const select=all().find(n=>n.tag==='select'&&n.children.some(c=>c.attrs?.value==='snmp'));select.value='snmp';select.handlers.change();community.value='fixture-community';
  await button('保存接入').attrs.click();const last=calls.filter(c=>c.method==='save').at(-1);assert.equal(last.args[1],'snmp');assert.equal(last.args[5],'fixture-community');assert.equal(last.args[7],161);assert.equal(community.value,'');

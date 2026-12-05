@@ -22,24 +22,64 @@ function M.h3c(body,at)
  end
  return out
 end
+local function addClient(out,m,wireless,apMac,address,name)
+ if #out.clients>=96 then out.truncated=true;return end
+ if apMac and not out.ap_ids[apMac] then
+  out.ap_ids[apMac]=true
+  -- The client table identifies the AP, but does not locate its uplink.
+  out.nodes[#out.nodes+1]={id=apMac,mac=apMac,online=true,name='',addresses={}}
+ end
+ out.clients[#out.clients+1]={mac=m,wireless=wireless,parent=apMac,source=out.source,address=type(address)=='string'and #address<=45 and address:match('^[%x.:]+$')and address or nil,name=text(name)}
+end
+function M.omada(page,at,out)
+ local rows=type(page)=='table'and page.errorCode==0 and list(page.result).data
+ if type(rows)~='table'or (#rows==0 and next(rows)~=nil)then return end
+ out=out or {at=at,nodes={},clients={},source='TP-Link Omada Open API',valid=true}
+ out.ap_ids={};for _,a in ipairs(out.nodes)do out.ap_ids[a.mac]=true end
+ for _,entry in ipairs(rows)do
+  local c=list(entry);local m=mac(c.mac)
+  local medium=c.wireless
+  local byType=c.connectType==0 or c.connectType==1
+  if type(medium)~='boolean' and (byType or c.connectType==2)then medium=byType end
+  if m and c.active~=false and type(medium)=='boolean'and (not (byType or c.connectType==2)or medium==byType)then
+   local apMac=medium and mac(c.apMac)or nil
+   addClient(out,m,medium,apMac~=m and apMac or nil,c.ip,c.name)
+  end
+ end
+ out.ap_ids=nil
+ return out
+end
 function M.cli(body,at,flavor)
- local out={at=at,nodes={},clients={},source=flavor=='h3c'and 'H3C 当前无线客户端查询'or '锐捷当前无线客户端查询',valid=false}
- if type(body)~='string'or #body>131072 then return out end
- local header=false
+ local out={at=at,nodes={},clients={},ap_ids={},source=flavor=='h3c'and 'H3C 当前无线客户端查询'or '锐捷当前无线客户端查询',valid=false}
+ if type(body)~='string'or #body>131072 then out.ap_ids=nil;return out end
+ local header
  for line in body:gmatch('[^\r\n]+')do
-  local low=line:lower()
-  if flavor=='h3c'and low:find('mac',1,true)and(low:find('state',1,true)or low:find('ap name',1,true))or flavor~='h3c'and low:find('sta mac',1,true)and low:find('wlan',1,true)then header=true;out.valid=true
+  local low=line:lower():gsub('%s+',' ')
+  if flavor=='h3c'and low:find('mac',1,true)and low:find('state',1,true)then
+   header='state';out.valid=true
+  elseif flavor=='h3c'and low:find('mac address username ap name rid ip address',1,true)then
+   header='brief';out.valid=true
+  elseif flavor=='ruijie'and low:find('sta mac',1,true)and low:find('wlan',1,true)then
+   header='ruijie';out.valid=true
   elseif header then
    local first,rest=line:match('^%s*(%S+)%s+(.+)$');local m=mac(first)
    local bad=low:find('offline',1,true)or low:find('disassoc',1,true)or low:find('failed',1,true)
-   if m and not bad and #out.clients<96 then
-    -- H3C table rows with explicit state must be current, not probing/logged
-    -- history. Ruijie's show ac-config client is the current client table.
-    local running=flavor~='h3c'or low:match('%f[%a]running%f[%A]')or low:match('%f[%a]online%f[%A]')or low:match('%f[%a]run%f[%A]')
-    if running then out.clients[#out.clients+1]={mac=m,wireless=true,source=out.source}end
+   if m and not bad then
+    local apMac
+    if header=='ruijie'then
+     local _,ap=rest:match('^(%S+)%s+(%S+)%s+%d+%s+%d+')
+     apMac=ap and mac(ap:match('^([^/]+)/%d+$'))
+     addClient(out,m,true,apMac~=m and apMac or nil)
+    elseif header=='brief'then
+     local ap,ip=rest:match('^%S+%s+(%S+)%s+%d+%s+(%S+)%s+')
+     if ap and ip then addClient(out,m,true)end
+    elseif low:match('%f[%a]running%f[%A]')or low:match('%f[%a]online%f[%A]')or low:match('%f[%a]run%f[%A]')then
+     addClient(out,m,true)
+    end
    end
   end
  end
+ out.ap_ids=nil
  return out
 end
 function M.merge(out,snapshots,diagnostics,contains)

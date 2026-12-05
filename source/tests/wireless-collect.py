@@ -48,7 +48,21 @@ for line in lines:
 assert 'NEVER_RETURN'not in str(sys.argv)
 with open(os.environ['TGEEK_FIXTURE_LOG'],'a')as f:f.write(json.dumps({'cli':'curl','argv':sys.argv[1:]})+'\\n')
 url=v['url'];data={};raw=None
-if url.endswith('/Main_Login.asp'):raw='<html>ASUS asusrouter login_authorization</html>'
+if '/openapi/authorize/token?'in url:
+ assert url=='https://10.99.0.14:8043/openapi/authorize/token?grant_type=client_credentials'
+ assert 'insecure'not in lines and v['request']=='POST'
+ assert json.loads(v['data'])==dict(omadacId='controller1',client_id='reader',client_secret='NEVER_RETURN_OMADA')
+ data={'errorCode':0,'result':{'accessToken':'NEVER_RETURN_OMADA_TOKEN'}}
+elif '/openapi/v1/'in url:
+ assert 'Authorization: AccessToken=NEVER_RETURN_OMADA_TOKEN'in headers and 'request'not in v
+ prefix='https://10.99.0.14:8043/openapi/v1/controller1/sites/site1/clients?pageSize=50&page='
+ assert url in (prefix+'1',prefix+'2')
+ rows=[{'mac':'02-00-00-00-00-06','wireless':True,'apMac':'02-00-00-00-AA-01','name':'wireless-fixture'},
+       {'mac':'02-00-00-00-00-07','wireless':True,'active':False}] if url.endswith('1') else [
+       {'mac':'02-00-00-00-00-08','connectType':2},
+       {'mac':'02-00-00-00-00-09','wireless':False,'connectType':1}]
+ data={'errorCode':0,'result':{'totalRows':4,'data':rows}}
+elif url.endswith('/Main_Login.asp'):raw='<html>ASUS asusrouter login_authorization</html>'
 elif '/JNAP/'in url:
  action=next(h for h in headers if h.startswith('X-JNAP-Action:'));assert 'Set'not in action and 'Reboot'not in action
  if 'GetDevices3'in action:data={'result':'OK','output':{'secret':'NEVER_RETURN_RAW','devices':[{'deviceID':'station','friendlyName':'phone','connections':[{'macAddress':'02:00:00:00:00:01','parentDeviceID':'unavailable-ap'}],'knownInterfaces':[{'macAddress':'02:00:00:00:00:01','interfaceType':'Wireless'}]}]}}
@@ -76,7 +90,7 @@ assert sys.argv[-1]in['show ac-config client','display wlan client']
 assert '-oStrictHostKeyChecking=yes'in sys.argv and '-oClearAllForwardings=yes'in sys.argv
 with open(os.environ['TGEEK_FIXTURE_LOG'],'a')as f:f.write(json.dumps({'cli':'ssh','argv':sys.argv[1:]})+'\\n')
 print('STA MAC IPV4 Address AP Wlan Vlan Status')
-print('0200.0000.0005 10.99.0.5 ap 1 23 Run')
+print('0200.0000.0005 10.99.0.5 0200.0000.aa01/1 1 23 Run')
 ''');(binary/'ssh').chmod(0o755)
  (cfg/'keys').mkdir();(cfg/'keys'/'ac-key').write_text('NEVER_RETURN_PRIVATE_KEY');(cfg/'keys'/'known_hosts').write_text('fixture-pinned-key')
  for data in [dict(address='10.99.0.11',kind='http',vendor='auto',username='admin',password='NEVER_RETURN_PASSWORD',port=80),dict(address='10.99.0.12',kind='snmp',community='NEVER_RETURN_COMMUNITY',port=161),dict(address='10.99.0.13',kind='ssh',username='monitor',key_name='ac-key',port=22)]:
@@ -96,6 +110,21 @@ print('0200.0000.0005 10.99.0.5 ap 1 23 Run')
  assert 'NEVER_RETURN'not in json.dumps(calls())
  target=call('status')['targets'][0];assert not call('remove',{'id':target['id']}).get('error')
  assert len(call('status')['targets'])==3
+ cfg_omada=dict(address='10.99.0.14',kind='omada',username='reader',password='NEVER_RETURN_OMADA',controller_id='controller1',site_id='site1')
+ assert call('save',{**cfg_omada,'site_id':'site1/../../bad'}).get('error')
+ target=call('save',cfg_omada)['targets'][-1];assert target['https']and target['port']==8043
+ shutil.rmtree(work);work.mkdir();run(p/'worker.lua',[str(work),'prepare'])
+ run(p/'worker.lua',[str(work/'wireless-3'),'collect'])
+ sample=json.loads((work/'wireless-3'/'sample').read_text())
+ assert sample['valid'] and 'NEVER_RETURN'not in json.dumps(sample)
+ assert [(c['mac'],c['wireless'],c.get('parent'))for c in sample['clients']]==[
+  ('02:00:00:00:00:06',True,'02:00:00:00:aa:01'),('02:00:00:00:00:08',False,None)]
+ assert not sample.get('truncated') and len(sample['nodes'])==1
+ assert sample['nodes'][0]['mac']=='02:00:00:00:aa:01'
+ assert samples[-1]['clients'][0]['parent']=='02:00:00:00:aa:01'
+ updated=call('save',{**cfg_omada,'target_id':target['id'],'password':''})
+ assert not updated.get('error') and json.loads((cfg/'access-points.json').read_text())[-1]['password']==cfg_omada['password']
+ assert len(call('remove',{'id':target['id']})['targets'])==3
  # Edit a saved identity in place and preserve its credential.
  target=call('status')['targets'][0]
  old=json.loads((cfg/'access-points.json').read_text())[0]

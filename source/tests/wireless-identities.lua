@@ -61,5 +61,12 @@ local h=w.h3c('.1.3.6.1.4.1.25506.2.75.3.1.1.1.5.2.0.0.0.0.1 = Unsigned32: 0\n.1
 assert(h.valid and #h.clients==1 and h.clients[1].mac=='02:00:00:00:00:01')
 local r=w.cli('STA MAC        IPV4 Address   AP     Wlan Vlan Status\n0200.0000.0001 10.99.0.2 ap-A 1 23 Run\n0200.0000.0002 10.99.0.3 ap-A 1 23 Offline\n',1000,'ruijie');assert(r.valid and #r.clients==1)
 h=w.cli('MAC Address BSSID AID State PS Mode\n0200-0000-0001 0200-0000-aa01 1 Running Active\n0200-0000-0002 0200-0000-aa01 2 Offline Active\n',1000,'h3c');assert(h.valid and #h.clients==1)
+local brief=w.cli('MAC address   Username   AP name  RID  IP address     VLAN\n0200-0000-0001  N/A ap-1 2 10.99.0.2 23\n',1000,'h3c')
+assert(brief.valid and #brief.clients==1 and not brief.clients[1].parent)
+local omada=w.omada({errorCode=0,result={data={{mac='02-00-00-00-00-01',wireless=true,apMac='02-00-00-00-aa-01'}}}},1000)
+o=base();o.nodes[#o.nodes+1]={id='ap',parent='port',kind='network_device',info={mac='02:00:00:00:aa:01'}}
+o=ap.merge(o,{omada});o=w.merge(o,{omada})
+assert(get(o,'a').parent=='ap' and get(o,'ap').parent=='port' and get(o,'a').link=='wireless')
+assert(not w.omada({errorCode=0,result={data={unexpected=true}}},1000))
 assert(not w.cli('login failed\n0200.0000.0001\n',1000,'ruijie').valid)
 print('PASS: wireless/wired/unknown identity independent of AP location, conflicts/expiry, current Linksys/ASUS records without parents, H3C association OID, bounded Ruijie/H3C current rows, Mesh backhaul separate from terminal medium, and no router-MAC clones')

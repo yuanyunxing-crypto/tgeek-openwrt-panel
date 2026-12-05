@@ -61,6 +61,27 @@ if c.kind=='http'then
   end
   reason='华硕本机 API 未返回有效当前客户端表；核对认证与固件接口'
  else reason='未识别本机 API；可在无线识别入口指定华硕或领势，型号无需填写'end
+elseif c.kind=='omada'then
+ local login=http('/openapi/authorize/token?grant_type=client_credentials',{'Content-Type: application/json'},
+  json.stringify({omadacId=c.controller_id,client_id=c.username,client_secret=c.password}))
+ local token=login.errorCode==0 and type(login.result)=='table'and login.result.accessToken
+ reason='Omada 认证失败；检查管理端口、HTTPS 证书和 Client 凭据'
+ if type(token)=='string'and #token<=2048 and token:match('^[%w._~+/%-=]+$')then
+  local headers={'Authorization: AccessToken='..token}
+  local path='/openapi/v1/'..c.controller_id..'/sites/'..c.site_id..'/clients?pageSize=50&page='
+  local first=http(path..'1',headers)
+  local current=wireless.omada(first,now)
+  reason='Omada 未返回当前客户端表；检查 Site ID 和站点客户端查看权限'
+  if current then
+   sample=current
+   local total=tonumber(first.result.totalRows)
+   if (total and total>#first.result.data)or(not total and #first.result.data==50)then
+    local second=http(path..'2',headers)
+    local updated=wireless.omada(second,now,sample)
+    if not updated or(total and total>#first.result.data+#second.result.data)then sample.truncated=true end
+   end
+  end
+ end
 elseif c.kind=='snmp'then
  local f=io.open(dir..'/snmp.conf','wb');if f then f:write('defVersion 2c\ndefCommunity '..c.community..'\n');f:close()end
  local cli
@@ -85,5 +106,5 @@ else
  else reason='SSH 采集需要 OpenSSH 客户端、TGEEK 专用私钥及已核对的 known_hosts'end
  os.remove(dir..'/table')
 end
-sample.target={id=c.id,address=c.address,kind=c.kind,state=sample.valid and 'readable'or 'unavailable',reason=sample.valid and '当前客户端表本轮可读'or reason}
+sample.target={id=c.id,address=c.address,kind=c.kind,state=sample.valid and 'readable'or 'unavailable',reason=sample.valid and (sample.truncated and '当前客户端表部分可读' or '当前客户端表本轮可读')or reason}
 write(cache,sample);write(dir..'/sample',sample);os.remove(dir..'/config')

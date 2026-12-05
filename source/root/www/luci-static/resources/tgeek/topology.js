@@ -1065,6 +1065,12 @@ return baseclass.extend({
    }
    info.push(E('span',{},'公网地址是检测服务所见的此次请求地址；透明代理、VPN 或上级 NAT 可能改变它，不代表每台终端或每条连接都走此出口。'));
   }
+  if(i.read_capabilities&&typeof i.read_capabilities==='object'){
+   const c=i.read_capabilities;
+   const readings=[['端口映射',c.port_map],['动态 MAC',c.mac_table],['VLAN / PVID',c.vlan],['LLDP 邻居',c.lldp]];
+   info.push(E('span',{},'SNMP 本轮读取 · '+readings.map(([label,read])=>label+' '+(read?'已读':'无数据')).join(' · ')));
+   if(c.object_id)info.push(E('span',{},'SNMP sysObjectID '+c.object_id));
+  }
   if(i.port_diagnostics&&typeof i.port_diagnostics==='object')info.push(E('span',{},'端口诊断：bridgePort→ifIndex 已映射 '+(Number(i.port_diagnostics.mapped_bridge_ports)||0)+'/'+(Number(i.port_diagnostics.bridge_ports)||0)+'；动态 MAC '+(Number(i.port_diagnostics.dynamic_macs)||0)+'；缺失物理映射时仍按桥端口关联，不把桥端口号当机箱口号'));
   if(i.port_mapping==='bridge_only')info.push(E('span',{},'物理口映射未提供；这是交换机桥端口 '+text(i.bridge_port)+'，可关联 MAC/VLAN，但不能认定为机箱同号端口'));
   if(i.shared_downstream)info.push(E('span',{},'共享下游推测：'+(Number(i.learned_clients)||0)+' 个终端 MAC；可能是无管理交换机、AP 或虚拟化主机，品牌/型号/层数未识别'));

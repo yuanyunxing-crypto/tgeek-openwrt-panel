@@ -105,6 +105,16 @@ function M.decode(meta,t)
  s.diagnostics={bridge_ports=0,mapped_bridge_ports=0,dynamic_macs=0}
  for _,idx in pairs(s.bridge)do s.diagnostics.bridge_ports=s.diagnostics.bridge_ports+1;if s.ports[idx]and s.ports[idx].mapping~='bridge_only'then s.diagnostics.mapped_bridge_ports=s.diagnostics.mapped_bridge_ports+1 end end
  for _ in pairs(s.fdb)do s.diagnostics.dynamic_macs=s.diagnostics.dynamic_macs+1 end
+ local objectId=str(t['1.3.6.1.2.1.1.2.0'])
+ local hasPvid=false
+ for _,p in pairs(s.ports)do if p.pvid then hasPvid=true;break end end
+ s.read_capabilities={
+  object_id=objectId:match('^%.?%d[%d.]+$')and objectId or nil,
+  port_map=s.diagnostics.mapped_bridge_ports>0,
+  mac_table=s.diagnostics.dynamic_macs>0,
+  vlan=next(s.vlans)~=nil or hasPvid,
+  lldp=#s.neighbors>0
+ }
  s.available=s.name~=''or next(s.ports)~=nil
  return s
 end
@@ -153,7 +163,7 @@ function M.merge(out,switches)
  end end;for m in pairs(duplicated)do routerMac[m]=nil end
  for i,s in ipairs(switches)do
   s.id='switch:'..s.address;s.portids={}
-  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence=s.web and 'Web 管理目标；上联位置待识别'or '只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and (s.web and 'Web MAC 表快照'or 'SNMP')or '配置目标'},sampled_at=s.sampled_at or out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac,port_diagnostics=not s.web and s.diagnostics or nil}})
+  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence=s.web and 'Web 管理目标；上联位置待识别'or '只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and (s.web and 'Web MAC 表快照'or 'SNMP')or '配置目标'},sampled_at=s.sampled_at or out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac,port_diagnostics=not s.web and s.diagnostics or nil,read_capabilities=s.read_capabilities}})
   if not s.web and s.diagnostics and s.diagnostics.mapped_bridge_ports<s.diagnostics.bridge_ports then out.warnings[#out.warnings+1]='交换机 '..s.address..' 只读端口诊断：bridgePort→ifIndex 映射 '..s.diagnostics.mapped_bridge_ports..'/'..s.diagnostics.bridge_ports..'；缺失时按交换机桥端口关联 MAC/VLAN，不把桥端口编号当作机箱物理口号。'end
   s.management_interfaces={}
   for _,c in ipairs(out.nodes)do if c.kind=='client'then
