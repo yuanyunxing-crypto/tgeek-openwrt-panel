@@ -16,7 +16,7 @@ function mediumInfo(n,now=Date.now()/1000){
  return {state,label:state==='wireless'?'无线接入':state==='wired'?'有线接入':'接入待辨',color:state==='wireless'?'#437ac2':state==='wired'?'#3e9272':'#8591a2',stale};
 }
 const kinds={hypervisor:'PVE 同机物理主机',vm_router:'OpenWrt 虚拟机',vm:'虚拟机 / LXC',vm_nic:'虚拟网卡',host_bridge:'PVE 虚拟网桥',host_vlan:'PVE VLAN',host_port:'PVE 物理网口',host_interface:'PVE 主机接口',docker_service:'Docker 逻辑组件',wan_group:'WAN 上联',upstream:'互联网 / 上联网络',docker_network:'Docker 网络',container:'Docker 容器端点',switch_vlan:'交换机 VLAN',switch:'交换机',switch_port:'交换机接口',router:'路由器',bridge:'本机网桥',vlan:'VLAN',port:'网络端口',interface:'逻辑接口',virtual:'虚拟接口',tunnel:'隧道接口',wifi:'无线 AP',network_device:'LLDP 邻居',client:'终端',group:'自动发现分组'};
-const states={route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
+const states={lease_only:'DHCP 租约有效 · 暂无在线证据',route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
 const internetStates={online:'外网检测已连通',failed:'外网检测未成功',unavailable:'外网检测不可用',no_address:'缺少可用源地址',pending:'等待后续检测',not_checked:'外网尚未检测',link_down:'接口未连接',no_route:'未发现默认路由',stale:'外网检测已过期'};
 function internetLinks(info,snapshot,now=Date.now()/1000){
  return records(info.internet_links).slice(0,64).map(row=>{
@@ -219,7 +219,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   if(n.kind==='switch'&&n.state==='unavailable')unlocated.add(n.id);
   if(n.kind==='switch_port'&&!attachedPorts.has(n.id)&&!nodes.some(c=>c.parent===n.id))idlePorts.add(n.id);
   if(!logicalView&&n.kind==='switch_vlan')suppressed.add(n.id);
-  if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group)unlocated.add(n.id);
+  if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group&&!n.info.lease_group)unlocated.add(n.id);
   if(!showVirtual&&!q&&(n.kind==='virtual'&&!n.info.pve_path||!logicalView&&['tunnel','docker_network','container'].includes(n.kind)))suppressed.add(n.id);
  }
  for(let i=0;i<32;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
@@ -251,7 +251,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   siblings.sort((x,y)=>(kind==='wan_group'?Number(x.kind==='upstream')-Number(y.kind==='upstream'):
    id==='router'||pve?rank(x,pve)-rank(y,pve):0)||(order.get(x.id)||0)-(order.get(y.id)||0));
  }
- const pitch=154,gutter=18,weights=new Map();
+ const pitch=140,gutter=16,levelStep=102,rowGap=16,weights=new Map();
  function count(n,seen=new Set()){
   if(seen.has(n.id))return 0;
   seen.add(n.id);
@@ -306,14 +306,14 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   }
   const wrap=rows.length>1;
   return {n,rows,wrap,width:Math.max(...rows.map(row=>row.width))+(wrap?gutter:0),
-   height:112+rows.reduce((sum,row)=>sum+row.height,0)+(rows.length-1)*24};
+   height:levelStep+rows.reduce((sum,row)=>sum+row.height,0)+(rows.length-1)*rowGap};
  }
  const tree=measure(root,Math.max(pitch+gutter,availableWidth-40)),positioned=new Map();
  function place(box,left,top,parent){
   const n={...box.n,x:left+box.width/2,y:top+41,zone:'main'};
-  if(parent&&parent.wrap){const bus=parent.left+6,join=n.y-52;n.edge='M '+parent.x+' '+(parent.y+49)+' L '+bus+' '+(parent.y+49)+' L '+bus+' '+join+' L '+n.x+' '+join+' L '+n.x+' '+(n.y-33);}
+  if(parent&&parent.wrap){const bus=parent.left+6,join=n.y-43;n.edge='M '+parent.x+' '+(parent.y+49)+' L '+bus+' '+(parent.y+49)+' L '+bus+' '+join+' L '+n.x+' '+join+' L '+n.x+' '+(n.y-33);}
   positioned.set(n.id,n);
-  let rowTop=top+112;
+  let rowTop=top+levelStep;
   const inset=box.wrap?gutter:0;
   for(const row of box.rows){
    let childLeft=left+inset+(box.width-inset-row.width)/2;
@@ -321,7 +321,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
     place(child,childLeft,rowTop,{...n,left,wrap:box.wrap});
     childLeft+=child.width;
    }
-   rowTop+=row.height+24;
+   rowTop+=row.height+rowGap;
   }
  }
  place(tree,20,36);
@@ -332,19 +332,18 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  }
  return {extraEdges,nodes:[...positioned.values()],width:Math.max(320,tree.width+40),height:Math.max(240,tree.height+54),map:positioned,zones:[{x:8,y:8,width:tree.width+24,height:tree.height+38,label:logicalView?'逻辑接入 · 按真实采集关系展开':'物理接口与端口下游 · 按证据展开'}],hiddenVirtual:suppressed.size,hiddenUnlocated:unlocated.size,hiddenIdlePorts:idlePorts.size};
 }
-// Choose a compact arrangement at a readable scale. A tall topology can
-// scroll inside the same viewport instead of shrinking to its full height.
+// Fit the arrangement to the viewport at native card size. Use scrolling
+// if the viewport is too small to display the resulting layout.
 function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView){
  const w=Math.max(1,width-22),h=Math.max(180,height-18);
  let best;
- for(const factor of [.65,.85,1,1.15,1.3,1.5,1.75]){
-  const budget=Math.max(212,w*factor),layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView);
-  const zoom=Math.min(1.25,w/layout.width);
-  const overflow=Math.max(0,layout.height*zoom/h-1);
-  const fill=layout.width*zoom/w;
-  const readability=Math.min(1,zoom/(width<600?.84:.95));
-  const score=Math.min(1.05,zoom)*readability**4*Math.sqrt(fill)/(1+overflow*.55);
-  if(!best||score>best.score)best={layout,zoom,budget,score};
+ for(const factor of [1.45,1.3,1.15,1,.92,.84,.76,.68]){
+  const budget=Math.max(212,w*factor);
+  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView);
+  const overflow=Math.max(0,layout.width-w);
+  const unused=Math.max(0,w-layout.width)/w;
+  const score=(overflow?10000+overflow*4:0)+layout.height+Math.max(0,layout.height-h)*.35+unused*40;
+  if(!best||score<best.score)best={layout,zoom:1,budget,score};
  }
  return best;
 }
@@ -379,7 +378,7 @@ return baseclass.extend({
    E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.1-Install.md#switch',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
   this.details=E('details',{open:''},[this.heading=E('summary',{},'网络拓扑 · 自动发现'),this.content]);
   this.root=E('section',{class:'tgeek-nettop'},[
-   E('style',{},'.tgeek-nettop{border:1px solid #d4dce7;border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop-fullscreen{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:#fff;color:#334155;z-index:2147483647;overflow:auto}.tgeek-nettop-fullscreen::backdrop{background:#fff}.tgeek-nettop-fullscreen>.tgeek-nettop{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;margin:0}.tgeek-nettop-fullscreen>.tgeek-nettop>details[open]{display:block;height:100%;min-height:0}.tgeek-nettop-fullscreen .tgeek-nettop-content{height:calc(100dvh - 74px);display:flex;flex-direction:column;min-height:0;width:100%}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{flex:1 1 0;height:0!important;min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:90px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-notes{max-height:100px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-toolbar{flex-shrink:0;max-height:24dvh;overflow:auto;margin:6px 0}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-legend{max-height:32px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:min(90px,15dvh)}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:0;width:min(100%,280px);box-sizing:border-box;flex:1 1 180px}.tgeek-nettop-toolbar button{max-width:100%;white-space:normal}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:var(--tgeek-nettop-height,calc(100vh - 240px));height:var(--tgeek-nettop-height,calc(100dvh - 240px));min-height:280px;width:100%;min-width:0;box-sizing:border-box;overflow:auto;position:relative;border:1px solid #e0e7f0;border-radius:9px;background:#fff;overscroll-behavior:contain;scrollbar-gutter:stable;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-content{min-width:0}.tgeek-nettop-pve:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:6px;margin:6px 0;max-height:105px;overflow:auto;flex-shrink:0}.tgeek-nettop-pve>div{border:1px solid #e0e7f0;border-radius:6px;padding:6px 8px;overflow-wrap:anywhere}.tgeek-nettop-pve small{display:block;color:#55657a}.tgeek-nettop-fullscreen .tgeek-nettop-pve{max-height:12dvh}.tgeek-nettop-content>[role="status"]{flex-shrink:0;max-height:36px;overflow:auto}.tgeek-nettop-surface{position:relative;min-width:100%;min-height:100%}.tgeek-nettop-viewport svg{display:block;margin:0;max-width:none!important}.tgeek-nettop-detail{border:1px solid #e0e7f0;border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:#2f5496;stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{min-height:260px}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
+   E('style',{},'.tgeek-nettop{border:1px solid #d4dce7;border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop-fullscreen{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:#fff;color:#334155;z-index:2147483647;overflow:auto}.tgeek-nettop-fullscreen::backdrop{background:#fff}.tgeek-nettop-fullscreen>.tgeek-nettop{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;margin:0}.tgeek-nettop-fullscreen>.tgeek-nettop>details[open]{display:block;height:100%;min-height:0}.tgeek-nettop-fullscreen .tgeek-nettop-content{height:calc(100dvh - 74px);display:flex;flex-direction:column;min-height:0;width:100%}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{flex:1 1 0;height:0!important;min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:90px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-notes{max-height:100px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-toolbar{flex-shrink:0;max-height:24dvh;overflow:auto;margin:4px 0;gap:5px}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-legend{max-height:32px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:min(90px,15dvh)}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:0;width:min(100%,280px);box-sizing:border-box;flex:1 1 180px}.tgeek-nettop-toolbar button{max-width:100%;white-space:normal}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:var(--tgeek-nettop-height,calc(100vh - 240px));height:var(--tgeek-nettop-height,calc(100dvh - 240px));min-height:280px;width:100%;min-width:0;box-sizing:border-box;overflow:auto;position:relative;border:1px solid #e0e7f0;border-radius:9px;background:#fff;overscroll-behavior:contain;scrollbar-gutter:stable;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-content{min-width:0}.tgeek-nettop-pve:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:6px;margin:6px 0;max-height:105px;overflow:auto;flex-shrink:0}.tgeek-nettop-pve>div{border:1px solid #e0e7f0;border-radius:6px;padding:6px 8px;overflow-wrap:anywhere}.tgeek-nettop-pve small{display:block;color:#55657a}.tgeek-nettop-fullscreen .tgeek-nettop-pve{max-height:12dvh;margin:3px 0}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{margin:4px 0}.tgeek-nettop-fullscreen .tgeek-nettop-legend{margin-top:4px}.tgeek-nettop-content>[role="status"]{flex-shrink:0;max-height:36px;overflow:auto}.tgeek-nettop-surface{position:relative;min-width:100%;min-height:100%}.tgeek-nettop-viewport svg{display:block;margin:0;max-width:none!important}.tgeek-nettop-detail{border:1px solid #e0e7f0;border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:#2f5496;stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{min-height:260px}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
   this.observeSize();
   this.details.addEventListener('toggle',()=>{if(this.details.open&&!document.hidden)this.refresh();});
   poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh().then(()=>this.internetEnabled?this.checkInternet():undefined);},30);
@@ -586,7 +585,7 @@ return baseclass.extend({
    }else{
    g.appendChild(svg('text',{x:64,y:53,'text-anchor':'middle','font-size':11,fill:'#334155'},[((n.info.role==='uplink'?'WAN · ':n.info.role==='access'?'LAN · ':'')+n.label+(n.kind==='switch'&&n.state==='unavailable'?' · 未读通':'')).slice(0,19)]));
    const hostAddress=n.kind==='hypervisor'&&text(n.info.reader_address);
-   const sub=n.info.manual_camera?'摄像头 · 手动标记':hostAddress?((n.info.management_address?'管理 ':'采集 ')+hostAddress):carrier?carrier:arr(n.info.vm_bridges).length?arr(n.info.vm_bridges).join(' / '):n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
+   const sub=n.info.manual_camera?'摄像头 · 手动标记':n.state==='lease_only'?'DHCP 保留 · 在线未确认':hostAddress?((n.info.management_address?'管理 ':'采集 ')+hostAddress):carrier?carrier:arr(n.info.vm_bridges).length?arr(n.info.vm_bridges).join(' / '):n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'||n.kind==='container'?(arr(n.info.addresses)[0]||n.info.mac||'地址未提供'):(kinds[n.kind]||'设备');
    g.appendChild(svg('text',{x:64,y:70,'text-anchor':'middle','font-size':hostAddress&&sub.length>24?8:9,...(hostAddress&&sub.length>30?{textLength:116,lengthAdjust:'spacingAndGlyphs'}:{}),fill:'#7b8795'},[text(sub).slice(0,hostAddress?48:22)]));
    }
    g.appendChild(svg('title',{},[net?[n.label,net.status,net.probeStatus,net.wan,net.address,net.owner,...net.rows.map(r=>'IPv'+r.family+'：'+arr(r.addresses).map(text).join(' / '))].join(' · '):n.label+' · '+(states[n.state]||states.unknown)+' · '+text(n.evidence)]));

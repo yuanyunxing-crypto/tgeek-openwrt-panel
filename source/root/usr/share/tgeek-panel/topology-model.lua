@@ -19,7 +19,7 @@ local function has(t,x)for _,v in ipairs(list(t))do if v==x then return true end
 M.dev=dev;M.mac=mac;M.ip=ip
 function M.build(s)
  s=obj(s);local now=tonumber(s.at)or 0
- local out={version='1.9.16',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
+ local out={version='1.9.18',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
  local nodes,devices,localMacs,clients={},{},{},{}
  local function add(n)
   if nodes[n.id]then return nodes[n.id]end

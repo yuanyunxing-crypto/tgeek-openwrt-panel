@@ -11,7 +11,7 @@ for(const [width,height]of [[360,400],[390,600],[768,680],[950,450],[1380,660],[
  const baseline=old.adaptiveLayout(input,'',false,order,width,height,false,true);
  const {layout,zoom}=actual;
  assert.ok(layout.width*zoom<=width-21.9,'drawing fits its viewport at '+width);
- assert.ok(zoom>=.8,'node labels remain readable at '+width);
+ assert.equal(zoom,1,'card scale remains fixed at '+width);
  assert.deepEqual(layout.extraEdges,baseline.layout.extraEdges);
  const relationships=l=>l.nodes.map(n=>[n.id,n.parent,n.link,n.edgeHidden]).sort();
  assert.deepEqual(relationships(layout),relationships(baseline.layout),'preserves displayed relationships at '+width);

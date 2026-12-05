@@ -1,3 +1,7 @@
+# Panel 1.9.18 verification
+
+Frontend and Lua topology regression tests passed, including native-size cards, fullscreen packing, PVE management deduplication and DHCP lease-only handling. Isolated APK upgrade from 1.9.17 passed. Live deployment remains untested.
+
 # Panel 1.9.16 verification
 
 Frontend regression tests, including the wide LAN branch layout, and isolated APK upgrade from 1.9.15 passed. Live deployment remains untested.

@@ -26,4 +26,49 @@ function M.merge(out,contains)
  end end
  return out
 end
+-- Finalize after all association sources, including sources that add clients.
+function M.finalizeClients(out,contains)
+ local map,remove={},{}
+ for _,n in ipairs(out.nodes)do map[n.id]=n end
+ local host=map.router
+ local address=host.kind=='hypervisor'and host.info.management_address
+ local prefix=address and address..(address:find(':',1,true)and '/128'or '/32')
+ for _,n in ipairs(out.nodes)do if n.kind=='client'then
+  local i=n.info
+  local duplicate=false
+  if prefix and (not host.info.management_mac or not i.mac or host.info.management_mac==i.mac)then
+   for _,value in ipairs(list(i.addresses))do if contains(prefix,value)then duplicate=true;break end end
+  end
+  local active=n.state=='recent'or n.state=='associated'or n.state=='associated_unverified'or
+   type(i.medium_at)=='number'and i.medium_at<=out.sampled_at and out.sampled_at-i.medium_at<=90 or
+   i.ap_association and type(i.association_at)=='number'and i.association_at<=out.sampled_at and out.sampled_at-i.association_at<=90
+  local lease=i.lease_until==0 or type(i.lease_until)=='number'and i.lease_until>out.sampled_at
+  if duplicate then remove[n.id]='router'
+  elseif not active then
+   if lease then
+    n.state='lease_only'
+    local parent=map[n.parent]
+    if parent and parent.kind=='group'then parent.info.lease_group=true end
+   else remove[n.id]=n.parent or 'router' end
+  end
+ end end
+ local kept={}
+ local counts=out.counts
+ counts.clients=0;counts.medium_wired=0;counts.medium_wireless=0;counts.medium_unknown=0;counts.forwarding_clients=0
+ for _,n in ipairs(out.nodes)do if not remove[n.id]then
+  local parent=n.parent;local seen={}
+  while remove[parent]and not seen[parent]do seen[parent]=true;parent=remove[parent]end
+  n.parent=(parent==n.id or seen[parent])and 'router'or parent
+  kept[#kept+1]=n
+  if n.kind=='client'then
+   counts.clients=counts.clients+1
+   local medium=n.info.connection_medium
+   local key='medium_'..((medium=='wireless'or medium=='wired')and medium or 'unknown')
+   counts[key]=counts[key]+1
+   if n.info.forwarding_parent then counts.forwarding_clients=counts.forwarding_clients+1 end
+  end
+ end end
+ out.nodes=kept;counts.nodes=#kept
+ return out
+end
 return M

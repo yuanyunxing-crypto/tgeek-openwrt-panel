@@ -69,7 +69,7 @@ function M.enrich(out,s,switches)
    local candidates={}
    for _,address in ipairs(obj(n.info.addresses))do
     local perAddress,best={},-1
-    for _,iface in ipairs(out.nodes)do if iface.device and iface.info.role=='access'then
+    for _,iface in ipairs(out.nodes)do if iface.device and (iface.info.role=='access'or iface.info.role~='uplink'and has(iface.logical,'lan'))then
      for _,prefix in ipairs(obj(iface.info.addresses))do if M.contains(prefix,address)then
       local mask=tonumber(prefix:match('/(%d+)$'));if mask>best then best=mask;perAddress={}end;if mask==best then perAddress[iface.id]=true end
      end end

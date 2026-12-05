@@ -87,6 +87,7 @@ function M.merge(out,s,guestUUID,contains)
     local owner=owners[1]
     hostNode.info.management_address=reader
     hostNode.info.management_device=owner.label
+    hostNode.info.management_mac=owner.info.mac
    end
   end
  end

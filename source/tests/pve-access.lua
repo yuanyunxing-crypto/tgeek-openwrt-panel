@@ -56,3 +56,28 @@ management.reader_address='192.0.2.41'
 o=pve.merge(build(),management,nil,ev.contains)
 assert(get(o,'router').info.reader_address=='192.0.2.41')
 assert(not get(o,'router').info.management_address,'an address in the same network proves no ownership')
+management.reader_address='192.0.2.40'
+management.interfaces[1].mac='02:00:00:00:00:40'
+o=pve.merge(build(),management,nil,ev.contains)
+local function fixture(mac,ip,state,lease,extra)
+ local info=extra or {};info.mac='02:00:00:00:00:'..mac;info.addresses={ip};info.lease_until=lease
+ o.nodes[#o.nodes+1]={id='fixture:'..mac,parent='if:gA',kind='client',state=state,info=info}
+end
+fixture('40','192.0.2.40','recent',0)
+fixture('41','192.0.2.40','recent',nil)
+fixture('42','192.0.2.42','unknown',nil)
+fixture('43','192.0.2.43','unknown',999)
+fixture('44','192.0.2.44','unknown',1001)
+fixture('45','192.0.2.45','unknown',nil,{medium_at=998})
+access.finalizeClients(o,ev.contains)
+assert(not get(o,'fixture:40'),'verified PVE management endpoint is merged')
+assert(get(o,'fixture:41'),'a different MAC on the same IP is kept')
+assert(not get(o,'fixture:42')and not get(o,'fixture:43'),'unconfirmed terminal with no valid lease is pruned')
+assert(get(o,'fixture:44').state=='lease_only'and get(o,'fixture:44').parent=='if:gA')
+assert(get(o,'fixture:45') and get(o,'fixture:45').state~='lease_only','fresh wireless observation keeps a terminal')
+local leased='client:02:00:00:00:00:30'
+o=access.finalizeClients(build(),ev.contains)
+assert(get(o,leased).state=='lease_only')
+assert(get(o,get(o,leased).parent).parent=='if:gA','lease stays below its uniquely matched LAN')
+o=access.finalizeClients(access.merge(switches(build(),1),ev.contains),ev.contains)
+assert(get(o,leased).state=='lease_only'and get(o,leased).parent=='switch:1','known LAN switch aggregation survives lease-only filtering')
