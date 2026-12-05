@@ -346,12 +346,20 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
     const remainder=slots+items.length-budgets.reduce((sum,value)=>sum+value,0);
     if(total)for(const q of quota.sort((a,b)=>(b.exact%1)-(a.exact%1)).slice(0,remainder))budgets[q.i]++;
    }
+   const boxes=items.map((item,i)=>{
+    const suggested=budgets?budgets[i]*pitch:Math.round(width*Math.sqrt(weights.get(item.id)/largest)/pitch)*pitch;
+    const switchBranch=item.kind==='switch'||item.info.manual_icon==='switch';
+    const terminals=switchBranch?(children.get(item.id)||[]).filter(kid=>!children.has(kid.id)).length:0;
+    const leafWidth=terminals>1?terminals*pitch+gutter:0;
+    return measure(item,Math.min(width,Math.max(pitch,suggested,leafWidth)),allowExpand);
+   });
+   const localBranch=n.kind==='switch'||n.kind==='wifi'||n.info.manual_icon==='switch'||n.info.role==='access';
+   const mustWrap=boxes.reduce((sum,box)=>sum+box.width,0)>width;
+   if(localBranch&&mustWrap)boxes.sort((a,b)=>Number(a.rows.length>0)-Number(b.rows.length>0));
    const rows=[];
-   for(const [i,item]of items.entries()){
-    const child=measure(item,budgets?budgets[i]*pitch:Math.min(width,
-     Math.max(pitch,Math.round(width*Math.sqrt(weights.get(item.id)/largest)/pitch)*pitch)),allowExpand);
+   for(const child of boxes){
     let row;
-    if(item.id!=='view:internet'){
+    if(child.n.id!=='view:internet'){
      row=rows.find(row=>row.width+child.width<=width&&row.height>=child.height);
      const last=rows[rows.length-1];
      if(!row&&last&&last.width+child.width<=width)row=last;

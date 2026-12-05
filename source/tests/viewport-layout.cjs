@@ -43,7 +43,11 @@ for(const logical of [true,false]){
  const siblings=width=>layoutNodes(siblingTree,'',false,new Map(),width,false,logical);
  const wideRow=siblings(1270),narrowRow=siblings(620);
  assert.equal(new Set(switchChildren.map(id=>wideRow.map.get(id).y)).size,1);
- assert.ok(new Set(switchChildren.map(id=>narrowRow.map.get(id).y)).size>1);
+ const leafY=narrowRow.map.get('a').y;
+ assert.equal(narrowRow.map.get('b').y,leafY);
+ assert.equal(narrowRow.map.get('c').y,leafY);
+ assert.ok(narrowRow.map.get('ap').y>leafY);
+ assert.ok(narrowRow.map.get('ap-child-0').y>narrowRow.map.get('ap').y);
  assert(wideRow.width<=1270);
  assert.equal(wideRow.map.get('ap-child-0').parent,'ap');
 }
