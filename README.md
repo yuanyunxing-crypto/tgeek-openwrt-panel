@@ -1,16 +1,18 @@
 # TGEEK OpenWrt Panel
 
-当前面板 **1.9.37**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.38**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.37 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.37-1_all.ipk) |
-| OpenWrt 25 | [1.9.37 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.37-r1.apk) |
+| OpenWrt 24 | [1.9.38 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.38-1_all.ipk) |
+| OpenWrt 25 | [1.9.38 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.38-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.37-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.37-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.38-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.38-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
 无线识别打开后直接显示已保存连接，可编辑或移除。全屏图中打开设置会先退出全屏，避免弹窗被遮挡。
+
+交换机识别打开后显示已保存的交换机，可修改或移除。确认保存后立即更新设置列表，拓扑单独刷新。
 
 交换机识别新增 Web 管理入口。可在原厂页面登录并导入 MAC 表。VLAN 缺失可省略，缺少 MAC 表时也可先保存管理入口。多个 MAC 归到同一端口下，接入方式和 Mesh 回程根据各自的证据显示。
 

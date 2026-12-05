@@ -12,7 +12,7 @@ local function status()
   local n=cfg.normalize(row)
   if n then out[#out+1]={address=n.address,label=n.label,version=n.version,username=n.username,enabled=n.enabled,web_url=n.web_url,web_fdb=n.web_fdb,web_at=n.web_at}end
  end
- reply({targets=out})
+ if #out==0 then print('{"targets":[]}') else reply({targets=out}) end
 end
 if arg[2]=='status'then status();return end
 if arg[2]~='save'and arg[2]~='remove'then return end
@@ -33,7 +33,11 @@ if arg[2]=='save'then
  if not n or n.address~=entry.address then reply({error='检查管理 IPv4、认证配置或 MAC 表格式（最多 80 条）'});return end
  if not at and #rows>=4 then reply({error='最多配置四台交换机'});return end
  rows[at or #rows+1]=n
-elseif at then table.remove(rows,at)end
+elseif at then
+ table.remove(rows,at)
+else
+ reply({error='该交换机已移除或配置有变化，请重新打开列表'});return
+end
 local saved,err=cfg.write(rows,raw)
 if not saved then reply({error=err});return end
 status()

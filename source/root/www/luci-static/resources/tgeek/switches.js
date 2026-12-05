@@ -4,27 +4,34 @@
 'require ui';
 
 const fields=['address','label','version','username','password','privacy_password','community','enabled','web_url','web_fdb'];
-const call=(method,params=[])=>rpc.declare({object:'tgeek.switches',method,params,expect:{'':{}}});
+const call=(method,params=[])=>rpc.declare({object:'tgeek.switches',method,params,reject:true});
 const status=call('status'),save=call('save',fields),remove=call('remove',['address']);
 
 return baseclass.extend({
  async open(changed){
   const result=await status();
   if(result.error)throw Error(result.error);
-  const rows=Array.isArray(result.targets)?result.targets:[];
+  if(!Array.isArray(result.targets))throw Error('未收到已保存的交换机列表，请重新登录 LuCI 后重试');
   const table=E('div'),form=E('div'),notice=E('p',{role:'status'});
   let busy=false;
-  const transact=async (button,fn)=>{
+  form.hidden=true;
+  const transact=async (button,fn,confirm,message)=>{
    if(busy)return;
    busy=true;button.disabled=true;notice.textContent='';
    try{
     const next=await fn();
     if(next.error||!Array.isArray(next.targets))throw Error(next.error||'未收到确认，请检查资源权限');
-    ui.hideModal();changed();
+    if(!confirm(next.targets))throw Error('交换机列表未确认这项修改');
+    render(next.targets);form.replaceChildren();form.hidden=true;notice.textContent=message;
+    Promise.resolve().then(()=>changed?.()).catch(()=>{
+     if(notice.textContent===message)notice.textContent=message+' 拓扑刷新失败，可在面板重新刷新。';
+    });
    }catch(e){notice.textContent=e.message||'操作失败';}
    finally{busy=false;button.disabled=false;}
   };
   const edit=(row={})=>{
+   if(busy)return;
+   notice.textContent='';
    const field=(name,type,placeholder='')=>E('input',{type,value:row[name]||'',placeholder,autocomplete:'off',...(name==='address'&&row.address?{readonly:''}:{})});
    const address=field('address','text','192.168.5.2'), label=field('label','text');
    const version=E('select',{},[E('option',{value:'3'},'SNMPv3 · SHA / AES'),E('option',{value:'2c'},'SNMPv2c · 团体字'),E('option',{value:'web'},'Web 管理 · 导入 MAC 表')]);
@@ -37,7 +44,7 @@ return baseclass.extend({
    const v3=E('div',{},[inputRow('SNMP 用户名',username),inputRow('认证密码',password),inputRow('加密密码',privacy)]);
    const v2=inputRow('只读团体字',community);
    const webUrl=field('web_url','url','http://192.168.5.2');
-   const fdb=E('textarea',{rows:6,maxlength:3500,placeholder:'00:e0:4c:68:01:18 2\n64:24:4d:31:6f:65 7'});
+   const fdb=E('textarea',{rows:6,maxlength:3500,placeholder:'02:00:00:00:01:01 2\n02:00:00:00:01:02 3 7'});
    fdb.value=row.web_fdb||'';
    const login=E('button',{type:'button',class:'cbi-button',click:()=>{
     try{
@@ -50,25 +57,37 @@ return baseclass.extend({
    }},'打开交换机登录页');
    const web=E('div',{},[inputRow('管理网址',webUrl),login,inputRow('MAC 表',fdb),
     E('p',{},'每行填写 MAC 端口，或 MAC VLAN 端口。VLAN 空白时省略，最多 80 条。重新导入可更新快照，24 小时后停止用于链路推断。')]);
-   const toggle=()=>{v3.hidden=version.value!=='3';v2.hidden=version.value!=='2c';web.hidden=version.value!=='web';};
+   const toggle=()=>{v3.hidden=version.value!=='3';v2.style.display=version.value==='2c'?'block':'none';web.hidden=version.value!=='web';};
    version.addEventListener('change',toggle);toggle();
-   const apply=E('button',{type:'button',class:'cbi-button cbi-button-apply',click:()=>transact(apply,()=>save(address.value.trim(),label.value.trim(),
-    version.value,username.value,password.value,privacy.value,community.value,enabled.checked,webUrl.value.trim(),fdb.value))},'保存');
-   form.replaceChildren(inputRow('管理 IPv4',address),inputRow('显示名称',label),inputRow('认证方式',version),v3,v2,web,inputRow('启用',enabled),apply);
+   const apply=E('button',{type:'button',class:'cbi-button cbi-button-apply',click:()=>{
+    const ip=address.value.trim(),method=version.value;
+    return transact(apply,()=>save(ip,label.value.trim(),method,username.value,password.value,
+     privacy.value,community.value,enabled.checked,webUrl.value.trim(),fdb.value),
+     updated=>updated.some(t=>t.address===ip&&t.version===method),'已保存交换机。');
+   }},row.address?'保存修改':'保存');
+   const cancel=E('button',{type:'button',class:'cbi-button',click:()=>{
+    if(!busy){form.replaceChildren();form.hidden=true;}
+   }},'取消编辑');
+   form.replaceChildren(inputRow('管理 IPv4',address),inputRow('显示名称',label),inputRow('认证方式',version),
+    v3,v2,web,inputRow('启用',enabled),apply,cancel);
+   form.hidden=false;
   };
-  const configured=rows.map(row=>{
-   let del;
-   del=E('button',{type:'button',class:'cbi-button',click:()=>transact(del,()=>remove(row.address))},'移除');
-   return E('div',{style:'display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap'},[
-    E('span',{},row.label+' · '+row.address+(row.version==='web'?' · Web':' · SNMP '+row.version)+(row.enabled?'':' · 已停用')),
-    E('button',{type:'button',class:'cbi-button',click:()=>edit(row)},'编辑'),...(row.web_url?[E('a',{href:row.web_url,target:'_blank',rel:'noopener noreferrer'},'Web 登录')]:[]),del
-   ]);
-  });
-  table.replaceChildren(...configured);
-  const children=[E('p',{},'支持只读 SNMP 或 Web 登录后导入 MAC 表。Web 账户在交换机原页面输入。'),table,
+  function render(rows){
+   const items=rows.map(row=>{
+    const del=E('button',{type:'button',class:'cbi-button cbi-button-negative',click:()=>
+     transact(del,()=>remove(row.address),updated=>!updated.some(t=>t.address===row.address),'已移除交换机。')},'移除');
+    return E('div',{style:'display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap'},[
+     E('span',{},row.label+' · '+row.address+(row.version==='web'?' · Web':' · SNMP '+row.version)+(row.enabled?'':' · 已停用')),
+     E('button',{type:'button',class:'cbi-button',click:()=>edit(row)},'编辑'),
+     ...(row.web_url?[E('a',{href:row.web_url,target:'_blank',rel:'noopener noreferrer'},'Web 登录')]:[]),del
+    ]);
+   });
+   table.replaceChildren(...(items.length?items:[E('p',{},'暂无已保存的交换机')]));
+  }
+  render(result.targets);
+  const children=[E('h4',{},'已保存的交换机'),table,
    E('button',{type:'button',class:'cbi-button',click:()=>edit()},'添加交换机'),form,notice,
    E('button',{type:'button',class:'cbi-button',click:()=>ui.hideModal()},'关闭')];
-  if(!rows.length)edit();
   ui.showModal('交换机识别',children);
  }
 });
