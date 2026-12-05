@@ -6,18 +6,122 @@
 const arr=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
 const text=v=>typeof v==='string'?v.slice(0,240):'';
 const records=v=>arr(v).filter(x=>typeof x==='object'&&!Array.isArray(x));
-const deviceIcons={device:'通用设备',phone:'手机',tablet:'平板',laptop:'笔记本',computer:'电脑',nas:'NAS',server:'服务器',printer:'打印机',tv:'电视',camera:'摄像头',router:'路由器',switch:'交换机',wifi:'无线 AP'};
+const deviceIconGroups=[
+ ["电脑与移动设备",[
+  ["computer", "电脑", "computer"],
+  ["windows", "Windows 电脑", "windows"],
+  ["mac", "Mac 电脑", "mac"],
+  ["laptop", "笔记本", "laptop"],
+  ["phone", "手机", "phone"],
+  ["tablet", "平板", "tablet"],
+  ["watch", "智能手表", "watch"],
+  ["band", "智能手环", "watch"],
+  ["reader", "电子阅读器", "tablet"],
+]],
+ ["服务器、网络与办公",[
+  ["server", "服务器", "server"],
+  ["nas", "NAS", "nas"],
+  ["hypervisor", "虚拟化宿主机", "server"],
+  ["router", "路由器", "router"],
+  ["switch", "交换机", "switch"],
+  ["wifi", "无线 AP", "wifi"],
+  ["mesh", "Mesh 节点", "wifi"],
+  ["modem", "光猫 / Modem", "router"],
+  ["firewall", "防火墙网关", "router"],
+  ["iot_gateway", "智能家居网关", "router"],
+  ["printer", "打印机", "printer"],
+  ["scanner", "扫描仪", "printer"],
+  ["ups", "UPS 电源", "battery"],
+  ["kiosk", "收银终端 / POS", "computer"],
+]],
+ ["大型家电",[
+  ["fridge", "冰箱", "fridge"],
+  ["washer", "洗衣机", "washer"],
+  ["dryer", "烘干机", "washer"],
+  ["dishwasher", "洗碗机", "washer"],
+  ["air_conditioner", "空调", "air"],
+  ["water_heater", "热水器", "heater"],
+  ["oven", "烤箱", "oven"],
+  ["microwave", "微波炉", "oven"],
+  ["hood", "油烟机", "air"],
+  ["water_purifier", "净水器", "drop"],
+]],
+ ["清洁与环境",[
+  ["robot_vacuum", "扫地机器人", "robot"],
+  ["vacuum", "吸尘器", "robot"],
+  ["air_purifier", "空气净化器", "air"],
+  ["humidifier", "加湿器", "drop"],
+  ["dehumidifier", "除湿机", "drop"],
+  ["fan", "电风扇", "fan"],
+  ["thermostat", "温控器", "thermometer"],
+  ["pet_feeder", "宠物喂食器", "device"],
+  ["ir_remote", "红外遥控器", "phone"],
+]],
+ ["智能用电与照明",[
+  ["plug", "智能插座", "plug"],
+  ["power_strip", "智能排插", "plug"],
+  ["wall_switch", "智能墙壁开关", "relay"],
+  ["relay", "智能继电器", "relay"],
+  ["light", "智能灯具", "light"],
+  ["curtain", "智能窗帘", "curtain"],
+  ["energy_meter", "智能电表", "meter"],
+  ["ev_charger", "汽车充电桩", "battery"],
+  ["inverter", "光伏逆变器", "meter"],
+]],
+ ["传感器",[
+  ["sensor", "智能感应器", "sensor"],
+  ["motion", "人体 / 存在传感器", "sensor"],
+  ["contact", "门窗传感器", "door"],
+  ["climate", "温湿度传感器", "thermometer"],
+  ["leak", "水浸传感器", "drop"],
+  ["smoke", "烟雾报警器", "sensor"],
+  ["gas", "燃气报警器", "sensor"],
+  ["air_quality", "空气质量传感器", "sensor"],
+  ["lux", "光照传感器", "light"],
+  ["vibration", "震动传感器", "sensor"],
+]],
+ ["安防与门禁",[
+  ["camera", "摄像头", "camera"],
+  ["nvr", "录像机 NVR / DVR", "nas"],
+  ["access_control", "门禁控制器", "door"],
+  ["lock", "智能门锁", "lock"],
+  ["doorbell", "可视门铃", "bell"],
+  ["intercom", "对讲机", "phone"],
+  ["siren", "报警主机 / 警笛", "bell"],
+  ["garage", "车库门控制器", "door"],
+]],
+ ["影音与娱乐",[
+  ["tv", "电视", "tv"],
+  ["tv_box", "电视盒子", "device"],
+  ["projector", "投影仪", "camera"],
+  ["speaker", "智能音箱", "speaker"],
+  ["game_console", "游戏主机", "game"],
+  ["av_receiver", "功放 / AV 接收机", "speaker"],
+  ["display", "商显 / 播放终端", "tv"],
+]],
+ ["其他",[
+  ["device", "通用设备", "device"],
+  ["other_appliance", "其他智能家电", "device"],
+  ["other_iot", "其他物联网设备", "sensor"],
+]],
+];
+const deviceIcons=Object.fromEntries(deviceIconGroups.flatMap(([,items])=>items.map(([key,label])=>[key,label])));
+const deviceGlyphs=Object.fromEntries(deviceIconGroups.flatMap(([,items])=>items.map(([key,,glyph])=>[key,glyph])));
 function deviceMac(value){
  const mac=text(value).toLowerCase();
  return /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/.test(mac)?mac:'';
 }
 function mediumInfo(n,now=Date.now()/1000){
+ if(n.link==='remembered'){
+  const last=n.info?.last_attachment_medium;
+  return {state:'unknown',label:last==='wireless'?'上次为无线接入':last==='wired'?'上次为有线接入':'上次链路',color:'#8591a2',historical:true};
+ }
  const i=n.info||{},at=i.medium_at,stale=Number.isFinite(at)&&(at>now||now-at>90);
  const state=!stale&&['wireless','wired'].includes(i.connection_medium)?i.connection_medium:'unknown';
  return {state,label:state==='wireless'?'无线接入':state==='wired'?'有线接入':'接入待辨',color:state==='wireless'?'#437ac2':state==='wired'?'#3e9272':'#8591a2',stale};
 }
 const kinds={hypervisor:'PVE 同机物理主机',vm_router:'OpenWrt 虚拟机',vm:'虚拟机 / LXC',vm_nic:'虚拟网卡',host_bridge:'PVE 虚拟网桥',host_vlan:'PVE VLAN',host_port:'PVE 物理网口',host_interface:'PVE 主机接口',docker_service:'Docker 逻辑组件',wan_group:'WAN 上联',upstream:'互联网 / 上联网络',docker_network:'Docker 网络',container:'Docker 容器端点',switch_vlan:'交换机 VLAN',switch:'交换机',switch_port:'交换机接口',router:'路由器',bridge:'本机网桥',vlan:'VLAN',port:'网络端口',interface:'逻辑接口',virtual:'虚拟接口',tunnel:'隧道接口',wifi:'无线 AP',network_device:'LLDP 邻居',client:'终端',group:'自动发现分组'};
-const states={web_fdb_only:'Web MAC 表快照 · 在线未确认',static_only:'静态绑定 · 在线未确认',lease_only:'DHCP 租约有效 · 暂无在线证据',route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
+const states={fdb_observed:'当前转发表记录 · 在线未确认',history_only:'离线或暂无活动记录 · 上次链路',web_fdb_only:'Web MAC 表快照 · 在线未确认',static_only:'静态绑定 · 在线未确认',lease_only:'DHCP 租约有效 · 暂无在线证据',route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
 const internetStates={online:'外网检测已连通',failed:'外网检测未成功',unavailable:'外网检测不可用',no_address:'缺少可用源地址',pending:'等待后续检测',not_checked:'外网尚未检测',link_down:'接口未连接',no_route:'未发现默认路由',stale:'外网检测已过期'};
 function internetLinks(info,snapshot,now=Date.now()/1000){
  return records(info.internet_links).slice(0,64).map(row=>{
@@ -133,7 +237,7 @@ function projectNodes(input,logicalView){
   if(n.kind==='switch'&&map.get(n.parent)?.kind==='group'&&map.has(n.info.management_access)){
    n.parent=n.info.management_access;n.link='reachability';n.evidence='管理地址所在接入网络，物理上联端口未确认；'+text(n.evidence);
   }
-  if(n.kind==='client'&&!n.info.ap_association&&n.link!=='wireless'&&map.has(n.info.switch_port)){n.parent=map.has(n.info.forwarding_parent)?n.info.forwarding_parent:map.has(n.info.shared_downstream_id)?n.info.shared_downstream_id:n.info.switch_port;n.link='learned';}
+  if(n.kind==='client'&&!n.info.ap_association&&n.link!=='wireless'&&n.link!=='remembered'&&map.has(n.info.switch_port)){n.parent=map.has(n.info.forwarding_parent)?n.info.forwarding_parent:map.has(n.info.shared_downstream_id)?n.info.shared_downstream_id:n.info.switch_port;n.link='learned';}
  }
  if(logicalView){
   for(const n of interfaces){
@@ -161,7 +265,7 @@ function projectNodes(input,logicalView){
   for(const [id,owners]of vlanOwners)if(owners.size===1){const v=map.get(id),owner=map.get([...owners][0]);v.info.access_role=owner.info.role;v.info.local_interface=owner.label;
    if(owner.info.role==='uplink'){v.info.switch_chassis=v.parent;v.info.chassis_label=map.get(v.parent)?.label;v.parent=owner.id;v.link='learned';v.evidence='交换机动态 FDB 在此 VLAN 学习本机 WAN MAC；同一机箱的逻辑切片，不表示整台交换机属于 WAN';}
   }
-  for(const n of nodes.slice())if(n.kind==='client'&&!n.info.ap_association&&!map.has(n.info.forwarding_parent)&&n.link!=='wireless'&&map.has(n.info.logical_vlan_parent)&&map.has(n.info.switch_port)){
+  for(const n of nodes.slice())if(n.kind==='client'&&!n.info.ap_association&&!map.has(n.info.forwarding_parent)&&n.link!=='wireless'&&n.link!=='remembered'&&map.has(n.info.logical_vlan_parent)&&map.has(n.info.switch_port)){
    const original=map.get(n.info.switch_port),vid=n.info.logical_vlan_parent,id='view:'+vid+':port:'+original.id;
    add({...original,id,parent:vid,info:{...original.info,vlan:n.info.vlan},link:'membership'});n.parent=id;
   }
@@ -273,10 +377,10 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  const attachedPorts=new Set(nodes.flatMap(n=>records(n.info.local_attachments).map(a=>a.switch_port)));
  const q=query.trim().toLowerCase(),suppressed=new Set(),unlocated=new Set(),idlePorts=new Set();
  for(const n of nodes){
-  if(n.kind==='switch'&&n.state==='unavailable'&&!n.info.manual_attachment_group)unlocated.add(n.id);
+  if(n.kind==='switch'&&n.state==='unavailable'&&!n.info.manual_attachment_group&&!n.info.historic_branch)unlocated.add(n.id);
   if(n.kind==='switch_port'&&!attachedPorts.has(n.id)&&!nodes.some(c=>c.parent===n.id))idlePorts.add(n.id);
   if(!logicalView&&n.kind==='switch_vlan')suppressed.add(n.id);
-  if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group&&!n.info.lease_group&&!n.info.web_snapshot&&!n.info.manual_attachment_group)unlocated.add(n.id);
+  if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group&&!n.info.lease_group&&!n.info.web_snapshot&&!n.info.manual_attachment_group&&!n.info.historic_branch)unlocated.add(n.id);
   if(!showVirtual&&!q&&(n.kind==='virtual'&&!n.info.pve_path||!logicalView&&['tunnel','docker_network','container'].includes(n.kind)))suppressed.add(n.id);
  }
  for(let i=0;i<32;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
@@ -473,14 +577,40 @@ function svg(tag,attrs,children){
  return n;
 }
 const iconPaths={switch:'M2 8h28v16H2z M6 12h3v3H6z M12 12h3v3h-3z M18 12h3v3h-3z M24 12h3v3h-3z M6 20h20',device:'M10 3h12l5 8v15H5V11z M11 16h10 M11 21h10',phone:'M9 2h14v28H9z M13 6h6 M14 26h4',tablet:'M5 2h22v28H5z M15 26h2',laptop:'M6 4h20v17H6z M2 25h28l-3-4H5z',computer:'M3 4h26v19H3z M16 23v6 M9 29h14',nas:'M5 3h22v26H5z M9 7h14v7H9z M9 18h14v7H9z M11 11h1 M11 22h1',server:'M4 3h24v26H4z M8 7h16v6H8z M8 18h16v6H8z',printer:'M8 3h16v8H8z M4 11h24v13h-5 M9 24H4 M9 19h14v11H9z',tv:'M2 5h28v20H2z M10 29h12 M16 25v4',camera:'M5 8h19v14H5z M24 12l6-4v14l-6-4 M9 25h11',upstream:'M8 25h17a6 6 0 0 0 1-12 10 10 0 0 0-19-2 7 7 0 0 0 1 14z',router:'M3 8h26v14H3z M8 13h3m4 0h3m4 0h3 M8 22v4m16-4v4',bridge:'M2 9h28v13H2z M7 14h3m4 0h3m4 0h3 M7 18h3m4 0h3m4 0h3',port:'M8 3h16v23H8z M11 7h10v8H11z M11 20h10',vlan:'M16 2L29 9v14l-13 7L3 23V9z M3 9l13 7 13-7 M16 16v14',wifi:'M3 10q13-12 26 0 M7 15q9-8 18 0 M12 20q4-4 8 0 M16 25h0',client:'M3 4h26v19H3z M16 23v6 M9 29h14',network_device:'M2 9h28v13H2z M7 15h3m4 0h3m4 0h3',group:'M4 4h9v7H4z M20 20h9v7h-9z M4 20h9v7H4z M8 11v5h16v4 M8 16v4',interface:'M6 6h20v20H6z M11 11h10v10H11z',tunnel:'M2 17q0-14 14-14t14 14 M5 17v12m22-12v12 M11 18h10v10H11z',virtual:'M5 4h22v23H5z M9 9h14m-14 5h14m-14 5h14'};
-function makeIcon(kind){return svg('path',{d:iconPaths[kind==='hypervisor'||kind==='vm'||kind==='vm_router'?'server':kind==='vm_nic'||kind==='host_port'?'port':kind==='host_bridge'?'bridge':kind==='host_vlan'?'vlan':kind==='switch_vlan'?'vlan':kind==='docker_network'||kind==='docker_service'?'bridge':kind==='switch_port'?'port':kind]||iconPaths.client,fill:'none',stroke:'#3864a6','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round'});}
+const supplementalIconPaths={
+ windows:"M3 4h26v19H3z M16 23v6 M9 29h14 M9 9h14v9H9z M16 9v9 M9 13h14",
+ mac:"M3 4h26v21H3z M3 19h26 M8 29h16 M16 25v4 M15 22h2",
+ watch:"M12 2h8v5 M12 25v5h8v-5 M9 7h14v18H9z M16 11v5l3 2",
+ fridge:"M7 3h18v25H7z M7 12h18 M11 7v2 M11 16v5",
+ washer:"M4 3h24v25H4z M4 9h24 M8 6h4 M22 6h2 M22 18a6 6 0 1 1-12 0a6 6 0 1 1 12 0",
+ air:"M3 5h26v13H3z M6 14h20 M9 21v5m7-5v7m7-7v5",
+ heater:"M6 8h20v19H6z M10 4v4m12-4v4 M16 13q-4 5-4 7a4 4 0 0 0 8 0q0-2-4-7z",
+ oven:"M3 6h26v20H3z M6 10h15v12H6z M24 12h2m-2 5h2",
+ drop:"M16 3q-9 10-9 16a9 9 0 0 0 18 0q0-6-9-16z M12 20q0 4 4 4",
+ robot:"M28 16a12 12 0 1 1-24 0a12 12 0 1 1 24 0 M21 11a5 5 0 1 1-10 0a5 5 0 1 1 10 0 M11 23h10",
+ fan:"M16 13q-9-9-11-2t8 6 M19 16q9-9 2-11t-6 8 M16 19q9 9 11 2t-8-6 M13 16q-9 9-2 11t6-8",
+ thermometer:"M13 19V6a3 3 0 0 1 6 0v13a5 5 0 1 1-6 0z M16 11v12 M22 9h4m-4 5h3",
+ plug:"M11 4v7m10-7v7 M8 11h16v6l-5 5h-6l-5-5z M16 22v7",
+ relay:"M6 3h20v26H6z M10 10h12v12H10z M13 14h6",
+ light:"M10 23h12m-10 4h8 M12 23v-4a8 8 0 1 1 8 0v4",
+ curtain:"M3 4h26 M5 4v23h9l2-8-2-15 M27 4v23h-9l-2-8 2-15",
+ meter:"M5 4h22v24H5z M9 17a7 7 0 0 1 14 0 M16 17l4-5 M10 22h12",
+ battery:"M5 8h23v16H5z M28 13h2v6h-2 M17 10l-5 7h5l-2 5",
+ sensor:"M24 16a8 8 0 1 1-16 0a8 8 0 1 1 16 0 M16 16h0 M4 8l3 3m21-3-3 3 M4 24l3-3m21 3-3-3",
+ door:"M5 28h22 M9 28V4h14v24 M18 16h2",
+ lock:"M8 14h16v14H8z M11 14V9a5 5 0 0 1 10 0v5 M16 19v4",
+ bell:"M6 23h20l-3-4v-7a7 7 0 0 0-14 0v7z M13 26q3 4 6 0",
+ speaker:"M7 3h18v26H7z M18 9a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M21 20a5 5 0 1 1-10 0a5 5 0 1 1 10 0",
+ game:"M8 10h16l5 10q1 6-4 4l-5-5h-8l-5 5q-5 2-4-4z M8 15h6m-3-3v6 M20 14h1m3 3h1",
+};
+function makeIcon(kind){return svg('path',{d:supplementalIconPaths[deviceGlyphs[kind]]||iconPaths[kind==='hypervisor'||kind==='vm'||kind==='vm_router'?'server':kind==='vm_nic'||kind==='host_port'?'port':kind==='host_bridge'?'bridge':kind==='host_vlan'?'vlan':kind==='switch_vlan'?'vlan':kind==='docker_network'||kind==='docker_service'?'bridge':kind==='switch_port'?'port':deviceGlyphs[kind]||kind]||iconPaths.client,fill:'none',stroke:'#3864a6','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round'});}
 return baseclass.extend({
  render(){
   if(this.root)return this.root;
   this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
   this.cameraLabels=new Set();this.deviceLabels={};this.cameraReady=false;this.cameraEditing=false;
   this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{class:'tgeek-nettop-status',role:'status'});this.zoomLabel=E('span',{},'100%');
-  this.search=E('input',{type:'search',placeholder:'搜索名称、IP、MAC','aria-label':'搜索拓扑设备',input:e=>{this.query=e.target.value;this.draw(true);}});
+  this.search=E('input',{type:'search',placeholder:'搜索名称、类型、IP、MAC','aria-label':'搜索拓扑设备',input:e=>{this.query=e.target.value;this.draw(true);}});
   this.pauseButton=E('button',{class:'cbi-button',click:()=>{this.paused=!this.paused;this.pauseButton.textContent=this.paused?'恢复刷新':'暂停刷新';}},'暂停刷新');
   this.modeButton=E('button',{class:'cbi-button',type:'button',click:()=>{this.logicalView=!this.logicalView;this.modeButton.textContent=this.logicalView?'查看物理接口图':'查看逻辑接入图';this.draw(true);}},'查看物理接口图');
   this.virtualButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>{this.showVirtual=!this.showVirtual;this.virtualButton.textContent=this.showVirtual?'收起虚拟接口':'显示虚拟接口';this.virtualButton.setAttribute('aria-pressed',String(this.showVirtual));this.draw(true);}},'显示虚拟接口');
@@ -610,7 +740,9 @@ return baseclass.extend({
  deviceEditor(mac,node){
   const existing=this.deviceLabels[mac]||{};
   const name=E('input',{type:'text',value:existing.label||'',maxlength:80,placeholder:'自动识别的名称'});
-  const icon=E('select',{},[E('option',{value:''},'自动识别'),...Object.entries(deviceIcons).map(([value,label])=>E('option',{value},label))]);
+  const iconGroups=deviceIconGroups.map(([label,items])=>
+   E('optgroup',{label},items.map(([value,name])=>E('option',{value},name))));
+  const icon=E('select',{},[E('option',{value:''},'自动识别'),...iconGroups]);
   icon.value=existing.icon||'';
   const topology=new Map(normalizeNodes(this.data).map(n=>{
    const icon=this.deviceLabels[placementKey(n)]?.icon;
@@ -831,7 +963,7 @@ return baseclass.extend({
    g.appendChild(svg('rect',{x:0,y:0,width:cardWidth,height:cardHeight,rx:8,fill:'#fff',stroke:this.selected===n.id?'#2f5496':'#e0e7f0','stroke-width':this.selected===n.id?2:1}));
    const net=(n.kind==='upstream'||n.info.role==='uplink'&&n.parent==='view:wan-group')&&arr(n.info.internet_links).length?internetSummary(n.info):null;
    const icon=svg('g',{transform:net?'translate(48 2) scale(.5)':'translate(43 4) scale(.8)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
-   if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.state==='wireless'?'Wi-Fi':medium.state==='wired'?'有线':'待辨']));}
+   if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.historical?(n.state==='history_only'?'未确认':'上次链路'):medium.state==='wireless'?'Wi-Fi':medium.state==='wired'?'有线':'待辨']));}
    const color=net?net.color:['local','up','associated','sampled'].includes(n.state)?'#4fa77b':n.state==='recent'||n.state==='neighbor'?'#669bd3':'#aeb7c3';
    g.appendChild(svg('circle',{cx:cardWidth-14,cy:11,r:4,fill:color}));
    const mappings=records(n.info.pve_mappings);
@@ -882,6 +1014,7 @@ return baseclass.extend({
     this.closeNodePopup(false);this.selected=client.id;this.showDetail();this.openNodePopup();
    }},'定位 '+client.label));
   }
+  if(Number.isFinite(i.last_attachment_at))info.push(E('span',{},'上次确认链路 · '+new Date(i.last_attachment_at*1000).toLocaleString()));
   if(i.manual_parent)info.push(E('span',{},i.manual_parent_label?'手动指定上一级 · '+i.manual_parent_label:'手动指定目标暂不可用 · 当前显示自动关系'));
   if(i.attachment_pending&&!i.manual_parent_label)info.push(E('span',{},'临时归集：仅同 LAN，交换机端口与有线/无线尚未定位；后续真实采集自动覆盖'));
   if(n.kind==='client'){

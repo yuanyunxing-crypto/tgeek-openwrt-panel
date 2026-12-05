@@ -2,7 +2,18 @@
 local json=require 'luci.jsonc'
 local directory='/etc/tgeek-panel/cameras'
 local labelsDir='/etc/tgeek-panel/device-labels'
-local icons={device=true,phone=true,tablet=true,laptop=true,computer=true,nas=true,server=true,printer=true,tv=true,camera=true,router=true,switch=true,wifi=true}
+local icons={}
+for _,key in ipairs({
+ 'computer','windows','mac','laptop','phone','tablet','watch','band','reader',
+ 'server','nas','hypervisor','router','switch','wifi','mesh','modem','firewall','iot_gateway','printer','scanner','ups','kiosk',
+ 'fridge','washer','dryer','dishwasher','air_conditioner','water_heater','oven','microwave','hood','water_purifier',
+ 'robot_vacuum','vacuum','air_purifier','humidifier','dehumidifier','fan','thermostat','pet_feeder','ir_remote',
+ 'plug','power_strip','wall_switch','relay','light','curtain','energy_meter','ev_charger','inverter',
+ 'sensor','motion','contact','climate','leak','smoke','gas','air_quality','lux','vibration',
+ 'camera','nvr','access_control','lock','doorbell','intercom','siren','garage',
+ 'tv','tv_box','projector','speaker','game_console','av_receiver','display',
+ 'device','other_appliance','other_iot',
+})do icons[key]=true end
 local function parentId(v)
  return type(v)=='string' and #v<=180 and (v==''or v:match('^[%w_.:@%%+%-/]+$')) and v or nil
 end

@@ -26,6 +26,77 @@ function M.merge(out,contains)
  end end
  return out
 end
+-- Reuse the preceding snapshot as a bounded record of observed paths.
+local function observedParent(n,map)
+ local parent=map[n.parent]
+ if not parent or n.info.web_fdb_at or n.info.medium_conflict then return end
+ if n.link=='wireless' and parent.kind=='wifi' then return 'wireless' end
+ if n.link=='learned' then return n.info.connection_medium=='wired' and 'wired' or nil,true end
+end
+function M.remember(out,previous)
+ if type(previous)~='table' or type(previous.sampled_at)~='number' or previous.sampled_at>out.sampled_at then return out end
+ local current,old,devices,infra={},{},{},{}
+ local count=0
+ for _,n in ipairs(out.nodes)do
+  current[n.id]=n
+  if n.kind=='client'then count=count+1;devices[n.info.mac or n.id]=n
+  elseif n.info.mac then infra[n.info.mac]=true end
+ end
+ for _,n in ipairs(list(previous.nodes))do
+  if type(n)=='table'and type(n.info)=='table'then old[n.id]=n end
+ end
+ local function restore(parent,child,slots)
+  local missing,seen={}, {[child]=true}
+  local id=parent
+  while id do
+   if seen[id]then return false end
+   seen[id]=true
+   local existing=current[id]
+   if existing then id=existing.parent
+   else
+    local n=old[id]
+    if not n or not ({wifi=true,group=true,switch_port=true,network_device=true})[n.kind] or #missing>=slots then return false end
+    missing[#missing+1]=n;id=n.parent
+   end
+  end
+  for j=#missing,1,-1 do
+   local n=missing[j]
+   local clone={id=n.id,parent=n.parent,kind=n.kind,label=n.label,state='history_only',link='remembered',
+    evidence='上次可定位时的上游节点',info={historic_branch=true,mac=n.info.mac,role=n.info.role}}
+   out.nodes[#out.nodes+1]=clone;current[clone.id]=clone
+  end
+  for id in pairs(seen)do
+   local n=current[id]
+   if n and (n.kind=='group'or n.kind=='switch')then n.info.historic_branch=true end
+  end
+  return true
+ end
+ for _,last in ipairs(list(previous.nodes))do
+  if type(last)=='table'and last.kind=='client'and type(last.info)=='table'and last.info.mac and not infra[last.info.mac]then
+   local n=devices[last.info.mac]
+   local oldMedium,oldLearned=observedParent(last,old)
+   local at=last.info.last_attachment_at or ((oldMedium or oldLearned)and previous.sampled_at)
+   local medium=last.info.last_attachment_medium or oldMedium
+   local newMedium,newLearned
+   if n then newMedium,newLearned=observedParent(n,current)end
+   if at and not (newMedium or newLearned) and (n or count<96)then
+    local id=n and n.id or last.id
+    local slots=192-#out.nodes-(n and 0 or 1)
+    if slots>=0 and restore(last.parent,id,slots)then
+     if not n then
+      n={id=id,kind='client',label=last.label,state='history_only',info={mac=last.info.mac,addresses=list(last.info.addresses)}}
+      out.nodes[#out.nodes+1]=n;devices[last.info.mac]=n;current[id]=n;count=count+1
+     end
+     n.parent=last.parent;n.link='remembered';n.evidence='沿用上次实测链路，等待新的接入证据'
+     n.info.last_attachment_at=at;n.info.last_attachment_medium=medium
+     n.info.attachment_pending=nil
+    end
+   end
+  end
+ end
+ return out
+end
+
 -- Finalize after all association sources, including sources that add clients.
 function M.finalizeClients(out,contains)
  local map,remove={},{}
@@ -46,11 +117,13 @@ function M.finalizeClients(out,contains)
   local web=i.switch_port and type(i.web_fdb_at)=='number' and i.web_fdb_at<=out.sampled_at and out.sampled_at-i.web_fdb_at<86400
   if duplicate then remove[n.id]='router'
   elseif not active then
-   if lease or i.static_binding then
+   if n.link=='remembered'then n.state='history_only'
+   elseif lease or i.static_binding then
     n.state=lease and 'lease_only'or 'static_only'
     local parent=map[n.parent]
     if parent and parent.kind=='group'then parent.info.lease_group=true end
    elseif web then n.state='web_fdb_only'
+   elseif n.link=='learned'and map[n.parent] and not i.medium_conflict then n.state='fdb_observed'
    else remove[n.id]=n.parent or 'router' end
   end
  end end

@@ -74,7 +74,15 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  component.deviceLabels={};await component.loadCameraLabels();component.draw(false);
  assert.equal(component.layout.map.get('c').label,'Front desk');
  assert.equal(component.layout.map.get('c').info.manual_icon,'printer');
- const options=component.deviceEditor('02:00:00:00:00:01').children[2].children[0].children[1].children;
+ const iconChoices=component.deviceEditor('02:00:00:00:00:01').children[2].children[0].children[1].children;
+ const groups=iconChoices.filter(n=>n.tag==='optgroup');
+ assert.equal(groups.length,9);
+ const options=groups.flatMap(group=>group.children);
+ const rpcSource=require('fs').readFileSync('root/usr/libexec/rpcd/tgeek.devices','utf8');
+ const legal=[...rpcSource.split('ipairs({')[1].split('})do icons')[0].matchAll(/'([a-z_]+)'/g)].map(m=>m[1]);
+ assert.deepEqual(options.map(o=>o.attrs.value).sort(),legal.sort(),'every displayed type must be accepted by the settings RPC');
+ for(const key of ['server','nas','windows','mac','watch','fridge','washer','sensor','access_control','plug'])
+  assert.ok(options.some(o=>o.attrs.value===key));
  assert.ok(options.some(option=>option.attrs.value==='switch'&&option.children[0]==='交换机'));
  assert.ok(options.some(option=>option.attrs.value==='wifi'&&option.children[0]==='无线 AP'));
  component.query='打印机';component.draw(true);
