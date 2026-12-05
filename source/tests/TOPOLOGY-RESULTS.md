@@ -1,3 +1,7 @@
+# Panel 1.9.24 verification
+
+Desktop preview/fullscreen coordinate parity for PVE and bare-metal fixtures, frontend regressions and isolated APK upgrade from 1.9.22 passed. Live deployment remains untested.
+
 # Panel 1.9.22 verification
 
 Frontend topology regression and isolated APK upgrade from 1.9.20 passed. Live deployment remains untested.

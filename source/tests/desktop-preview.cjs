@@ -110,12 +110,13 @@ assert.ok(wideLayout.layout.height<denseLayout.height,'wide view reduces the ver
 assert.ok(new Set(wideLayout.layout.nodes.filter(n=>n.id.startsWith('lan-client-')).map(n=>n.x)).size>=8);
 assert.ok(wideLayout.layout.width>1800&&wideLayout.layout.width<=2026,'wide view uses the available horizontal space');
 const preview=new Function(current.slice(0,current.indexOf('return baseclass.extend'))+'return previewLayout;')();
-const normal=preview(dense,'',false,denseOrder,1840,620,false,true,2112,1000);
-assert.ok(normal.zoom>=.85&&normal.zoom<=.95);
-assert.ok(normal.layout.width*normal.zoom<=1818);
+const normal=preview(dense,'',false,denseOrder,1480,620,false,true,2112,1000);
+const full=preview(dense,'',false,denseOrder,2048,840,false,true,2112,1000,true);
+assert.ok(normal.zoom<.85&&normal.layout.width*normal.zoom<=1458);
+assert.equal(full.zoom,1);
 assert.deepEqual(normal.layout.nodes.map(n=>[n.id,n.parent,n.x,n.y]),
- wideLayout.layout.nodes.map(n=>[n.id,n.parent,n.x,n.y]),'reuse the fullscreen arrangement when it fits');
-const narrow=preview(dense,'',false,denseOrder,390,400,false,true,2112,1000);
+ full.layout.nodes.map(n=>[n.id,n.parent,n.x,n.y]),'desktop preview scales the full arrangement without reflow');
+const narrow=preview(dense,'',false,denseOrder,390,400,false,true,390,700);
 assert.ok(narrow.layout.width*narrow.zoom<=368);
 assert.equal(narrow.layout.map.get('lan').parent,'vm');
 const switched=dense.filter(n=>!n.id.startsWith('lan-client-')).concat(
@@ -151,3 +152,27 @@ pve.push({id:'pve:if:admin0',parent:'router',kind:'host_interface',info:{address
 assert.ok(!project.projectNodes(pve,true).some(n=>n.id==='pve:if:admin0'));
 pve.push({id:'pve:if:admin0.7',parent:'pve:if:admin0',kind:'host_vlan',info:{}});
 assert.ok(project.projectNodes(pve,true).some(n=>n.id==='pve:if:admin0'),'keep a management interface that carries a topology branch');
+
+const bare=now.normalizeNodes({nodes:[
+ {id:'router',kind:'router'},
+ {id:'lan0',parent:'router',kind:'interface',device:'eth0',logical:['lan'],info:{role:'access'}},
+ {id:'wan0',parent:'router',kind:'interface',device:'eth1',logical:['wan'],info:{role:'uplink'}},
+ {id:'tun0',parent:'router',kind:'tunnel'},
+ {id:'local-bridge',parent:'router',kind:'bridge'},
+ {id:'lan-group',parent:'lan0',kind:'group'},
+ ...Array.from({length:18},(_,i)=>({id:'client-'+i,parent:'lan-group',kind:'client'})),
+ ...Array.from({length:4},(_,i)=>({id:'docker-net-'+i,parent:'router',kind:'docker_network'})),
+ {id:'container',parent:'docker-net-0',kind:'container'}
+]});
+const bareOrder=new Map(bare.map((n,i)=>[n.id,i]));
+const bareWide=preview(bare,'',false,bareOrder,1510,800,false,true,1920,1000).layout;
+for(const id of ['wan0','view:docker','tun0']) {
+ assert.equal(bareWide.map.get(id).y,bareWide.map.get('lan0').y);
+ assert.equal(bareWide.map.get(id).parent,'router');
+}
+assert.equal(bareWide.map.get('client-0').parent,'lan-group');
+assert.equal(bareWide.map.get('container').parent,'docker-net-0');
+
+const bareFull=preview(bare,'',false,bareOrder,1856,840,false,true,1920,1000,true);
+assert.equal(bareFull.zoom,1);
+assert.deepEqual(bareWide.nodes.map(n=>[n.id,n.parent,n.x,n.y]),bareFull.layout.nodes.map(n=>[n.id,n.parent,n.x,n.y]));

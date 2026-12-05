@@ -1,4 +1,6 @@
-# TGEEK Panel 1.9.22 source
+# TGEEK Panel 1.9.24 source
+
+桌面逻辑拓扑的普通预览和全屏共用同一套节点排列。普通预览按监控面板宽度等比缩放，全屏保持 100%。PVE 保留 OpenWrt 独占一排的布局，物理机有足够空间时将 WAN、Docker 和 Nikki 与 LAN 并排。
 
 PVE 全屏逻辑拓扑将 OpenWrt 放在其他宿主分支下方独占一排，为 LAN 和交换机终端腾出横向空间。设备父子关系保持原样，全屏自动缩放为 100%。
 
@@ -18,7 +20,7 @@ PVE 全屏逻辑拓扑将 OpenWrt 放在其他宿主分支下方独占一排，�
 
 沿用 1.9.8 的 PVE 当前配置匹配、多物理口/单口多 VLAN/多 WAN、LLDP/FDB 层级、LAN 临时归集。PVE 宿主增强使用 1.4.2；虚拟 PCI 网卡不冒充宿主物理口。拓扑在桌面、手机及全屏按实际画布宽度重新排布。
 
-[面板安装、升级与回滚](../TGEEK-Panel-1.9.22-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
+[面板安装、升级与回滚](../TGEEK-Panel-1.9.24-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
 
 ```sh
 sh build-ipk.sh

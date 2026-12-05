@@ -265,7 +265,9 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const source=children.get(n.id)||[];
   if(!source.length)return {n,rows:[],width:pitch,height:82};
   const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
-  const wideLan=logicalView&&n.kind==='vm_router'&&source.length>1
+  const bareRouter=logicalView&&n===root&&n.kind==='router'&&
+   source.some(child=>child.info.role==='uplink'||child.kind==='docker_service'||child.kind==='tunnel');
+  const wideLan=logicalView&&(n.kind==='vm_router'||bareRouter)&&source.length>1
    ?source.find(child=>child.info.role!=='uplink'&&arr(child.logical).includes('lan')&&children.has(child.id)):null;
   // The guest shares the host's tree, but gets the full canvas width
   // below the other host branches in fullscreen.
@@ -276,7 +278,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const height=rows=>rows.reduce((sum,row)=>sum+row.height,0)+Math.max(0,rows.length-1)*rowGap;
   function pack(items,width){
    const largest=Math.max(...items.map(child=>weights.get(child.id)));
-   const share=logicalView&&['vm_router','hypervisor'].includes(n.kind)&&width>=items.length*pitch;
+   const share=logicalView&&(bareRouter||['vm_router','hypervisor'].includes(n.kind))&&width>=items.length*pitch;
    let budgets;
    if(share){
     const slots=Math.floor(width/pitch)-items.length;
@@ -304,21 +306,21 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    }
    return rows;
   }
-  let rows=pack(peers,limit);
+  let rows=pack(bareRouter?source:peers,limit);
   if(wideLan){
    const branch=measure(wideLan,limit);
-   rows.push({kids:[branch],width:branch.width,height:branch.height});
+   if(!bareRouter)rows.push({kids:[branch],width:branch.width,height:branch.height});
    // Prefer a shorter side-by-side view when there is room for a wide LAN
    // and the other branches fit next to it in a single row.
    const minimumLan=pitch*(weights.get(wideLan.id)>=7?5:3);
    const maxLan=Math.min(limit-peers.length*pitch,branch.width);
    for(let width=maxLan;width>=minimumLan;width-=pitch){
     const lan=measure(wideLan,width);
-    if(fullscreen&&lan.width<branch.width*.75)continue;
+    if(fullscreen&&n.kind==='vm_router'&&lan.width<branch.width*.75)continue;
     const other=pack(peers,limit-lan.width);
     if(other.length!==1||lan.width+other[0].width>limit)continue;
     const row={kids:[lan,...other[0].kids],width:lan.width+other[0].width,height:Math.max(lan.height,other[0].height)};
-    if(row.height<height(rows)||(row.height===height(rows)&&row.width>rows[0].width))rows=[row];
+    if(row.height<height(rows)||(row.height===height(rows)&&(rows.length>1||row.width>rows[0].width)))rows=[row];
    }
   }
   if(fullRowGuest){
@@ -368,15 +370,21 @@ function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,l
  }
  return best;
 }
-function previewLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,screenWidth,screenHeight){
+function previewLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,screenWidth,screenHeight,fullscreen=false){
  const minimumZoom=.85;
  const usable=Math.max(1,width-22);
+ if(logicalView&&screenWidth>900){
+  // Use one desktop canvas for both views. Only the outer scale changes.
+  const choice=adaptiveLayout(nodes,query,hideClients,order,screenWidth-64,screenHeight-160,showVirtual,true,true);
+  return fullscreen?choice:{...choice,zoom:Math.min(.95,usable/choice.layout.width)};
+ }
+ if(fullscreen)return adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,true);
  const targetWidth=Math.max(width,screenWidth-64);
  const targetHeight=Math.max(height,screenHeight-160);
  const fit=(w,h)=>adaptiveLayout(nodes,query,hideClients,order,w,h,showVirtual,logicalView);
- const fullscreen=fit(targetWidth,targetHeight);
- const choice=fullscreen.layout.width*minimumZoom<=usable
-  ?fullscreen:fit(usable/minimumZoom+22,targetHeight);
+ const reference=fit(targetWidth,targetHeight);
+ const choice=reference.layout.width*minimumZoom<=usable
+  ?reference:fit(usable/minimumZoom+22,targetHeight);
  return {...choice,zoom:Math.max(minimumZoom,Math.min(.95,usable/choice.layout.width))};
 }
 function svg(tag,attrs,children){
@@ -479,6 +487,9 @@ return baseclass.extend({
   const h=Math.max(100,Math.floor(root.bottom-content.top-14));
   if(this.content.style.height!==h+'px')this.content.style.height=h+'px';
  },
+ sharedDesktopLayout(){
+  return this.logicalView&&typeof window!=='undefined'&&window.innerWidth>900;
+ },
  canvasSize(){
   const width=this.viewport.clientWidth||900;
   const height=this.fullscreenShell?(this.viewport.clientHeight||390):typeof window!=='undefined'?Math.max(280,window.innerHeight-240):(this.viewport.clientHeight||390);
@@ -493,7 +504,7 @@ return baseclass.extend({
   this.viewportSize={w,h,embedded,fullscreen};
   if(!this.layout)return;
   if(this.autoFit)this.draw(true);
-  else if(old&&old.fullscreen!==fullscreen&&this.logicalView&&this.layout.map.get('router')?.kind==='hypervisor'){
+  else if(old&&old.fullscreen!==fullscreen&&this.logicalView&&!this.sharedDesktopLayout()&&this.layout.map.get('router')?.kind==='hypervisor'){
    this.layoutWidth=Math.max(212,(w-22)/this.zoom);
    this.draw(false);
   }else{
@@ -587,11 +598,11 @@ return baseclass.extend({
    this.autoFit=true;
    const size=this.canvasSize();
    const args=[nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView];
-   const choice=!this.fullscreenShell&&typeof window!=='undefined'
-    ?previewLayout(...args,window.innerWidth,window.innerHeight):adaptiveLayout(...args,!!this.fullscreenShell);
+   const choice=typeof window!=='undefined'
+    ?previewLayout(...args,window.innerWidth,window.innerHeight,!!this.fullscreenShell):adaptiveLayout(...args,!!this.fullscreenShell);
    this.layout=choice.layout;this.layoutWidth=choice.budget;this.zoom=choice.zoom;
    if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
-  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell);
+  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell||this.sharedDesktopLayout());
   this.paint();if(autoFit){this.viewport.scrollLeft=0;this.viewport.scrollTop=0;}else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
   if(!this.layout.map.has(this.selected))this.selected='router';this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};
