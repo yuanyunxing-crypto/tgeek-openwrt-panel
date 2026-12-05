@@ -17,6 +17,14 @@ local function mac(value)
  if type(value)~='string' or #value~=17 then return end
  return value:lower():match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$')
 end
+local function labelKey(value)
+ local hardware=mac(value)
+ if hardware then return hardware end
+ if type(value)~='string' or #value>22 then return end
+ local a,b,c,d=value:match('^switch@(%d+)%.(%d+)%.(%d+)%.(%d+)$')
+ if not a or tonumber(a)>255 or tonumber(b)>255 or tonumber(c)>255 or tonumber(d)>255 then return end
+ return value
+end
 if arg[1]=='list' then print('{"cameras":{},"labels":{"macs":""},"set_camera":{"mac":"","enabled":true},"set_label":{"mac":"","label":"","icon":"","parent":""}}');return end
 if arg[1]~='call' then return end
 local function success(command)
@@ -46,7 +54,7 @@ end
 if arg[2]=='labels'then
  local body=io.read(4097)or ''
  local ok,req=pcall(json.parse,body)
- if #body>4096 or not ok or type(req)~='table' or type(req.macs)~='string' or #req.macs>3456 then
+ if #body>4096 or not ok or type(req)~='table' or type(req.macs)~='string' or #req.macs>3840 then
   reply({error='终端查询参数无效'});return
  end
  local rows,seen,cameras={},{},{}
@@ -56,7 +64,7 @@ if arg[2]=='labels'then
   listing:close()
  end
  for item in req.macs:gmatch('[^,]+')do
-  local value=mac(item)
+  local value=labelKey(item)
   if not value then reply({error='终端 MAC 无效'});return end
   if not seen[value]then
    seen[value]=true
@@ -70,7 +78,8 @@ end
 if arg[2]~='set_camera' and arg[2]~='set_label' then return end
 local body=io.read(1025) or ''
 local ok,data=pcall(json.parse,body)
-local value=ok and type(data)=='table' and mac(data.mac)
+local key=arg[2]=='set_label' and labelKey or mac
+local value=ok and type(data)=='table' and key(data.mac)
 if arg[2]=='set_label'then
  if #body>1024 or not value or type(data.label)~='string' or #data.label>80 or data.label:find('%c') or
   type(data.icon)~='string' or (data.icon~=''and not icons[data.icon])then reply({error='名称最多 80 字节，请选择列表中的图标'});return end

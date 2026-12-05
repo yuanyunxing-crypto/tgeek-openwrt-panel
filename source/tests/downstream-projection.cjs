@@ -69,3 +69,21 @@ for(const logical of [true,false]){
 }
 assert(layoutNodes(apFixture,'',true,new Map(),1400,false,true).map.has(manualSwitch.id));
 console.log('PASS: manually marked switch is available as an AP uplink');
+const locatedFixture=normalizeNodes({nodes:[
+ {id:'router',kind:'router'},
+ {id:'if:lan',parent:'router',kind:'interface',info:{role:'access'}},
+ {id:'switch:192.0.2.20',parent:'router',kind:'switch',state:'unavailable',info:{addresses:['192.0.2.20'],manual_parent:'if:lan'}},
+ {id:'switch-neighbor',parent:'router',kind:'client',info:{addresses:['192.0.2.20','2001:db8::20']}},
+ {id:'ap-client',parent:'switch-neighbor',kind:'wifi',info:{manual_parent:'switch-neighbor'}},
+ {id:'located',parent:'router',kind:'client',info:{addresses:['192.0.2.30'],manual_parent:'if:lan'}},
+ {id:'located-copy',parent:'router',kind:'client',info:{addresses:['192.0.2.30','2001:db8::30']}}
+]});
+for(const logical of [true,false]){
+ const view=layoutNodes(locatedFixture,'',false,new Map(),1400,false,logical).map;
+ assert.equal(view.get('switch:192.0.2.20').parent,'if:lan');
+ assert.equal(view.get('ap-client').parent,'switch:192.0.2.20');
+ assert(!view.has('switch-neighbor'));assert(!view.has('located-copy'));
+ assert(view.get('located').info.addresses.includes('2001:db8::30'));
+ assert(view.get('switch:192.0.2.20').info.addresses.includes('2001:db8::20'));
+}
+console.log('PASS: switch uplink, configured management-IP merging, manual endpoint merging, and alias remapping');

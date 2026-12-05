@@ -81,7 +81,8 @@ function pveNicPath(row){
  const i=row.n.info;
  return i.pve_bridge+' / '+i.pve_net+(i.pve_vlan?' · PVE VLAN '+i.pve_vlan:'')+' → '+row.n.device;
 }
-function placementMac(node){
+function placementKey(node){
+ if(node?.kind==='switch'&&/^switch:(?:\d{1,3}\.){3}\d{1,3}$/.test(node.id))return node.id.replace(':','@');
  if(node?.kind==='client')return deviceMac(node.info?.mac);
  if(node?.kind==='wifi')return deviceMac(node.info?.mac)||deviceMac(node.info?.chassis_id);
  return '';
@@ -93,8 +94,32 @@ function attachmentTarget(node,child){
  return (node.state!=='unavailable'||node.kind==='switch')&&node.info.role!=='uplink'&&
   ['router','vm_router','bridge','vlan','port','interface','switch','switch_port','switch_vlan','wifi','network_device','host_bridge','host_port'].includes(node.kind);
 }
+function mergeLocatedAddresses(nodes){
+ const configured=new Map(),located=new Map(),aliases=new Map();
+ const addresses=n=>[...new Set(arr(n.info.addresses).map(text).filter(a=>/^(?:\d{1,3}\.){3}\d{1,3}$/.test(a)))];
+ const index=(map,ip,node)=>map.set(ip,map.has(ip)?null:node);
+ for(const n of nodes){
+  if(n.kind==='switch'&&placementKey(n))index(configured,n.id.slice(7),n);
+  else if((n.kind==='client'||n.kind==='wifi')&&n.info.manual_parent)
+   for(const ip of addresses(n))index(located,ip,n);
+ }
+ for(const n of nodes)if(n.kind==='client'){
+  const ips=addresses(n);
+  const winners=new Set(ips.map(ip=>configured.has(ip)?configured.get(ip):located.get(ip)).filter(Boolean));
+  if(winners.size!==1)continue;
+  const target=[...winners][0];
+  if(target===n||target.kind!=='switch'&&n.info.manual_parent)continue;
+  aliases.set(n.id,target.id);
+  target.info.addresses=[...new Set([...arr(target.info.addresses),...arr(n.info.addresses)])];
+ }
+ for(const n of nodes){
+  if(aliases.has(n.parent)&&aliases.get(n.parent)!==n.id)n.parent=aliases.get(n.parent);
+  if(aliases.has(n.info.manual_parent))n.info.manual_parent=aliases.get(n.info.manual_parent);
+ }
+ return nodes.filter(n=>!aliases.has(n.id));
+}
 function projectNodes(input,logicalView){
- let nodes=input.map(n=>({...n,info:{...n.info}}));
+ let nodes=mergeLocatedAddresses(input.map(n=>({...n,info:{...n.info}})));
  const map=new Map(nodes.map(n=>[n.id,n]));
  const add=n=>{if(!map.has(n.id)){nodes.push(n);map.set(n.id,n);}return map.get(n.id);};
  const carriers=new Set(),children=id=>nodes.filter(n=>n.parent===id),ownerRoot=map.get('router')?.info.openwrt_node||'router';
@@ -218,7 +243,7 @@ function projectNodes(input,logicalView){
   carriers.add(management.id);
  }
  // Apply manual placement after the automatic layout relationships.
- for(const n of nodes)if((n.kind==='client'||n.kind==='wifi')&&n.info.manual_parent){
+ for(const n of nodes)if((n.kind==='client'||n.kind==='wifi'||n.kind==='switch')&&n.info.manual_parent){
   const target=map.get(n.info.manual_parent);
   if(!attachmentTarget(target,n))continue;
   const seen=new Set([n.id]);
@@ -479,7 +504,7 @@ return baseclass.extend({
  openNodePopup(){
   this.popupPanel.appendChild(this.detail);
   const node=this.layout.map.get(this.selected);
-  const mac=placementMac(node);
+  const mac=placementKey(node);
   if(mac&&this.cameraReady){
    this.popupEditor=this.deviceEditor(mac,node);
    this.popupPanel.appendChild(this.popupEditor);
@@ -566,7 +591,7 @@ return baseclass.extend({
   const icon=E('select',{},[E('option',{value:''},'自动识别'),...Object.entries(deviceIcons).map(([value,label])=>E('option',{value},label))]);
   icon.value=existing.icon||'';
   const topology=new Map(normalizeNodes(this.data).map(n=>{
-   const icon=this.deviceLabels[placementMac(n)]?.icon;
+   const icon=this.deviceLabels[placementKey(n)]?.icon;
    if(icon)n.info.manual_icon=icon;
    return [n.id,n];
   }));
@@ -600,7 +625,7 @@ return baseclass.extend({
   return E('div',{class:'tgeek-nettop-device-editor'},[
    E('p',{},'手动指定仅调整拓扑里的上一级。选择「自动定位」可恢复自动关系。'),
    E('p',{},E('label',{},['名称 ',name])),E('p',{},E('label',{},['图标 ',icon])),
-   E('p',{},E('label',{},[node?.kind==='wifi'?'AP 上联设备 ':'上一级设备 ',parent])),
+   E('p',{},E('label',{},[node?.kind==='wifi'?'AP 上联设备 ':node?.kind==='switch'?'交换机上联设备 ':'上一级设备 ',parent])),
    apply,notice]);
  },
  async openWireless(){
@@ -679,14 +704,14 @@ return baseclass.extend({
  async loadCameraLabels(data=this.data){
   if(this.cameraEditing)return;
   const generation=this.cameraGeneration;
-  const macs=[...new Set(records(data?.nodes).slice(0,192).map(placementMac).filter(Boolean))];
+  const macs=[...new Set(records(data?.nodes).slice(0,192).map(placementKey).filter(Boolean))];
   try{
    const call=await this.cameraRpc('labels',['macs']);
    const result=await call(macs.join(','));
    if(generation!==this.cameraGeneration||this.cameraEditing||result.ok!==true)return;
    const cameras=new Set(),labels={};
    for(const row of records(result.devices)){
-    const mac=deviceMac(row.mac);
+    const mac=deviceMac(row.mac)||(/^switch@(?:\d{1,3}\.){3}\d{1,3}$/.test(row.mac)?row.mac:'');
     if(!mac)continue;
     if(row.camera===true)cameras.add(mac);
     const label=text(row.label),icon=Object.hasOwn(deviceIcons,row.icon)?row.icon:'';
@@ -726,7 +751,7 @@ return baseclass.extend({
   if(expired){this.closeNodePopup();this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
   const nodes=normalizeNodes(this.data).map(n=>{
    if(arr(n.info.internet_links).length)n.info.internet_links=internetLinks(n.info,this.internetData);
-   const mac=placementMac(n);
+   const mac=placementKey(n);
    if(mac){
     const tag=this.deviceLabels[mac];
     if(text(tag?.parent))n.info.manual_parent=tag.parent;
