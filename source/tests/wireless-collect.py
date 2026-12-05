@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory()as tmp:
  def call(method,data=None):return json.loads(run(p/'rpc.lua',['call',method],json.dumps(data or {})))
  def calls():return [json.loads(x)for x in(p/'calls.jsonl').read_text().splitlines()]if(p/'calls.jsonl').exists()else []
  (cfg/'access-points.json').write_text('[]')
- signature=json.loads(run(p/'rpc.lua',['list']));assert signature['save']['password']==''and signature['save']['port']==32
+ signature=json.loads(run(p/'rpc.lua',['list']));assert signature['status']=={};assert signature['save']['password']==''and signature['save']['port']==32
  result=call('save',{'address':'10.99.0.10','kind':'http','vendor':'linksys','username':'admin','password':'NEVER_RETURN_PASSWORD','port':80})
  assert result['targets'][0]['credentials_configured']and 'password'not in json.dumps(result)
  assert(cfg/'access-points.json').stat().st_mode&0o777==0o600

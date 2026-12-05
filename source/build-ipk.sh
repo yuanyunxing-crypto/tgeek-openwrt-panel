@@ -17,7 +17,7 @@ chmod 600 "$STAGE"/etc/tgeek-panel/*.json
 mkdir "$STAGE/CONTROL"
 cat > "$STAGE/CONTROL/control" <<'CONTROL'
 Package: luci-app-tgeek-panel
-Version: 1.9.38-1
+Version: 1.9.39-1
 Architecture: all
 Maintainer: TGEEK
 Section: luci

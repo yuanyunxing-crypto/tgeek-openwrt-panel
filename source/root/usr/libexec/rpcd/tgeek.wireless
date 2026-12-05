@@ -2,7 +2,11 @@
 -- rpcd executable protocol: arguments contain method names only; secrets on stdin.
 local json=require 'luci.jsonc'
 local function reply(v)print(json.stringify(v))end
-if arg[1]=='list'then reply({status={},save={address='',kind='',vendor='',username='',password='',community='',key_name='',port=32,https=true,enabled=true,target_id=''},remove={id=''}});return end
+if arg[1]=='list'then
+ -- luci.jsonc encodes empty Lua tables as arrays; rpcd requires an object.
+ print('{"status":{},"save":{"address":"","kind":"","vendor":"","username":"","password":"","community":"","key_name":"","port":32,"https":true,"enabled":true,"target_id":""},"remove":{"id":""}}')
+ return
+end
 if arg[1]~='call'then return end
 local cfg=dofile('/usr/share/tgeek-panel/wireless-config.lua')
 local rows,error,original=cfg.read();if not rows then reply({error=error});return end

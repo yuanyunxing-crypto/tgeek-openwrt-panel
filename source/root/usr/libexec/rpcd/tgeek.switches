@@ -2,7 +2,11 @@
 local json=require 'luci.jsonc'
 local cfg=dofile('/usr/share/tgeek-panel/switch-config.lua')
 local function reply(v) print(json.stringify(v)) end
-if arg[1]=='list'then reply({status={},save={address='',label='',version='',username='',password='',privacy_password='',community='',enabled=true,web_url='',web_fdb=''},remove={address=''}});return end
+if arg[1]=='list'then
+ -- luci.jsonc encodes empty Lua tables as arrays; rpcd requires an object.
+ print('{"status":{},"save":{"address":"","label":"","version":"","username":"","password":"","privacy_password":"","community":"","enabled":true,"web_url":"","web_fdb":""},"remove":{"address":""}}')
+ return
+end
 if arg[1]~='call'then return end
 local rows,raw=cfg.read()
 if not rows then reply({error='交换机配置无法读取'});return end
