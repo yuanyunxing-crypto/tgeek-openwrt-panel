@@ -24,3 +24,21 @@ for(const logical of [true,false]){
  assert(view.map.has('group:switch-unplaced'));
 }
 console.log('PASS: known Web port and snapshot-only client stay visible with unknown uplink');
+const manualFixture=normalizeNodes({nodes:[
+ {id:'router',kind:'router'},
+ {id:'lan',parent:'router',kind:'interface',info:{role:'access'}},
+ {id:'unknown-uplink',parent:'router',kind:'group'},
+ {id:'switch',parent:'unknown-uplink',kind:'switch',state:'sampled'},
+ {id:'port6',parent:'switch',kind:'switch_port',label:'端口 6'},
+ {id:'endpoint',parent:'lan',kind:'client',info:{connection_medium:'wired',manual_parent:'port6'}}
+]});
+for(const logical of [true,false]){
+ const project=()=>layoutNodes(manualFixture,'',false,new Map(),1400,false,logical).map;
+ const assigned=project().get('endpoint');
+ assert.equal(assigned.parent,'port6');assert.equal(assigned.link,'inference');
+ assert.equal(assigned.info.connection_medium,'wired');
+ manualFixture.find(n=>n.id==='endpoint').info.manual_parent='missing';
+ assert.equal(project().get('endpoint').parent,'lan');
+ manualFixture.find(n=>n.id==='endpoint').info.manual_parent='port6';
+}
+console.log('PASS: manual port placement, offline-target fallback and unknown uplink visibility in both views');

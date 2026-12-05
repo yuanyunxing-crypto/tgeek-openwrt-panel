@@ -1,14 +1,14 @@
 # TGEEK OpenWrt Panel
 
-当前面板 **1.9.41**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.42**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.41 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.41-1_all.ipk) |
-| OpenWrt 25 | [1.9.41 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.41-r1.apk) |
+| OpenWrt 24 | [1.9.42 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.42-1_all.ipk) |
+| OpenWrt 25 | [1.9.42 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.42-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.41-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.41-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.42-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.42-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
 修复 LuCI 可能报 `tgeek.wireless/status` 或 `tgeek.switches/status` 的 ubus 方法未找到。升级后需重新加载 rpcd。
 
@@ -22,7 +22,7 @@
 
 有线上联的 AP 按已定位的端口展示，Wi‑Fi 终端继续跟随当前关联的 AP。已确认有线、具体端口未知的终端按可确认的交换机或 LAN 归组。
 
-桌面、手机及全屏拓扑共用设备详情弹窗，可查看设备信息和编辑终端标注。
+桌面、手机及全屏拓扑共用设备详情弹窗，可编辑终端标注。点开「有线终端 · LAN 口待定位」可选中终端并手动指定上一级设备，选择「自动定位」可恢复自动关系。
 
 终端标注可选交换机与无线 AP，并显示对应图标。已识别的有线终端按 MAC 转发表挂到对应交换机或本机 LAN 端口下。已知接入 Mesh 节点但具体网口待定位的有线终端单独分组。
 

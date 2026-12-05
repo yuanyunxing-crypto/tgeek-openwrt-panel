@@ -3,18 +3,21 @@ local json=require 'luci.jsonc'
 local directory='/etc/tgeek-panel/cameras'
 local labelsDir='/etc/tgeek-panel/device-labels'
 local icons={device=true,phone=true,tablet=true,laptop=true,computer=true,nas=true,server=true,printer=true,tv=true,camera=true,router=true,switch=true,wifi=true}
+local function parentId(v)
+ return type(v)=='string' and #v<=180 and (v==''or v:match('^[%w_.:@%%+%-/]+$')) and v or nil
+end
 local function readLabel(path)
  local f=io.open(path,'rb');if not f then return end
  local line=f:read(513);f:close()
  local ok,v=pcall(json.parse,line or '')
- if ok and type(v)=='table'and type(v.label)=='string'and #v.label<=80 and (v.icon==''or icons[v.icon])then return v end
+ if ok and type(v)=='table'and type(v.label)=='string'and #v.label<=80 and (v.icon==''or icons[v.icon])and (v.parent==nil or parentId(v.parent))then return v end
 end
 local function reply(data)print(json.stringify(data))end
 local function mac(value)
  if type(value)~='string' or #value~=17 then return end
  return value:lower():match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$')
 end
-if arg[1]=='list' then reply({cameras={},labels={macs=''},set_camera={mac='',enabled=true},set_label={mac='',label='',icon=''}});return end
+if arg[1]=='list' then print('{"cameras":{},"labels":{"macs":""},"set_camera":{"mac":"","enabled":true},"set_label":{"mac":"","label":"","icon":"","parent":""}}');return end
 if arg[1]~='call' then return end
 local function success(command)
  local result=os.execute(command)
@@ -59,7 +62,7 @@ if arg[2]=='labels'then
    seen[value]=true
    local tag=readLabel(labelsDir..'/'..value)
    local camera=cameras[value]==true
-   if tag or camera then rows[#rows+1]={mac=value,label=tag and tag.label or '',icon=tag and tag.icon or '',camera=camera}end
+   if tag or camera then rows[#rows+1]={mac=value,label=tag and tag.label or '',icon=tag and tag.icon or '',parent=tag and tag.parent or '',camera=camera}end
   end
  end
  reply({ok=true,devices=rows});return
@@ -73,7 +76,10 @@ if arg[2]=='set_label'then
   type(data.icon)~='string' or (data.icon~=''and not icons[data.icon])then reply({error='名称最多 80 字节，请选择列表中的图标'});return end
  local path=labelsDir..'/'..value
  local saved
- if data.label==''and data.icon==''then
+ local parent=parentId(data.parent)
+ if data.parent==nil then local old=readLabel(path);parent=old and old.parent or ''end
+ if parent==nil then reply({error='上一级设备标识无效'});return end
+ if data.label==''and data.icon==''and parent==''then
   saved=os.remove(path)
   if not saved then saved=success('test ! -e '..path)end
  elseif success('umask 077 && mkdir -p '..labelsDir)then
@@ -82,7 +88,7 @@ if arg[2]=='set_label'then
   if tmp and tmp:match('^/etc/tgeek%-panel/device%-labels/%.label%.[%w]+$')then
    local f=io.open(tmp,'wb')
    if f then
-    local wrote=f:write(json.stringify({label=data.label,icon=data.icon}))
+    local wrote=f:write(json.stringify({label=data.label,icon=data.icon,parent=parent}))
     local closed=f:close()
     if wrote and closed then saved=os.rename(tmp,path)end
    end
@@ -90,15 +96,15 @@ if arg[2]=='set_label'then
   end
  end
  if not saved then reply({error='无法保存设备标记'});return end
- if data.label==''and data.icon==''then
+ if data.label==''and data.icon==''and parent==''then
   if not success('test ! -e '..path)then reply({error='无法确认标记已清除'});return end
-  reply({mac=value,label='',icon=''});return
+  reply({mac=value,label='',icon='',parent=''});return
  end
  local check=readLabel(path)
- if not check or check.label~=data.label or check.icon~=data.icon then
+ if not check or check.label~=data.label or check.icon~=data.icon or check.parent~=parent then
   reply({error='写入后校验失败，无法确认标记已保存'});return
  end
- reply({mac=value,label=check.label,icon=check.icon});return
+ reply({mac=value,label=check.label,icon=check.icon,parent=parent});return
 end
 if #body>256 or not value or type(data.enabled)~='boolean' then reply({error='设备标记参数无效'});return end
 local path=directory..'/'..value

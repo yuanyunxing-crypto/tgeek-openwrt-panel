@@ -54,7 +54,7 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  const saved=new Set(),custom=new Map();
  component.cameraRpc=async method=>method==='labels'
   ?async macs=>({ok:true,devices:macs.split(',').map(mac=>({mac,camera:saved.has(mac),...custom.get(mac)}))})
-  :method==='set_label'?async(mac,label,icon)=>{custom.set(mac,{label,icon});return {mac,label,icon};}
+  :method==='set_label'?async(mac,label,icon,parent)=>{custom.set(mac,{label,icon,parent});return {mac,label,icon,parent};}
   :async(mac,enabled)=>{if(enabled)saved.add(mac);else saved.delete(mac);return {mac,enabled};};
  await component.loadCameraLabels();
  component.selected='c';component.showDetail();
@@ -118,7 +118,7 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  fields[0].value='Office camera';fields[1].value='camera';
  component.draw(false);assert.equal(component.popupEditor,editor,'refresh retains draft input');
  await editor.children.find(n=>n.tag==='button').attrs.click();
- assert.deepEqual(custom.get('02:00:00:00:00:01'),{label:'Office camera',icon:'camera'});
+ assert.deepEqual(custom.get('02:00:00:00:00:01'),{label:'Office camera',icon:'camera',parent:''});
  assert.equal(component.layout.map.get('c').label,'Office camera');
  await labelButton().attrs.click();
  assert.equal(component.layout.map.get('c').info.manual_camera,true);

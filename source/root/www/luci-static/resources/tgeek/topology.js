@@ -81,6 +81,10 @@ function pveNicPath(row){
  const i=row.n.info;
  return i.pve_bridge+' / '+i.pve_net+(i.pve_vlan?' · PVE VLAN '+i.pve_vlan:'')+' → '+row.n.device;
 }
+function attachmentTarget(node){
+ return node&&node.state!=='unavailable'&&node.info.role!=='uplink'&&
+  ['router','vm_router','bridge','vlan','port','interface','switch','switch_port','switch_vlan','wifi','network_device','host_bridge','host_port'].includes(node.kind);
+}
 function projectNodes(input,logicalView){
  let nodes=input.map(n=>({...n,info:{...n.info}}));
  const map=new Map(nodes.map(n=>[n.id,n]));
@@ -205,6 +209,17 @@ function projectNodes(input,logicalView){
     !arr(management.info.members).length&&!records(host.info.attachment_edges).some(e=>e.from===management.id||e.to===management.id)){
   carriers.add(management.id);
  }
+ // Apply manual placement after the automatic layout relationships.
+ for(const n of nodes)if(n.kind==='client'&&n.info.manual_parent){
+  const target=map.get(n.info.manual_parent);
+  if(!attachmentTarget(target))continue;
+  const seen=new Set([n.id]);
+  let owner=target;
+  while(owner&&!seen.has(owner.id)&&owner.state!=='unavailable'){seen.add(owner.id);owner=map.get(owner.parent);}
+  if(owner)continue;
+  n.parent=target.id;n.link='inference';n.info.manual_parent_label=target.label;
+  for(const id of seen){const ancestor=map.get(id);if(ancestor?.kind==='group')ancestor.info.manual_attachment_group=true;}
+ }
  // Only remove empty redundant carriers. Never remove the router or descendants.
  for(let i=0;i<8;i++){
   const drop=new Set(nodes.filter(n=>n.id!=='router'&&carriers.has(n.id)&&!children(n.id).length).map(n=>n.id));
@@ -228,7 +243,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   if(n.kind==='switch'&&n.state==='unavailable')unlocated.add(n.id);
   if(n.kind==='switch_port'&&!attachedPorts.has(n.id)&&!nodes.some(c=>c.parent===n.id))idlePorts.add(n.id);
   if(!logicalView&&n.kind==='switch_vlan')suppressed.add(n.id);
-  if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group&&!n.info.lease_group&&!n.info.web_snapshot)unlocated.add(n.id);
+  if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group&&!n.info.lease_group&&!n.info.web_snapshot&&!n.info.manual_attachment_group)unlocated.add(n.id);
   if(!showVirtual&&!q&&(n.kind==='virtual'&&!n.info.pve_path||!logicalView&&['tunnel','docker_network','container'].includes(n.kind)))suppressed.add(n.id);
  }
  for(let i=0;i<32;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
@@ -542,6 +557,19 @@ return baseclass.extend({
   const name=E('input',{type:'text',value:existing.label||'',maxlength:80,placeholder:'自动识别的名称'});
   const icon=E('select',{},[E('option',{value:''},'自动识别'),...Object.entries(deviceIcons).map(([value,label])=>E('option',{value},label))]);
   icon.value=existing.icon||'';
+  const topology=new Map(normalizeNodes(this.data).map(n=>[n.id,n]));
+  const path=node=>{
+   const labels=[],seen=new Set();
+   for(let n=node;n&&!seen.has(n.id);n=topology.get(n.parent)){
+    labels.unshift(n.label);seen.add(n.id);
+   }
+   return labels.join(' › ');
+  };
+  const options=[...topology.values()].filter(attachmentTarget).map(n=>[n.id,path(n)]);
+  const parent=E('select',{},[E('option',{value:''},'自动定位'),
+   ...options.map(([id,label])=>E('option',{value:id},label)),
+   ...(existing.parent&&!options.some(([id])=>id===existing.parent)?[E('option',{value:existing.parent},'已选设备暂不可用 · '+existing.parent)]:[])]);
+  parent.value=existing.parent||'';
   const notice=E('p',{role:'status'});
   const apply=E('button',{type:'button',class:'cbi-button cbi-button-apply',click:async()=>{
    if(this.cameraEditing)return;
@@ -549,17 +577,18 @@ return baseclass.extend({
    let saved=false;
    try{
     const label=name.value.trim(),kind=icon.value;
-    const call=await this.cameraRpc('set_label',['mac','label','icon']);
-    const result=await call(mac,label,kind);
-    if(result.mac!==mac||result.label!==label||result.icon!==kind)throw Error(result.error||'未收到保存确认');
-    if(label||kind)this.deviceLabels[mac]={label,icon:kind};else delete this.deviceLabels[mac];
+    const call=await this.cameraRpc('set_label',['mac','label','icon','parent']);
+    const result=await call(mac,label,kind,parent.value);
+    if(result.mac!==mac||result.label!==label||result.icon!==kind||result.parent!==parent.value)throw Error(result.error||'未收到保存确认');
+    if(label||kind||parent.value)this.deviceLabels[mac]={label,icon:kind,parent:parent.value};else delete this.deviceLabels[mac];
     notice.textContent='已保存到 OpenWrt';saved=true;
    }catch(e){notice.textContent=text(e.message)||'保存失败';}
    finally{apply.disabled=false;this.cameraEditing=false;if(saved)this.draw(false);}
   }},'保存');
   return E('div',{class:'tgeek-nettop-device-editor'},[
-   E('p',{},'名称和图标按 MAC 保存在 OpenWrt。名称留空、图标选自动可清除自定义设置。'),
+   E('p',{},'手动指定仅调整拓扑里的上一级。选择「自动定位」可恢复自动关系。'),
    E('p',{},E('label',{},['名称 ',name])),E('p',{},E('label',{},['图标 ',icon])),
+   E('p',{},E('label',{},['上一级设备 ',parent])),
    apply,notice]);
  },
  async openWireless(){
@@ -650,7 +679,8 @@ return baseclass.extend({
     if(!mac)continue;
     if(row.camera===true)cameras.add(mac);
     const label=text(row.label),icon=Object.hasOwn(deviceIcons,row.icon)?row.icon:'';
-    if(label||icon)labels[mac]={label,icon};
+    const parent=text(row.parent);
+    if(label||icon||parent)labels[mac]={label,icon,parent};
    }
    this.cameraLabels=cameras;
    this.deviceLabels=labels;
@@ -680,13 +710,14 @@ return baseclass.extend({
  draw(autoFit){
   const age=this.data&&Number.isFinite(this.data.sampled_at)?Date.now()/1000-this.data.sampled_at:Infinity;
   const stale=!!this.error||age<0||age>60,expired=age<0||age>120;
-  this.message.textContent=(stale?'过期／不可用 · ':'')+(this.error||'只读自动发现 · 不手动配置层级')+' · 采样：'+(this.data&&Number.isFinite(this.data.sampled_at)?new Date(this.data.sampled_at*1000).toLocaleString():'未提供');
+  this.message.textContent=(stale?'过期／不可用 · ':'')+(this.error||'自动发现 · 支持手动标注层级')+' · 采样：'+(this.data&&Number.isFinite(this.data.sampled_at)?new Date(this.data.sampled_at*1000).toLocaleString():'未提供');
   if(this.data&&this.data.pve&&text(this.data.pve.reason))this.message.textContent+=' · PVE：'+text(this.data.pve.reason);
   if(expired){this.closeNodePopup();this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
   const nodes=normalizeNodes(this.data).map(n=>{
    if(arr(n.info.internet_links).length)n.info.internet_links=internetLinks(n.info,this.internetData);
    if(n.kind==='client'){
     const mac=deviceMac(n.info.mac),tag=this.deviceLabels[mac];
+    if(text(tag?.parent))n.info.manual_parent=tag.parent;
     if(text(tag?.label))n.label=text(tag.label);
     if(Object.hasOwn(deviceIcons,tag?.icon))n.info.manual_icon=tag.icon;
     if(this.cameraLabels.has(mac))n.info.manual_camera=true;
@@ -787,7 +818,13 @@ return baseclass.extend({
     click:()=>this.setCamera(deviceMac(i.mac),!i.manual_camera)},i.manual_camera?'取消摄像头标记':'标为摄像头'));
    if(this.cameraError)info.push(E('span',{role:'status'},this.cameraError));
   }
-  if(i.attachment_pending)info.push(E('span',{},'临时归集：仅同 LAN，交换机端口与有线/无线尚未定位；后续真实采集自动覆盖'));
+  if(n.kind==='group'&&i.medium_group)for(const client of this.layout.nodes.filter(c=>c.kind==='client'&&c.parent===n.id)){
+   info.push(E('button',{type:'button',class:'cbi-button',click:()=>{
+    this.closeNodePopup(false);this.selected=client.id;this.showDetail();this.openNodePopup();
+   }},'定位 '+client.label));
+  }
+  if(i.manual_parent)info.push(E('span',{},i.manual_parent_label?'手动指定上一级 · '+i.manual_parent_label:'手动指定目标暂不可用 · 当前显示自动关系'));
+  if(i.attachment_pending&&!i.manual_parent_label)info.push(E('span',{},'临时归集：仅同 LAN，交换机端口与有线/无线尚未定位；后续真实采集自动覆盖'));
   if(n.kind==='client'){
    const medium=mediumInfo(n);info.push(E('span',{},'终端接入：'+medium.label+(medium.stale?' · 关联记录已过期':i.medium_conflict?' · 当前来源存在有线/无线冲突':'')));
    info.push(E('span',{},'接入依据：'+(arr(i.medium_sources).map(text).join(' / ')||'缺少当前客户端关联记录；FDB/ARP 不足以判断无线或有线')));
