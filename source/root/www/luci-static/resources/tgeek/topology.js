@@ -568,9 +568,10 @@ return baseclass.extend({
   try{
    const wireless=await L.require('tgeek.wireless');
    if(!wireless||typeof wireless.open!=='function')throw Error('无线模块接口无效');
+   if(this.fullscreenShell)this.exitFullscreen();
    await wireless.open(this.data,()=>{this.lastAttempt=0;return this.refresh();});
   }catch(e){
-   this.message.textContent='无线设置暂时无法加载；基础拓扑继续显示。请确认安装 1.9.10 或更新版本并强制刷新。'+text(e&&e.message);
+   this.message.textContent='无线设置暂时无法加载；基础拓扑继续显示。请重新登录 LuCI 并强制刷新。'+text(e&&e.message);
   }finally{this.wirelessLoading=false;this.wirelessButton.disabled=false;}
  },
  observeSize(){

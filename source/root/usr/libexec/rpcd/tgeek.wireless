@@ -2,27 +2,52 @@
 -- rpcd executable protocol: arguments contain method names only; secrets on stdin.
 local json=require 'luci.jsonc'
 local function reply(v)print(json.stringify(v))end
-if arg[1]=='list'then reply({status={},save={address='',kind='',vendor='',username='',password='',community='',key_name='',port=32,https=true,enabled=true},remove={id=''}});return end
+if arg[1]=='list'then reply({status={},save={address='',kind='',vendor='',username='',password='',community='',key_name='',port=32,https=true,enabled=true,target_id=''},remove={id=''}});return end
 if arg[1]~='call'then return end
 local cfg=dofile('/usr/share/tgeek-panel/wireless-config.lua')
 local rows,error,original=cfg.read();if not rows then reply({error=error});return end
-local function status()local result={};for _,c in ipairs(rows)do result[#result+1]=cfg.public(c)end;return {targets=result,max_targets=4}end
-if arg[2]=='status'then reply(status());return end
+local function status()
+ if #rows==0 then print('{"targets":[],"max_targets":4}');return end
+ local result={}
+ for i,c in ipairs(rows)do result[i]=cfg.public(c,i)end
+ reply({targets=result,max_targets=4})
+end
+if arg[2]=='status'then status();return end
 local body=io.read(8193)or '';if #body>8192 then reply({error='请求超出上限'});return end
 local ok,v=pcall(json.parse,body);if not ok or type(v)~='table'then reply({error='请求格式无效'});return end
 if arg[2]=='remove'then
  if type(v.id)~='string'or #v.id>64 or v.id==''then reply({error='目标标识无效'});return end
- local kept={};for _,c in ipairs(rows)do if cfg.public(c).id~=v.id then kept[#kept+1]=c end end
- local success,why=cfg.write(kept,original);if not success then reply({error=why});return end;rows=kept;reply(status());return
+ local kept={}
+ for i,c in ipairs(rows)do if cfg.public(c,i).id~=v.id then kept[#kept+1]=c end end
+ if #kept==#rows then reply({error='该接入记录已变化，请重新读取列表'});return end
+ local success,why=cfg.write(kept,original);if not success then reply({error=why});return end
+ rows=kept;status();return
 end
 if arg[2]~='save'then reply({error='不支持的操作'});return end
--- Blank secret fields preserve this target's existing credentials, never echo them.
+local editing=type(v.target_id)=='string'and v.target_id~=''
 local old,index
-for i,c in ipairs(rows)do local p=cfg.public(c);if p.address==v.address and p.kind==v.kind and p.port==v.port then old=c;index=i;break end end
-if old then for _,k in ipairs({'password','community','key_name'})do if v[k]==nil or v[k]==''then v[k]=old[k]end end end
+for i,c in ipairs(rows)do
+ local target=cfg.public(c,i)
+ if (editing and target.id==v.target_id)or
+    (not editing and target.address==v.address and target.kind==v.kind and target.port==v.port)then
+  old=c;index=i;break
+ end
+end
+if editing and not index then reply({error='该接入记录已变化，请重新读取列表'});return end
+local previous=cfg.normalize(old)
+if previous and previous.kind==v.kind then
+ for _,k in ipairs({'password','community','key_name'})do
+  if v[k]==nil or v[k]==''then v[k]=previous[k]end
+ end
+end
 local n,why=cfg.normalize(v);if not n then reply({error=why});return end
+for i,c in ipairs(rows)do
+ if i~=index and cfg.public(c,i).id==n.id then
+  reply({error='相同地址、端口和读取方式已保存'});return
+ end
+end
 n.revision=cfg.revision();if not n.revision then reply({error='无法生成采集配置版本'});return end
 if not index and #rows>=4 then reply({error='最多接入四个主 Mesh / AC 数据来源'});return end
 rows[index or #rows+1]=n
 local saved,err=cfg.write(rows,original);if not saved then reply({error=err});return end
-reply(status())
+status()

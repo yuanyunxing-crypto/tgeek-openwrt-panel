@@ -37,8 +37,12 @@ function M.read()
  local ok,v=pcall(json.parse,b);if not ok or type(v)~='table'or not b:match('^%s*%[')then return nil,'无线接入设置格式无效'end
  return v,nil,b
 end
-function M.public(c)
- local n=M.normalize(c);if not n then return {address=type(c)=='table'and clean(c.address,15)or '',invalid=true}end
+function M.public(c,index)
+ local n=M.normalize(c)
+ if not n then
+  local address=type(c)=='table'and clean(c.address,15)or ''
+  return {id='legacy-'..index..'-'..(address:match('^[%d%.]+$')or ''),address=address,invalid=true}
+ end
  return {id=n.id,address=n.address,kind=n.kind,vendor=n.vendor,port=n.port,https=n.https,username=n.username,key_name=n.key_name,enabled=n.enabled,credentials_configured=true}
 end
 function M.write(rows,expected)
@@ -49,7 +53,11 @@ function M.write(rows,expected)
  local f=io.popen('mktemp /etc/tgeek-panel/.wireless.XXXXXX 2>/dev/null');local path=f and(f:read('*l')or '')or '';if f then f:close()end
  local success=false
  if path:match('^/etc/tgeek%-panel/%.wireless%.[%w]+$')then
-  local w=io.open(path,'wb');if w then w:write(#rows==0 and '[]'or json.stringify(rows));w:close();success=os.rename(path,M.path)and true or false end
+  local w=io.open(path,'wb');if w then
+   local wrote=w:write(#rows==0 and '[]'or json.stringify(rows))
+   local closed=w:close()
+   if wrote and closed then success=os.rename(path,M.path)and true or false end
+  end
   if not success then os.remove(path)end
  end
  os.execute('rmdir /var/run/tgeek-wireless-admin 2>/dev/null')

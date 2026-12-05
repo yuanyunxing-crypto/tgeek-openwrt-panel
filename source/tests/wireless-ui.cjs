@@ -8,3 +8,16 @@ const data={nodes:[{id:'router',kind:'router'},{id:'port',parent:'router',kind:'
 for(const logical of [true,false]){const l=layoutNodes(normalizeNodes(data),'',false,new Map(),1400,false,logical);assert.equal(l.map.get('station').parent,'wifi-group');assert.ok(l.map.get('station').y>l.map.get('wifi-group').y);assert.ok(l.map.has('unlocated-station'),'positively observed wireless identity is visible even without AP/LAN location');}
 assert.ok(source.includes("'无线识别'"));assert.ok(source.includes('this.wirelessButton,this.switchButton]'));assert.ok(!source.includes('innerHTML'));
 console.log('PASS: three visible access states and source expiry, AP/FDB hierarchy retained in both projections, positive wireless group visible without location, configuration entry and text-only rendering; geometry simulation');
+
+const trace=[];
+const settings=new Function('baseclass','L',source)({extend:methods=>methods},{
+ require:async()=>({open:async()=>trace.push('modal')})
+});
+const panel={wirelessButton:{},fullscreenShell:{},exitFullscreen(){
+ this.fullscreenShell=null;trace.push('exit-fullscreen');
+}};
+settings.openWireless.call(panel).then(()=>{
+ assert.deepEqual(trace,['exit-fullscreen','modal']);
+ assert.equal(panel.wirelessButton.disabled,false);
+ console.log('PASS: wireless settings modal opens after leaving the fullscreen top layer');
+}).catch(e=>{console.error(e);process.exitCode=1;});

@@ -96,4 +96,23 @@ print('0200.0000.0005 10.99.0.5 ap 1 23 Run')
  assert 'NEVER_RETURN'not in json.dumps(calls())
  target=call('status')['targets'][0];assert not call('remove',{'id':target['id']}).get('error')
  assert len(call('status')['targets'])==3
+ # Edit a saved identity in place and preserve its credential.
+ target=call('status')['targets'][0]
+ old=json.loads((cfg/'access-points.json').read_text())[0]
+ change={**old,'target_id':target['id'],'port':8443}
+ for secret in ('password','community','key_name'):
+  if secret in change:change[secret]=''
+ updated=call('save',change);assert len(updated['targets'])==3 and updated['targets'][0]['port']==8443
+ assert call('remove',{'id':target['id']}).get('error')
+ saved_row=json.loads((cfg/'access-points.json').read_text())[0]
+ for secret in ('password','community','key_name'):
+  assert saved_row.get(secret)==old.get(secret)
+ # A legacy entry missing credentials is listed and removable.
+ rows=json.loads((cfg/'access-points.json').read_text())
+ rows.append({'address':'10.99.0.99','vendor':'linksys'})
+ (cfg/'access-points.json').write_text(json.dumps(rows))
+ legacy=call('status')['targets'][-1];assert legacy['invalid'] and legacy['id']
+ assert len(call('remove',{'id':legacy['id']})['targets'])==3
+ for target in call('status')['targets']:assert not call('remove',{'id':target['id']}).get('error')
+ assert call('status')['targets']==[] and json.loads((cfg/'access-points.json').read_text())==[]
  print('PASS: actual private RPC save/list/remove, 0600 config, secret retention/redaction, revision cache isolation, canonical local targets and injection rejection; actual HTTP/SNMP/SSH workers with simulated CLIs, fixed commands/host-key checks, media without AP location, minute cache and temp cleanup')
