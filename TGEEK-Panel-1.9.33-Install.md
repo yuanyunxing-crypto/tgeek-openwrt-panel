@@ -1,16 +1,16 @@
-# TGEEK Panel 1.9.25 安装与升级
+# TGEEK Panel 1.9.33 安装与升级
 
-可从 1.9.24 直接升级。拓扑新增交换机识别配置和终端名称、图标编辑。自定义终端标记按 MAC 保存。 PVE Exporter 继续使用 1.4.2。
+可从 1.9.32 直接升级。桌面端和手机端的普通拓扑视图共用全屏设备详情弹窗，可查看设备信息和编辑终端标注。
 
 ## 下载
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 / opkg | [面板 1.9.25 IPK](luci-app-tgeek-panel_1.9.25-1_all.ipk) |
-| OpenWrt 25 / apk | [面板 1.9.25 APK](luci-app-tgeek-panel-1.9.25-r1.apk) |
+| OpenWrt 24 / opkg | [面板 1.9.33 IPK](luci-app-tgeek-panel_1.9.33-1_all.ipk) |
+| OpenWrt 25 / apk | [面板 1.9.33 APK](luci-app-tgeek-panel-1.9.33-r1.apk) |
 | PVE 宿主增强（沿用） | [TGEEK PVE 1.4.2](TGEEK-PVE-1.4.2-Install.md) |
 
-[校验](TGEEK-Panel-1.9.25-SHA256SUMS) · [源码归档](TGEEK-Panel-1.9.25-Source.tar.gz) · [面板源码](source) · [PVE 源码](pve-source) · [四品牌接入与边界](TGEEK-WiFi-Identification-Plan.md)
+[校验](TGEEK-Panel-1.9.33-SHA256SUMS) · [源码归档](TGEEK-Panel-1.9.33-Source.tar.gz) · [面板源码](source) · [PVE 源码](pve-source) · [四品牌接入与边界](TGEEK-WiFi-Identification-Plan.md)
 
 同一 all/noarch 源码面向 OpenWrt 24/25、x86/64 与 ARM64。PVE 增强依赖宿主采集器资料可读；本次无需改动已安装的 1.4.2。裸机不安装 PVE 组件。
 
@@ -30,10 +30,10 @@ OpenWrt 24
 ```sh
 cd /tmp &&
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  -o luci-app-tgeek-panel_1.9.25-1_all.ipk \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.25-1_all.ipk' &&
-echo '89bfdea244c41feff34cdd7463158aa4e5d31d7414fe5640df88c110c4e06bbb  luci-app-tgeek-panel_1.9.25-1_all.ipk' | sha256sum -c - &&
-opkg install /tmp/luci-app-tgeek-panel_1.9.25-1_all.ipk &&
+  -o luci-app-tgeek-panel_1.9.33-1_all.ipk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.33-1_all.ipk' &&
+echo 'bfe967365cb2eb488ff54cb75c59f9d91e1cd7c4d085d16fab1e819388518650  luci-app-tgeek-panel_1.9.33-1_all.ipk' | sha256sum -c - &&
+opkg install /tmp/luci-app-tgeek-panel_1.9.33-1_all.ipk &&
 /etc/init.d/rpcd restart
 ```
 
@@ -42,15 +42,15 @@ OpenWrt 25
 ```sh
 cd /tmp &&
 curl -4 -fL --connect-timeout 10 --max-time 120 \
-  -o luci-app-tgeek-panel-1.9.25-r1.apk \
-  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.25-r1.apk' &&
-echo '950b79f1f84608367e934474d5495e82e15886b126bee1f547740951f23f9abd  luci-app-tgeek-panel-1.9.25-r1.apk' | sha256sum -c - &&
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.25-r1.apk &&
+  -o luci-app-tgeek-panel-1.9.33-r1.apk \
+  'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.33-r1.apk' &&
+echo '4d8a1f76cf4afa0c48cae84964efaac0eb4801030491d9374b39ca5d28034e80  luci-app-tgeek-panel-1.9.33-r1.apk' | sha256sum -c - &&
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.33-r1.apk &&
 /etc/init.d/rpcd restart
 ```
 
 
-APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本次安装。通过 LuCI 上传软件包后，也需要重启 rpcd、重新登录并强制刷新。重启 rpcd 不需要重启网络。可用 `cat /usr/share/tgeek-panel/version` 确认版本为 `1.9.25-r1`。
+APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本次安装。通过 LuCI 上传软件包后，也需要重启 rpcd、重新登录并强制刷新。重启 rpcd 不需要重启网络。可用 `cat /usr/share/tgeek-panel/version` 确认版本为 `1.9.33-r1`。
 
 ## 交换机识别
 
@@ -63,6 +63,8 @@ APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本�
 ## 终端名称与图标
 
 在拓扑中点选有 MAC 的终端，然后选择「编辑名称与图标」。可设置电脑、手机、NAS、打印机、电视等图标。名称留空、图标选「自动识别」可清除自定义。保留原来的摄像头快捷标记。
+
+标注保存在 `/etc/tgeek-panel/device-labels/`。升级后重启 rpcd 并重新登录 LuCI，再编辑一个终端并刷新页面，确认名称和图标保留。
 
 ## 标记摄像头
 
@@ -82,6 +84,6 @@ APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本�
 
 安装后可标记一台摄像头，再刷新页面检查图标和搜索结果。PVE 环境可选择主机节点核对 IP 和接口。
 
-回滚前备份 `/etc/tgeek-panel/`。下载 [1.9.24 安装包](TGEEK-Panel-1.9.24-Install.md#下载) 后，用 `opkg install --force-downgrade 旧包.ipk` 或 `apk add --allow-untrusted 旧包.apk` 安装对应版本，再重启 rpcd、重新登录并强制刷新。保留备份可供恢复到新版时使用。
+回滚前备份 `/etc/tgeek-panel/`。下载 [1.9.30 安装包](TGEEK-Panel-1.9.30-Install.md#下载) 后，用 `opkg install --force-downgrade 旧包.ipk` 或 `apk add --allow-untrusted 旧包.apk` 安装对应版本，再重启 rpcd、重新登录并强制刷新。保留备份可供恢复到新版时使用。
 
-已通过配置校验、前端回归及从 1.9.24 的隔离升级检查。交换机实机认证尚待验证。
+已通过桌面和手机宽度的弹窗测试，以及从 1.9.32 升级的隔离测试。实机尚未验证。

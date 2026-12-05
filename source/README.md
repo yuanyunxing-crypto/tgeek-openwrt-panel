@@ -1,4 +1,4 @@
-# TGEEK Panel 1.9.32 source
+# TGEEK Panel 1.9.33 source
 
 读取 OpenWrt 的 DHCP 静态绑定。没有动态租约时仍可按配置显示终端，缺少在线证据时标为「静态绑定 · 在线未确认」。无线状态仍由关联证据决定。补齐独立运行的 OAF 6 回归测试依赖。
 
@@ -26,7 +26,7 @@ PVE 全屏逻辑拓扑将 OpenWrt 放在其他宿主分支下方独占一排，�
 
 沿用 1.9.8 的 PVE 当前配置匹配、多物理口/单口多 VLAN/多 WAN、LLDP/FDB 层级、LAN 临时归集。PVE 宿主增强使用 1.4.2；虚拟 PCI 网卡不冒充宿主物理口。拓扑在桌面、手机及全屏按实际画布宽度重新排布。
 
-[面板安装、升级与回滚](../TGEEK-Panel-1.9.32-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
+[面板安装、升级与回滚](../TGEEK-Panel-1.9.33-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
 
 ```sh
 sh build-ipk.sh

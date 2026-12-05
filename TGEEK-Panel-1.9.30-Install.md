@@ -84,6 +84,6 @@ APK 沿用未签名发行方式，命令中的 `--allow-untrusted` 只用于本�
 
 安装后可标记一台摄像头，再刷新页面检查图标和搜索结果。PVE 环境可选择主机节点核对 IP 和接口。
 
-回滚前备份 `/etc/tgeek-panel/`。下载 [1.9.27 安装包](TGEEK-Panel-1.9.27-Install.md#下载) 后，用 `opkg install --force-downgrade 旧包.ipk` 或 `apk add --allow-untrusted 旧包.apk` 安装对应版本，再重启 rpcd、重新登录并强制刷新。保留备份可供恢复到新版时使用。
+1.9.30 是当前仓库保留的最早版本。
 
 已通过前端回归、多个窗口宽度的卡片防重叠测试及从 1.9.29 的隔离升级检查。实机尚未验证。

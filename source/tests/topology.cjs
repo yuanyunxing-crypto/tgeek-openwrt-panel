@@ -90,6 +90,17 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  component.autoFit=false;component.zoom=.8;component.viewport.scrollLeft=120;component.viewport.scrollTop=100;
  const frozenWidth=component.layoutWidth;component.viewport.clientWidth=700;component.viewport.clientHeight=390;resize();
  assert.equal(component.zoom,.8);assert.equal(component.layoutWidth,frozenWidth,'manual zoom keeps graph coordinates through browser resize');
+ const terminal=()=>component.viewport.children[0].children[0].children.find(n=>n.getAttribute?.('data-node')==='c');
+ for(const width of [1280,390]){
+  component.viewport.clientWidth=width;resize();
+  terminal().events.click();
+  assert.equal(component.nodePopup.hasAttribute('hidden'),false);
+  assert.equal(component.detail.parentNode,component.popupPanel);
+  assert.ok(component.popupEditor);
+  document.events.keydown({key:'Escape',preventDefault(){}});
+  assert.equal(component.nodePopup.hasAttribute('hidden'),true);
+  assert.equal(document.events.keydown,undefined);
+ }
  delete global.ResizeObserver;
  document.body.style.setProperty('overflow','auto','important');component.viewport.scrollTop=90;component.viewport.scrollLeft=25;component.zoom=.85;component.autoFit=false;
  component.toggleFullscreen();const firstShell=component.fullscreenShell;
