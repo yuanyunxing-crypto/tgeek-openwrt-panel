@@ -1,3 +1,7 @@
+# Panel 1.9.15 verification
+
+Frontend regression tests, Lua PVE topology tests and isolated APK upgrade from 1.9.14 passed. Live deployment remains untested.
+
 # Panel 1.9.14 verification
 
 27 frontend tests, Lua PVE topology tests and isolated APK upgrade from 1.9.13 passed. Live deployment remains untested.

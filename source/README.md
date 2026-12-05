@@ -1,6 +1,6 @@
-# TGEEK Panel 1.9.14 source
+# TGEEK Panel 1.9.15 source
 
-1.9.14 改进 PVE 逻辑拓扑层级及接口卡片的承载网卡显示。1.9.13 新增 PVE 管理地址和摄像头标记。1.9.11 合入响应式拓扑排列和 PVE 网卡对应视图。宿主桥成员观测决定展示层级，共享或未确认的接口保留原层级。PVE Exporter 沿用 1.4.2。
+1.9.15 将同一 PVE 宿主下的 OpenWrt、Ubuntu、Windows 等虚拟机并列展示。在 OpenWrt 内，LAN、WAN 上联、Docker 和已识别的隧道同层，多路 WAN 分别显示接口名与状态，并连到同一个互联网节点。物理机沿用原接口层级，PVE 物理接线视图继续可用。 1.9.14 改进 PVE 逻辑拓扑层级及接口卡片的承载网卡显示。1.9.13 新增 PVE 管理地址和摄像头标记。1.9.11 合入响应式拓扑排列和 PVE 网卡对应视图。宿主桥成员观测决定展示层级，共享或未确认的接口保留原层级。PVE Exporter 沿用 1.4.2。
 
 保留无线识别采集与面板展示：终端分为无线接入、有线接入和接入待辨。无线身份与拓扑父级分别判断，AP 暂时未定位也保留当前无线身份。FDB 决定可确认的交换机端口/下游；没有关联表时不凭多个 MAC 或同网段反推 Wi-Fi。
 
@@ -10,7 +10,7 @@
 
 沿用 1.9.8 的 PVE 当前配置匹配、多物理口/单口多 VLAN/多 WAN、LLDP/FDB 层级、LAN 临时归集。PVE 宿主增强使用 1.4.2；虚拟 PCI 网卡不冒充宿主物理口。拓扑在桌面、手机及全屏按实际画布宽度重新排布。
 
-[面板安装、升级与回滚](../TGEEK-Panel-1.9.14-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
+[面板安装、升级与回滚](../TGEEK-Panel-1.9.15-Install.md) · [PVE 宿主采集器](../TGEEK-PVE-1.4.2-Install.md) · [测试范围](tests/TOPOLOGY-RESULTS.md)
 
 ```sh
 sh build-ipk.sh

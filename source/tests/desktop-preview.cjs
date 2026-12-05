@@ -33,6 +33,11 @@ const pve=now.normalizeNodes({
   {id:'router',kind:'hypervisor',info:{openwrt_node:'vm'}},
   {id:'vm',kind:'vm_router',parent:'router',info:{vmid:101}},
   {id:'pve:if:vmbr0',kind:'host_bridge',parent:'router',info:{members:['nic0']}},
+  {id:'ubuntu',kind:'vm',parent:'pve:if:vmbr0',info:{pve_vm:true}},
+  {id:'ubuntu:net0',kind:'vm_nic',parent:'ubuntu',info:{bridge:'vmbr0'}},
+  {id:'windows',kind:'vm',parent:'pve:if:vmbr0',info:{pve_vm:true}},
+  {id:'wan7',kind:'interface',device:'eth7',parent:'vm',logical:['wan7'],state:'down',info:{pve_local:true}},
+  {id:'nikki',kind:'tunnel',parent:'eth0'},
   {id:'nic0',kind:'host_port',label:'nic0',parent:'pve:if:vmbr0'},
   {id:'eth0',kind:'port',device:'eth0',parent:'vm',info:{pve_local:true,pve_net:'net0',pve_bridge:'vmbr0',pve_vlan:3}},
   {id:'eth1',kind:'port',device:'eth1',parent:'vm',info:{pve_local:true,pve_net:'net1',pve_bridge:'vmbr0'}},
@@ -53,7 +58,7 @@ assert.equal(rows[0].observed,true);
 assert.deepEqual(rows[0].ports.map(n=>n.id),['nic0']);
 assert.equal(rows[1].observed,false);
 const logical=new Map(project.projectNodes(pve,true).map(n=>[n.id,n]));
-for(const peer of ['lan','wan','view:docker','shared'])assert.equal(logical.get(peer).parent,'vm');
+for(const peer of ['lan','view:wan-group','view:docker','nikki','shared'])assert.equal(logical.get(peer).parent,'vm');
 assert.ok(logical.has('eth0')&&logical.has('eth1'),'shared carrier cards remain visible');
 assert.equal(logical.get('lan').info.pve_mappings[0].label,'vmbr0 / net0 · PVE VLAN 3 → eth0');
 assert.equal(logical.get('wan').info.pve_mappings[0].observed,false);
@@ -63,7 +68,13 @@ assert.equal(logical.get('switch').parent,'eth0','shared carrier retains downstr
 assert.equal(logical.get('wireless').parent,'switch');
 assert.equal(logical.get('phone').parent,'wireless');
 assert.equal(logical.get('wired').parent,'switch');
-assert.equal(logical.get('view:upstream:wan').parent,'wan');
+for(const peer of ['ubuntu','windows','vm'])assert.equal(logical.get(peer).parent,'router');
+assert.deepEqual(logical.get('ubuntu').info.vm_bridges,['vmbr0']);
+assert.equal(logical.get('ubuntu:net0').parent,'ubuntu');
+assert.equal(logical.get('wan').parent,'view:wan-group');
+assert.equal(logical.get('wan7').parent,'view:wan-group');
+assert.equal(logical.get('wan7').state,'down');
+assert.deepEqual(logical.get('view:internet').info.wan_sources,['wan7','wan']);
 assert.equal(logical.get('docker:container').parent,'docker:network');
 assert.equal(logical.get('docker:network').parent,'view:docker');
 const physical=new Map(project.projectNodes(pve,false).map(n=>[n.id,n]));
@@ -77,8 +88,11 @@ assert.equal(projected.get('switch').parent,'lan','uniquely mapped LAN inherits 
 assert.ok(!projected.has('eth0')&&!projected.has('eth1'));
 const vmOrder=new Map(single.map((n,i)=>[n.id,i]));
 const vmLayout=now.adaptiveLayout(single,'',false,vmOrder,1380,660,false,true).layout;
-assert.equal(vmLayout.map.get('lan').y,vmLayout.map.get('wan').y);
-assert.equal(vmLayout.map.get('wan').y,vmLayout.map.get('view:docker').y);
+assert.equal(vmLayout.map.get('lan').y,vmLayout.map.get('view:wan-group').y);
+assert.equal(vmLayout.map.get('view:wan-group').y,vmLayout.map.get('view:docker').y);
+assert.ok(vmLayout.map.get('view:internet').y>vmLayout.map.get('wan7').y);
+assert.deepEqual(vmLayout.extraEdges.filter(e=>e.to==='view:internet').map(e=>e.from).sort(),['wan','wan7']);
+assert.equal(physical.get('ubuntu').parent,'pve:if:vmbr0');
 const guestBridge=single.map(n=>n.id==='eth0'?{...n,parent:'lan'}:n);
 const bridged=new Map(project.projectNodes(guestBridge,true).map(n=>[n.id,n]));
 assert.equal(bridged.get('lan').parent,'vm');
