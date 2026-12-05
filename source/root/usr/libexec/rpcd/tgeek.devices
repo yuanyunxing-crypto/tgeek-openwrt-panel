@@ -2,7 +2,7 @@
 local json=require 'luci.jsonc'
 local directory='/etc/tgeek-panel/cameras'
 local labelsDir='/etc/tgeek-panel/device-labels'
-local icons={device=true,phone=true,tablet=true,laptop=true,computer=true,nas=true,server=true,printer=true,tv=true,camera=true,router=true,wifi=true}
+local icons={device=true,phone=true,tablet=true,laptop=true,computer=true,nas=true,server=true,printer=true,tv=true,camera=true,router=true,switch=true,wifi=true}
 local function readLabel(path)
  local f=io.open(path,'rb');if not f then return end
  local line=f:read(513);f:close()

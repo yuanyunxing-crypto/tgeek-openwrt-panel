@@ -76,7 +76,27 @@ function M.merge(out,snapshots,diagnostics)
    n.info.connection_medium=medium;n.info.medium_at=at;n.info.medium_sources=ss;n.info.medium_conflict=types.wireless and types.wired or nil;n.info.band=band or n.info.band
    if medium=='unknown'then n.link='reachability';n.info.ap_association=nil end
    local parent,pc=nil,0;for p in pairs(parents)do parent=p;pc=pc+1 end
-   if medium~='unknown'and pc==1 and map[parent]and parent~=n.id then
+   if medium=='wired' then
+    local ap=pc==1 and map[parent] or nil
+    local switchPort=map[n.info.switch_port]
+    local localPort=type(n.info.local_port)=='string'and map['if:'..n.info.local_port]
+    local port=switchPort and switchPort.kind=='switch_port'and switchPort or localPort
+    if port and not (ap and ap.info.backhaul) then
+     n.parent=port.id;n.link='learned';n.info.ap_association=nil;n.info.forwarding_parent=nil
+     n.info.shared_downstream_id=nil;n.info.attachment_pending=nil;n.info.display_switch=nil
+     n.evidence='当前有线接入与 MAC 转发表端口对应；表示该端口下游，可能经过其他交换设备'
+    elseif ap or map[n.parent]and map[n.parent].kind=='wifi' then
+     local anchor=ap or map[n.parent]
+     local id='group:wired:'..anchor.id
+     if not map[id]then add({id=id,parent=anchor.id,kind='group',label='有线终端 · LAN 口待定位',state='sampled',link='reachability',evidence='已知有线接入，具体 LAN 口待定位',info={medium_group=true}})end
+     if map[id]then
+      n.parent=id;n.link='learned';n.info.ap_association=ap and true or nil
+      n.info.association_at=ap and at or nil;n.info.attachment_pending=nil
+      n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil
+      n.evidence='当前有线终端；'..table.concat(ss,' / ')..'；具体 LAN 口待定位'
+     end
+    end
+   elseif medium=='wireless'and pc==1 and map[parent]and parent~=n.id then
     n.parent=parent;n.link=medium=='wireless'and 'wireless'or 'learned';n.info.ap_association=true;n.info.association_at=at;n.info.attachment_pending=nil;n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil
     n.evidence='当前客户端 MAC 与接入方式、唯一 AP 父级分别匹配；'..table.concat(ss,' / ')
    elseif medium=='wireless'and not n.info.ap_association then

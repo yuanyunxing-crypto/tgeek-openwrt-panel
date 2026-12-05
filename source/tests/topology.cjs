@@ -74,6 +74,9 @@ const component=new Function('baseclass','fs','poll','E','document',source)({ext
  component.deviceLabels={};await component.loadCameraLabels();component.draw(false);
  assert.equal(component.layout.map.get('c').label,'Front desk');
  assert.equal(component.layout.map.get('c').info.manual_icon,'printer');
+ const options=component.deviceEditor('02:00:00:00:00:01').children[2].children[0].children[1].children;
+ assert.ok(options.some(option=>option.attrs.value==='switch'&&option.children[0]==='交换机'));
+ assert.ok(options.some(option=>option.attrs.value==='wifi'&&option.children[0]==='无线 AP'));
  component.query='打印机';component.draw(true);
  assert.ok(component.layout.map.has('c'));
  custom.clear();await component.loadCameraLabels();
