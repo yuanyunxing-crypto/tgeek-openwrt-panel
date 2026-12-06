@@ -654,7 +654,7 @@ return baseclass.extend({
   this.observeSize();
   this.details.addEventListener('toggle',()=>{if(this.details.open&&!document.hidden)this.refresh();});
   poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh().then(()=>this.internetEnabled?this.checkInternet():undefined);},30);
-  this.message.textContent='正在读取本机网络与可选交换机关系…';this.viewport.replaceChildren(E('p',{},'首次采集可能需要数秒，请稍候。'));
+  this.message.textContent='正在读取本机网络…';this.viewport.replaceChildren(E('p',{},'正在读取本机网络…'));
   if(!document.hidden)this.startup=this.refresh();
   return this.root;
  },
@@ -899,21 +899,47 @@ return baseclass.extend({
   finally{this.cameraEditing=false;this.draw(false);}
  },
  async refresh(){
-  if(this.busy||Date.now()-this.lastAttempt<30000)return;this.busy=true;this.lastAttempt=Date.now();
+  if(this.busy||Date.now()-this.lastAttempt<(this.collecting?1800:30000))return;
+  this.busy=true;this.lastAttempt=Date.now();
+  clearTimeout(this.collectionRetry);
   try{
    const data=await this.readSnapshot();
-   if(!data||data.status!=='ok')throw Error(data&&typeof data.reason==='string'?data.reason.slice(0,160):'采集接口未返回有效拓扑');this.data=data;this.error='';
-   await this.loadCameraLabels(data);
-  }catch(e){this.error='本轮拓扑不可读，保留旧资料并标记过期；其他监控不受影响。 '+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);}
+   if(data?.status==='busy'||data?.status==='ok'&&(data.collecting===true||data.refreshing===true)){
+    this.collectionStarted??=Date.now();
+    if(Date.now()-this.collectionStarted>=36000)throw Error('等待拓扑结果超时');
+    this.collecting=true;this.error='';
+    if(data.status==='ok')this.data=data;
+    this.collectionRetry=setTimeout(()=>{
+     if(this.root.isConnected&&this.details.open&&!this.paused&&!document.hidden)this.refresh();
+    },2000);
+    return;
+   }
+   if(!data||data.status!=='ok')throw Error(data&&typeof data.reason==='string'?data.reason.slice(0,160):'采集接口未返回有效拓扑');
+   this.collecting=false;this.collectionStarted=null;this.data=data;this.error='';
+   if(!this.labelsPending){
+    this.labelsPending=true;
+    this.loadCameraLabels(data).finally(()=>{this.labelsPending=false;this.draw(false);});
+   }
+  }catch(e){
+   this.collecting=false;this.collectionStarted=null;
+   this.error=(this.data?'本轮拓扑读取失败，显示最近一次资料。 ':'拓扑读取失败。 ')+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);
+  }
   finally{this.busy=false;this.draw(!this.layout);}
  },
  draw(autoFit){
   const age=this.data&&Number.isFinite(this.data.sampled_at)?Date.now()/1000-this.data.sampled_at:Infinity;
-  const stale=!!this.error||age<0||age>60,expired=age<0||age>120;
-  this.message.textContent=(stale?'过期／不可用 · ':'')+(this.error||'自动发现 · 支持手动标注层级')+' · 采样：'+(this.data&&Number.isFinite(this.data.sampled_at)?new Date(this.data.sampled_at*1000).toLocaleString():'未提供');
+  const stale=!!this.error||!this.collecting&&(age<0||age>60),expired=age<0||age>120;
+  this.message.textContent=(stale?'过期／不可用 · ':'')+(this.error||(this.collecting?(this.data?.collecting?'已显示本机拓扑 · 正在补充可选来源':this.data?'显示最近一次拓扑 · 正在刷新':'正在采集网络拓扑'):'自动发现 · 支持手动标注层级'))+' · 采样：'+(this.data&&Number.isFinite(this.data.sampled_at)?new Date(this.data.sampled_at*1000).toLocaleString():'未提供');
   if(this.data&&this.data.pve&&text(this.data.pve.reason))this.message.textContent+=' · PVE：'+text(this.data.pve.reason);
-  if(expired){this.closeNodePopup();this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
-  const nodes=normalizeNodes(this.data).map(n=>{
+  if(expired){this.closeNodePopup();this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy||this.collecting?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
+  const now=Date.now()/1000;
+  const snapshot={...this.data,nodes:records(this.data.nodes).filter(n=>{
+   if(n.kind!=='client')return true;
+   const i=n.info||{};
+   const at=n.state==='history_only'?i.last_attachment_at:i.remote_only?(i.medium_at??i.association_at):null;
+   return !Number.isFinite(at)||now-at<=90;
+  })};
+  const nodes=normalizeNodes(snapshot).map(n=>{
    if(arr(n.info.internet_links).length)n.info.internet_links=internetLinks(n.info,this.internetData);
    const mac=placementKey(n);
    if(mac){
@@ -1029,8 +1055,12 @@ return baseclass.extend({
   if(i.attachment_pending&&!i.manual_parent_label)info.push(E('span',{},'临时归集：仅同 LAN，交换机端口与有线/无线尚未定位；后续真实采集自动覆盖'));
   if(n.kind==='client'){
    const medium=mediumInfo(n);info.push(E('span',{},'终端接入：'+medium.label+(medium.stale?' · 关联记录已过期':i.medium_conflict?' · 当前来源存在有线/无线冲突':'')));
-   info.push(E('span',{},'接入依据：'+(arr(i.medium_sources).map(text).join(' / ')||'缺少当前客户端关联记录；FDB/ARP 不足以判断无线或有线')));
-   if(Number.isFinite(i.medium_at))info.push(E('span',{},'接入采样：'+new Date(i.medium_at*1000).toLocaleString()));
+   const historical=medium.historical||medium.stale;
+   const sources=medium.historical?i.last_attachment_sources:i.medium_sources;
+   const observedAt=medium.historical?i.last_attachment_at:i.medium_at??i.association_at;
+   if(arr(sources).length)info.push(E('span',{},(historical?'上次接入依据：':'接入依据：')+arr(sources).map(text).join(' / ')));
+   else if(!historical)info.push(E('span',{},'缺少当前客户端关联记录；FDB/ARP 不足以判断无线或有线'));
+   if(Number.isFinite(observedAt))info.push(E('span',{},(historical?'上次接入采样：':'接入采样：')+new Date(observedAt*1000).toLocaleString()));
    if(i.medium_ap_pending)info.push(E('span',{},'已观测无线接入；具体 AP 待定位，保留已知转发表路径。'));
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
   }

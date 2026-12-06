@@ -8,26 +8,58 @@ state=/var/run/tgeek-topology
 mkdir -p "$state" || exit 1
 chmod 700 "$state"
 now=$(date +%s)
-last=$(cat "$state/time" 2>/dev/null) || last=0
-case "$last" in ''|*[!0-9]*) last=0 ;; esac
-if [ "$now" -ge "$last" ] && [ "$((now-last))" -lt 30 ] && [ -s "$state/sample" ]; then cat "$state/sample"; exit 0; fi
-if ! mkdir "$state/lock" 2>/dev/null; then
-    pid=$(cat "$state/lock/pid" 2>/dev/null) || pid=
-    case "$pid" in ''|*[!0-9]*) pid= ;; esac
-    age=$(stat -c %Y "$state/lock" 2>/dev/null) || age=$now
-    case "$age" in ''|*[!0-9]*) age=$now ;; esac
-    if { [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; } || { [ -z "$pid" ] && [ "$((now-age))" -gt 60 ]; }; then rm -f "$state/lock/pid"; rmdir "$state/lock" 2>/dev/null || :; fi
-    if ! mkdir "$state/lock" 2>/dev/null; then echo '{"status":"busy","reason":"正在采集"}'; exit 0; fi
+recent() {
+    stamp=$(cat "$state/$1" 2>/dev/null) || return 1
+    case "$stamp" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$now" -ge "$stamp" ] && [ "$((now-stamp))" -lt "$2" ]
+}
+if recent time 30 && [ -s "$state/sample" ]; then cat "$state/sample"; exit 0; fi
+if recent failed 10; then
+    echo '{"status":"unavailable","reason":"本轮采集失败或超时，可重新刷新"}'
+    exit 0
 fi
-printf '%s\n' "$$" > "$state/lock/pid"
-work=$(mktemp -d "$state/work.XXXXXX") || { rm -f "$state/lock/pid"; rmdir "$state/lock"; exit 1; }
-trap 'rm -rf "$work"; rm -f "$state/lock/pid"; rmdir "$state/lock" 2>/dev/null || true' EXIT
-trap 'exit 1' HUP INT TERM
 if ! command -v lua >/dev/null || ! command -v timeout >/dev/null; then echo '{"status":"unavailable","reason":"Lua 或 timeout 不可用"}'; exit 0; fi
-[ ! -s "$state/sample" ] || head -c 196609 "$state/sample" > "$work/previous"
-if timeout 30 /usr/libexec/tgeek-topology-collect "$work" > "$work/result" 2>/dev/null && [ -s "$work/result" ] && [ "$(wc -c < "$work/result")" -le 196608 ]; then
-    mv "$work/result" "$state/sample"
-    printf '%s\n' "$now" > "$state/time"
-    cat "$state/sample"
-else echo '{"status":"unavailable","reason":"本轮采集失败或超时"}'
+
+# The web request only schedules or reads a snapshot. Collectors inherit no
+# web descriptors, so an optional device timeout cannot hold that request open.
+if mkdir "$state/lock" 2>/dev/null; then
+    # A result may have been published just before this request took the lock.
+    if recent time 30 && [ -s "$state/sample" ]; then
+        rmdir "$state/lock"
+        cat "$state/sample"
+        exit 0
+    fi
+    rm -f "$state/preview"
+    (
+        work=
+        trap '[ -z "$work" ] || rm -rf "$work"; rmdir "$state/lock" 2>/dev/null || :' EXIT
+        trap 'exit 1' HUP INT TERM
+        work=$(mktemp -d "$state/work.XXXXXX") || exit 1
+        if ! recent time 120 || [ ! -s "$state/sample" ]; then : > "$work/preview-needed"; fi
+        [ ! -s "$state/sample" ] || head -c 196609 "$state/sample" > "$work/previous"
+        if timeout 30 /usr/libexec/tgeek-topology-collect "$work" > "$work/result" 2>/dev/null &&
+           [ -s "$work/result" ] && [ "$(wc -c < "$work/result")" -le 196608 ] &&
+           mv "$work/result" "$state/sample"; then
+            date +%s > "$work/time"
+            mv "$work/time" "$state/time"
+        else
+            date +%s > "$work/failed"
+            mv "$work/failed" "$state/failed"
+        fi
+    ) </dev/null >/dev/null 2>&1 &
+else
+    lock_at=$(stat -c %Y "$state/lock" 2>/dev/null) || lock_at=$now
+    case "$lock_at" in ''|*[!0-9]*) lock_at=$now ;; esac
+    if [ "$((now-lock_at))" -gt 60 ]; then
+        # Remove the old PID file if upgrading from the synchronous collector.
+        rm -f "$state/lock/pid"
+        rmdir "$state/lock" 2>/dev/null || :
+    fi
+fi
+if recent time 120 && [ -s "$state/sample" ]; then
+    sed '1s/^{/{"refreshing":true,/' "$state/sample"
+elif [ -s "$state/preview" ]; then
+    cat "$state/preview"
+else
+    echo '{"status":"busy","reason":"正在采集网络拓扑"}'
 fi

@@ -1,5 +1,6 @@
 -- Display-only LAN aggregation. Actual port/AP/PVE evidence always wins.
 local M={}
+local attachmentMaxAge=90
 local function list(v)return type(v)=='table'and v or {}end
 function M.merge(out,contains)
  local map={};for _,n in ipairs(out.nodes)do map[n.id]=n end
@@ -90,7 +91,7 @@ function M.remember(out,previous)
     confirmed=newMedium=='wired' and n.state=='recent' and type(seen)=='number'
      and seen>at and seen<=out.sampled_at and out.sampled_at-seen<=90
    end
-   if at and not confirmed and (n or count<96)then
+   if type(at)=='number' and at<=out.sampled_at and out.sampled_at-at<=attachmentMaxAge and not confirmed and (n or count<96)then
     local id=n and n.id or last.id
     local slots=192-#out.nodes-(n and 0 or 1)
     if slots>=0 and restore(last.parent,id,slots)then
@@ -100,6 +101,7 @@ function M.remember(out,previous)
      end
      n.parent=last.parent;n.link='remembered';n.evidence='沿用上次实测链路，等待新的接入证据'
      n.info.last_attachment_at=at;n.info.last_attachment_medium=medium
+     n.info.last_attachment_sources=last.info.last_attachment_sources or last.info.medium_sources
      n.info.attachment_pending=nil
     end
    end

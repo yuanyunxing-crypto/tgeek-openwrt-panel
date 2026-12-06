@@ -120,7 +120,7 @@ function M.merge(out,snapshots,diagnostics,contains)
  for m,rows in pairs(observations)do
   local existing=macs[m]or {};local n=#existing==1 and existing[1]
   if #existing==0 and not infrastructure[m]then
-   if clientCount<96 then local c=rows[1];n=add({id='client:'..m,parent='router',kind='client',label=c.label~=''and c.label or c.address or m,state='sampled',link='reachability',evidence='无线采集来源当前终端；转发父级待定位',info={mac=m,addresses=c.address and {c.address}or {},sources={}}});if n then clientCount=clientCount+1 end
+   if clientCount<96 then local c=rows[1];n=add({id='client:'..m,parent='router',kind='client',label=c.label~=''and c.label or c.address or m,state='sampled',link='reachability',evidence='无线采集来源当前终端；转发父级待定位',info={mac=m,addresses=c.address and {c.address}or {},sources={},remote_only=true}});if n then clientCount=clientCount+1 end
    else out.partial=true end
   end
   if n then

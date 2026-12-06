@@ -39,7 +39,8 @@ function M.asus(nodes,clients,at,current)
   if not p or p.online then for band,stations in pairs(obj(bands))do
    if band=='2G'or band=='5G'or band=='5G1'or band=='5G2'or band=='6G'then for key,c in pairs(obj(stations))do
     local m=mac(key);c=obj(c)
-    if m and not ids[m]and #out.clients<96 and c.isOnline~='0'and c.isOnline~=false then out.clients[#out.clients+1]={mac=m,parent=p and p.id or mac(parent),address=ip(c.ip),name=txt(c.name),wireless=true,band=band,source=out.source}end
+    local offline=c.isOnline==0 or c.isOnline=='0' or c.isOnline==false or c.online==0 or c.online=='0' or c.online==false
+    if m and not ids[m]and #out.clients<96 and not offline then out.clients[#out.clients+1]={mac=m,parent=p and p.id or mac(parent),address=ip(c.ip),name=txt(c.name),wireless=true,band=band,source='ASUS AiMesh 无线关联表'}end
    end end
   end end
  end
@@ -49,7 +50,7 @@ function M.asus(nodes,clients,at,current)
  local rows=obj(obj(current).get_clientlist);if type(obj(current).get_clientlist)=='table'then out.valid=true end
  for key,c in pairs(rows)do c=obj(c);local m=mac(c.mac)or mac(key);local online=c.isOnline=='1'or c.isOnline==1 or c.online=='1'or c.online==1
   local wl=tonumber(c.isWL or c.wireless)
-  if m and online and wl and wl>=0 and wl<=16 and wl%1==0 and not ids[m]and #out.clients<192 then out.clients[#out.clients+1]={mac=m,parent=mac(c.amesh_papMac),address=ip(c.ip),name=txt(c.nickName)~=''and txt(c.nickName)or txt(c.name),wireless=wl>0,source=out.source}end
+  if m and online and wl and wl>=0 and wl<=16 and wl%1==0 and not ids[m]and #out.clients<192 then out.clients[#out.clients+1]={mac=m,parent=mac(c.amesh_papMac),address=ip(c.ip),name=txt(c.nickName)~=''and txt(c.nickName)or txt(c.name),wireless=wl>0,source='ASUS 客户端表 · 在线标记'}end
  end
  return out
 end
@@ -93,7 +94,7 @@ function M.merge(out,snapshots,contains)
  end end
  for m,ps in pairs(proposals)do local one,count=nil,0;for _,p in pairs(ps)do one=p;count=count+1 end
   local existing=macs[m]or {};if count==1 and #existing<=1 then
-   local n=existing[1];if not n then local c=one.client;n=add({id='client:'..m,kind='client',label=c.name~=''and c.name or c.address or m,state='associated',info={mac=m,addresses=c.address and {c.address}or {},sources={c.source}}})end
+   local n=existing[1];if not n then local c=one.client;n=add({id='client:'..m,kind='client',label=c.name~=''and c.name or c.address or m,state='associated',info={mac=m,addresses=c.address and {c.address}or {},sources={c.source},remote_only=true}})end
    if n and n.kind=='client'and n.link~='wireless'then n.parent=one.parent.id;n.link=one.client.wireless and 'wireless'or 'learned';n.state=one.client.wireless and 'associated'or 'sampled';n.evidence=one.client.source..' 当前连接记录，MAC 与父节点唯一对应';n.info.ap_association=true;n.info.association_at=one.at;n.info.band=one.client.band end
   elseif #existing==1 then existing[1].info.ap_ambiguous=true end
  end

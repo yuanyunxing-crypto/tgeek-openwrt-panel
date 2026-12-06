@@ -1,16 +1,18 @@
 # TGEEK OpenWrt Panel
 
-当前面板 **1.9.51**，OpenWrt 24/IPK 与 25/APK 共用源码。
+当前面板 **1.9.52 试用版**，OpenWrt 24/IPK 与 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.51 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.51-1_all.ipk) |
-| OpenWrt 25 | [1.9.51 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.51-r1.apk) |
+| OpenWrt 24 | [1.9.52 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel_1.9.52-1_all.ipk) |
+| OpenWrt 25 | [1.9.52 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/luci-app-tgeek-panel-1.9.52-r1.apk) |
 | PVE 宿主增强 | [TGEEK PVE 1.4.2](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/raw/refs/heads/main/TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz) |
 
-[面板安装与回滚](TGEEK-Panel-1.9.51-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.51-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[面板安装与回滚](TGEEK-Panel-1.9.52-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [校验](TGEEK-Panel-1.9.52-SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-新增 TP-Link Omada 只读接入，扩展 H3C 和锐捷无线识别，并在交换机详情显示本轮 SNMP 读取结果。
+1.9.52 先显示本机拓扑，再补充 AP、交换机和 PVE 资料。仅由历史链路支撑的终端最多保留到最后有效接入证据后的 90 秒。
+
+1.9.51 新增 TP-Link Omada 只读接入，扩展 H3C 和锐捷无线识别，并在交换机详情显示本轮 SNMP 读取结果。
 
 确认无线接入的终端显示「Wi-Fi」。沿用历史无线链路时显示「Wi-Fi · 上次」。
 

@@ -42,16 +42,6 @@ take routeRules4 65536 ip -j -4 rule show
 take routeRules6 65536 ip -j -6 rule show
 take routes4 65536 ip -j -4 route show table all default
 take routes6 65536 ip -j -6 route show table all default
-# Query the local Docker socket explicitly; never use a configured remote context.
-take docker-list 16384 docker -H unix:///var/run/docker.sock network ls --format '{{.ID}}'
-count=0
-while IFS= read -r netid; do
-    case "$netid" in ''|*[!a-fA-F0-9]*) continue ;; esac
-    [ "${#netid}" -le 64 ] || continue
-    if [ "$count" -ge 4 ]; then : > "$work/partial"; break; fi
-    take "docker-$count" 131072 docker -H unix:///var/run/docker.sock network inspect "$netid"
-    count=$((count+1))
-done < "$work/docker-list"
 take neighbors 524288 ip -j neigh show
 take fdb 524288 bridge -j fdb show
 take lldp 262144 lldpctl -f json
@@ -69,5 +59,22 @@ while IFS= read -r object; do
     take "wifi-$count" 262144 ubus -t 1 call "$object" get_clients
     count=$((count+1))
 done < "$work/wifi-list"
+# Publish a local topology while optional collectors are still running.
+if [ -f "$work/preview-needed" ] &&
+   timeout 3 lua /usr/libexec/tgeek-topology-normalize.lua "$work" preview > "$work/local" &&
+   [ -s "$work/local" ] && [ "$(wc -c < "$work/local")" -le 196608 ]; then
+    mv "$work/local" "$work/../preview"
+fi
+# Query the local Docker socket explicitly; never use a configured remote context.
+take docker-list 16384 docker -H unix:///var/run/docker.sock network ls --format '{{.ID}}'
+count=0
+while IFS= read -r netid; do
+    case "$netid" in ''|*[!a-fA-F0-9]*) continue ;; esac
+    [ "${#netid}" -le 64 ] || continue
+    if [ "$count" -ge 4 ]; then : > "$work/partial"; break; fi
+    take "docker-$count" 131072 docker -H unix:///var/run/docker.sock network inspect "$netid"
+    count=$((count+1))
+done < "$work/docker-list"
+
 wait
 lua /usr/libexec/tgeek-topology-normalize.lua "$work"

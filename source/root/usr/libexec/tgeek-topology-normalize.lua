@@ -1,6 +1,6 @@
 local json=require 'luci.jsonc'
 local model=dofile('/usr/share/tgeek-panel/topology-model.lua')
-local dir=arg[1];if type(dir)~='string'then os.exit(2)end
+local dir,mode=arg[1],arg[2];if type(dir)~='string'then os.exit(2)end
 local partial=false
 local function read(name,limit,keepPartial)
  local f=io.open(dir..'/'..name..'.status','rb');if f then local code=tonumber(f:read(16));f:close();if code~=0 then if keepPartial then partial=true else return nil end end end
@@ -15,7 +15,18 @@ for i=0,3 do local device=read('wifi-'..i..'.device',128);local data=parse('wifi
 s.partial=partial or read('partial')~=nil
 s.capabilities={network=s.network~=nil,links=s.links~=nil,neighbors=s.neighbors~=nil,fdb=s.fdb~=nil,lldp=s.lldp~=nil,dhcp=s.leases~=nil,local_wifi=#s.wifi>0}
 local result=model.build(s)
-if not s.network and not s.links then result.status='unavailable';result.reason='本机网络接口资料不可读，不能生成拓扑'end
+if not s.network and not s.links then
+ print('{"status":"unavailable","reason":"本机网络接口资料不可读，不能生成拓扑"}')
+ os.exit(1)
+end
+if mode=='preview'then
+ local access=dofile('/usr/share/tgeek-panel/topology-access.lua')
+ local evidence=dofile('/usr/share/tgeek-panel/topology-evidence.lua')
+ result=access.finalizeClients(result,evidence.contains)
+ result.collecting=true
+ print(json.stringify(result))
+ return
+end
 local snmp=dofile('/usr/share/tgeek-panel/topology-snmp.lua')
 local switches={}
 for i=0,3 do
@@ -111,4 +122,4 @@ if #body>196608 and pveBase and result.capabilities.pve_topology then
  result=internet.enrich(result,s.network,parse('routes4',65536),parse('routes6',65536),s.links,checks)
  result=access.finalizeClients(access.remember(result,previous),evidence.contains);body=json.stringify(result)
 end
-if #body>196608 then print('{"status":"unavailable","reason":"拓扑结果超出安全上限"}')else print(body)end
+if #body>196608 then print('{"status":"unavailable","reason":"拓扑结果超出安全上限"}');os.exit(1)else print(body)end
