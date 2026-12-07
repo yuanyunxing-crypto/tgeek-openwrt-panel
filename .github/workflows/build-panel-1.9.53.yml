@@ -1,5 +1,4 @@
 name: Build and publish TGEEK Panel 1.9.53
-# Publishes only from the prepared 1.9.53 feature branch.
 
 on:
   push:
