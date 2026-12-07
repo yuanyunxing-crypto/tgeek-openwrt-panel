@@ -19,8 +19,8 @@ return baseclass.extend({
   try{
    const targets=readTargets(await status());
    const address=E('input',{class:'cbi-input-text',placeholder:'主 Mesh / AC 的管理 IP',autocomplete:'off'});
-   const kind=E('select',{class:'cbi-input-select'},[E('option',{value:'http'},'华硕 / 领势本机 API'),E('option',{value:'snmp'},'H3C AC / AP 只读 SNMP'),E('option',{value:'ssh'},'锐捷 / H3C 只读 SSH'),E('option',{value:'omada'},'TP-Link Omada Open API')]);
-   const vendor=E('select',{class:'cbi-input-select'},[E('option',{value:'auto'},'自动识别 API'),E('option',{value:'asus'},'华硕'),E('option',{value:'linksys'},'领势')]);
+   const kind=E('select',{class:'cbi-input-select'},[E('option',{value:'http'},'华硕 / 领势 / 小米本机 API'),E('option',{value:'snmp'},'H3C AC / AP 只读 SNMP'),E('option',{value:'ssh'},'锐捷 / H3C 只读 SSH'),E('option',{value:'omada'},'TP-Link Omada Open API')]);
+   const vendor=E('select',{class:'cbi-input-select'},[E('option',{value:'auto'},'自动识别 API'),E('option',{value:'asus'},'华硕'),E('option',{value:'linksys'},'领势'),E('option',{value:'xiaomi'},'小米')]);
    const port=E('input',{class:'cbi-input-text',type:'number',value:'80',min:'1',max:'65535'});
    const https=E('input',{type:'checkbox'});
    const user=E('input',{class:'cbi-input-text',value:'admin',autocomplete:'off'});
@@ -34,7 +34,7 @@ return baseclass.extend({
    const vr=row('API 类型',vendor),hr=row('使用 HTTPS',https),ur=row('登录账号',user),pr=row('登录密码',password),cr=row('只读团体名',community),kr=row('SSH 私钥文件',key);
    const controllerRow=row('Omada ID',controller),siteRow=row('Site ID',site);
    const controls=[vr,hr,ur,pr,cr,kr,controllerRow,siteRow];
-   const mode=()=>{for(const r of controls)r.style.display='none';const omada=kind.value==='omada';ur.children[0].textContent=omada?'Client ID':'登录账号';pr.children[0].textContent=omada?'Client Secret':'登录密码';for(const r of omada?[ur,pr,controllerRow,siteRow]:kind.value==='http'?[vr,hr,ur,pr]:kind.value==='snmp'?[cr]:[ur,kr])r.style.display='flex';note.textContent=omada?'在 Omada 控制器创建仅有目标站点查看权限的 Client 应用。使用受 OpenWrt 信任、与管理 IP 匹配的 HTTPS 证书。':kind.value==='ssh'?'SSH 需本机 OpenSSH 客户端及已配置的只读密钥、主机密钥；仅执行当前无线客户端查询。':kind.value==='snmp'?'读取 H3C 当前无线关联 MAC；不写交换机 / AC，不开启原本关闭的服务。':'读取主 Mesh 当前客户端表；型号无需填写，自动识别失败时可指定华硕或领势。';};
+   const mode=()=>{for(const r of controls)r.style.display='none';const omada=kind.value==='omada';ur.children[0].textContent=omada?'Client ID':'登录账号';pr.children[0].textContent=omada?'Client Secret':'登录密码';for(const r of omada?[ur,pr,controllerRow,siteRow]:kind.value==='http'?[vr,hr,ur,pr]:kind.value==='snmp'?[cr]:[ur,kr])r.style.display='flex';note.textContent=omada?'在 Omada 控制器创建仅有目标站点查看权限的 Client 应用。使用受 OpenWrt 信任、与管理 IP 匹配的 HTTPS 证书。':kind.value==='ssh'?'SSH 需本机 OpenSSH 客户端及已配置的只读密钥、主机密钥；仅执行当前无线客户端查询。':kind.value==='snmp'?'读取 H3C 当前无线关联 MAC；不写交换机 / AC，不开启原本关闭的服务。':vendor.value==='xiaomi'?'通过小米本机只读 API 读取在线 Mesh AP 和终端；仅调用状态/设备列表，不修改路由器设置。':'读取主 Mesh 当前客户端表；型号无需填写，自动识别失败时可指定华硕或领势。';};
    kind.addEventListener('change',()=>{port.value=kind.value==='omada'?'8043':kind.value==='snmp'?'161':kind.value==='ssh'?'22':https.checked?'443':'80';if(kind.value==='omada'&&user.value==='admin')user.value='';mode();});
    https.addEventListener('change',()=>{if(kind.value==='http'&&['80','443'].includes(port.value))port.value=https.checked?'443':'80';});
    const form=E('div',{});
