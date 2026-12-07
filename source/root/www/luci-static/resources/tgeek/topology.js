@@ -113,7 +113,7 @@ function deviceMac(value){
 }
 function mediumInfo(n,now=Date.now()/1000){
  const i=n.info||{};
- if(n.link==='remembered'||Number.isFinite(i.last_attachment_at)){
+ if(n.link==='remembered'||n.state==='history_only'){
   const last=i.last_attachment_medium;
   return {state:'unknown',label:last==='wireless'?'上次为无线接入':last==='wired'?'上次为有线接入':'上次链路',
    badge:last==='wireless'?'Wi-Fi · 上次':last==='wired'?'有线 · 上次':'上次链路',color:'#8591a2',historical:true};
@@ -901,9 +901,12 @@ return baseclass.extend({
  async refresh(){
   if(this.busy||Date.now()-this.lastAttempt<(this.collecting?1800:30000))return;
   this.busy=true;this.lastAttempt=Date.now();
+  const generation=(this.refreshGeneration||0)+1;this.refreshGeneration=generation;
+  let timeoutId;
   clearTimeout(this.collectionRetry);
   try{
-   const data=await this.readSnapshot();
+   const timeout=new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已解除刷新锁')),20000);});
+   const data=await Promise.race([this.readSnapshot(),timeout]);
    if(data?.status==='busy'||data?.status==='ok'&&(data.collecting===true||data.refreshing===true)){
     this.collectionStarted??=Date.now();
     if(Date.now()-this.collectionStarted>=36000)throw Error('等待拓扑结果超时');
@@ -923,8 +926,9 @@ return baseclass.extend({
   }catch(e){
    this.collecting=false;this.collectionStarted=null;
    this.error=(this.data?'本轮拓扑读取失败，显示最近一次资料。 ':'拓扑读取失败。 ')+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);
+   if(text(e&&e.message).includes('解除刷新锁'))this.lastAttempt=0;
   }
-  finally{this.busy=false;this.draw(!this.layout);}
+  finally{clearTimeout(timeoutId);if(generation===this.refreshGeneration){this.busy=false;this.draw(!this.layout);}}
  },
  draw(autoFit){
   const age=this.data&&Number.isFinite(this.data.sampled_at)?Date.now()/1000-this.data.sampled_at:Infinity;
@@ -1065,6 +1069,7 @@ return baseclass.extend({
    const observedAt=medium.historical?i.last_attachment_at:i.medium_at??i.association_at;
    if(arr(sources).length)info.push(E('span',{},(historical?'上次接入依据：':'接入依据：')+arr(sources).map(text).join(' / ')));
    else if(!historical)info.push(E('span',{},'缺少当前客户端关联记录；FDB/ARP 不足以判断无线或有线'));
+   if(arr(i.pending_medium_sources).length)info.push(E('span',{},'待确认接入信息：'+arr(i.pending_medium_sources).map(text).join(' / ')+(Number.isFinite(i.pending_medium_at)?' · '+new Date(i.pending_medium_at*1000).toLocaleString():'')));
    if(Number.isFinite(observedAt))info.push(E('span',{},(historical?'上次接入采样：':'接入采样：')+new Date(observedAt*1000).toLocaleString()));
    if(i.medium_ap_pending)info.push(E('span',{},'已观测无线接入；具体 AP 待定位，保留已知转发表路径。'));
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));

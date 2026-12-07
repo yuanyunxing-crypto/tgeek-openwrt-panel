@@ -87,7 +87,7 @@ function M.asus(nodes,clients,at,current)
  local rows=obj(obj(current).get_clientlist);if type(obj(current).get_clientlist)=='table'then out.valid=true end
  for key,c in pairs(rows)do c=obj(c);local m=mac(c.mac)or mac(key);local online=c.isOnline=='1'or c.isOnline==1 or c.online=='1'or c.online==1
   local wl=tonumber(c.isWL or c.wireless)
-  if m and online and wl and wl>=0 and wl<=16 and wl%1==0 and not ids[m]and #out.clients<192 then out.clients[#out.clients+1]={mac=m,parent=mac(c.amesh_papMac),address=ip(c.ip),name=txt(c.nickName)~=''and txt(c.nickName)or txt(c.name),wireless=wl>0,source='ASUS 客户端表 · 在线标记'}end
+  if m and online and wl and wl>=0 and wl<=16 and wl%1==0 and not ids[m]and #out.clients<192 then out.clients[#out.clients+1]={mac=m,parent=mac(c.amesh_papMac),address=ip(c.ip),name=txt(c.nickName)~=''and txt(c.nickName)or txt(c.name),wireless=wl>0,source='ASUS 客户端表 · 在线标记',unverified=true}end
  end
  return out
 end
@@ -136,7 +136,7 @@ function M.merge(out,snapshots,contains)
    end
   end
   for _,c in ipairs(obj(s.clients))do local p=ids[c.parent];local m=mac(c.mac)
-   if p and m then proposals[m]=proposals[m]or {};proposals[m][p.id]={client=c,parent=p,at=s.at}end
+   if p and m and c.unverified~=true then proposals[m]=proposals[m]or {};proposals[m][p.id]={client=c,parent=p,at=s.at}end
   end
  end end
  for m,ps in pairs(proposals)do local one,count=nil,0;for _,p in pairs(ps)do one=p;count=count+1 end

@@ -1,17 +1,16 @@
 # TGEEK OpenWrt Panel
 
-当前发布 **1.9.56**，OpenWrt 24/IPK 与 OpenWrt 25/APK 共用源码。
+当前发布 **1.9.57**，OpenWrt 24/IPK 与 OpenWrt 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.56 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.56/luci-app-tgeek-panel_1.9.56-1_all.ipk) |
-| OpenWrt 25 | [1.9.56 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.56/luci-app-tgeek-panel-1.9.56-r1.apk) |
-| 源码包 | [1.9.56 Source](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.56/TGEEK-Panel-1.9.56-Source.tar.gz) |
+| OpenWrt 24 | [1.9.57 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.57/luci-app-tgeek-panel_1.9.57-1_all.ipk) |
+| OpenWrt 25 | [1.9.57 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.57/luci-app-tgeek-panel-1.9.57-r1.apk) |
+| 源码包 | [1.9.57 Source](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.57/TGEEK-Panel-1.9.57-Source.tar.gz) |
 
-[安装、上传与在线拉取](TGEEK-Panel-1.9.56-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [1.9.56 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.56/SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[安装、上传与在线拉取](TGEEK-Panel-1.9.57-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [1.9.57 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.57/SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-1.9.56 修复 ASUS AiMesh 在线节点仍显示灰色的问题，增加小米 MiWiFi、锐捷 AC、H3C AC 的当前 AP 状态采集。AP 管理 MAC 能在交换机动态转发表唯一定位时，Mesh 节点按有线回程挂到对应端口；不会把有线回程误判成无线 Mesh。
-1.9.52 开始先显示本机拓扑，再补充 AP、交换机和 PVE 资料。1.9.56 延续分阶段采集，终端保留最后一次确认的上级链路，直到新的有效接入证据出现。
+1.9.57 保留 1.9.52 的布局基线；ASUS 客户端表在线标记只作为待确认信息，终端离线后保留最后确认的有线/Wi-Fi 父节点，包括 AP 待定位分组。新的可信关联或动态端口证据出现后才更新历史链路。拓扑读取超过 20 秒会解除刷新锁。修正 IPK 为 opkg 可识别的标准 ar 包格式。
 
 1.9.51 新增 TP-Link Omada 只读接入，扩展 H3C 和锐捷无线终端识别，并在交换机详情显示本轮 SNMP 读取结果。
 

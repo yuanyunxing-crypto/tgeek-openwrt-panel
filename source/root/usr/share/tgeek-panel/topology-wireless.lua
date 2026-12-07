@@ -99,7 +99,18 @@ function M.merge(out,snapshots,diagnostics,contains)
    local matches={};for _,n in ipairs(out.nodes)do if n.kind=='wifi'and mac(n.info.mac)==mac(a.mac)then matches[#matches+1]=n end end
    if #matches==1 then parents[a.id]=matches[1].id end
   end end
-  for _,c in ipairs(list(s.clients))do observe(mac(c.mac),c.wireless,c.source or s.source,s.at,parents[c.parent],c.band,c.address,c.name)end
+  for _,c in ipairs(list(s.clients))do
+   local m=mac(c.mac)
+   if c.unverified==true then
+    local existing=macs[m]or {}
+    if #existing==1 then
+     local info=existing[1].info;local source=text(c.source or s.source);local pending=list(info.pending_medium_sources)
+     local found=false;for _,v in ipairs(pending)do if v==source then found=true end end
+     if source~=''and not found and #pending<8 then pending[#pending+1]=source end
+     info.pending_medium_sources=pending;info.pending_medium_at=math.max(tonumber(info.pending_medium_at)or 0,s.at)
+    end
+   else observe(m,c.wireless,c.source or s.source,s.at,parents[c.parent],c.band,c.address,c.name)end
+  end
  end end
  local function add(n)if #out.nodes>=192 then out.partial=true;return end;out.nodes[#out.nodes+1]=n;map[n.id]=n;return n end
  local function uniqueAccess(n)
