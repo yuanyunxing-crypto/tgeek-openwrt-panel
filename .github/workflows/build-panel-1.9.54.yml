@@ -1,0 +1,57 @@
+name: Build and publish TGEEK Panel 1.9.54
+
+on:
+  push:
+    branches:
+      - topology-rollback-1952
+    paths:
+      - 'source/**'
+      - 'TGEEK-Panel-1.9.54-Install.md'
+      - '.github/workflows/build-panel-1.9.54.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+
+      - name: Build IPK and APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/source:/src" \
+            -v "$GITHUB_WORKSPACE/dist:/out" \
+            -w /src alpine:3.23 sh -ec '
+              apk add --no-cache coreutils tar
+              ./build.sh
+              ./build-ipk.sh /out
+              cp luci-app-tgeek-panel-1.9.54-r1.apk /out/
+              rm -f luci-app-tgeek-panel-1.9.54-r1.apk
+            '
+          tar -czf dist/TGEEK-Panel-1.9.54-Source.tar.gz -C source .
+          cp TGEEK-Panel-1.9.54-Install.md dist/
+          cd dist
+          sha256sum \
+            luci-app-tgeek-panel_1.9.54-1_all.ipk \
+            luci-app-tgeek-panel-1.9.54-r1.apk \
+            TGEEK-Panel-1.9.54-Source.tar.gz > SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.9.54 \
+            dist/luci-app-tgeek-panel_1.9.54-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.54-r1.apk \
+            dist/SHA256SUMS \
+            dist/TGEEK-Panel-1.9.54-Source.tar.gz \
+            dist/TGEEK-Panel-1.9.54-Install.md \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "TGEEK Panel 1.9.54" \
+            --notes "Restores topology layout and scaling behavior from 1.9.52 while retaining remembered upstream links for offline terminals."
