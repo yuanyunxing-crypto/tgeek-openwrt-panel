@@ -28,6 +28,31 @@ function M.linksys(devices,backhaul,at)
  end end
  return out
 end
+function M.xiaomi(devices,info,at,address)
+ devices=obj(devices);info=obj(info)
+ local out={nodes={},clients={},at=at,source='小米 MiWiFi 本机只读 API',experimental=true};local root=mac(devices.mac)
+ if devices.code~=0 or type(devices.list)~='table' or not root then return out end
+ out.valid=true
+ local model=txt(info.displayName)~=''and txt(info.displayName)or txt(info.hardware)~=''and txt(info.hardware)or txt(info.model)
+ out.nodes[#out.nodes+1]={id=root,mac=root,name=txt(info.routername)~=''and txt(info.routername)or model,model=model,firmware=txt(info.romversion),addresses=ip(address)and {address}or {},online=true,source=out.source}
+ local ids={[root]=true}
+ for _,d in ipairs(devices.list)do d=obj(d);local m=mac(d.mac)
+  if m and d.isap==1 and #out.nodes<16 then
+   local addresses={};for _,entry in ipairs(obj(d.ip))do entry=obj(entry);if ip(entry.ip)then addresses[#addresses+1]=entry.ip end end
+   local online=d.online==1 or d.online=='1'
+   local n={id=m,mac=m,name=txt(d.name)~=''and txt(d.name)or txt(d.oname),model=model,firmware=txt(info.romversion),addresses=addresses,online=online,source=out.source}
+   if online then ids[m]=true;out.nodes[#out.nodes+1]=n end
+  end
+ end
+ for _,d in ipairs(devices.list)do d=obj(d);local m=mac(d.mac);local medium=tonumber(d.type)
+  if m and d.isap~=1 and #out.clients<192 and (medium==0 or medium==1 or medium==2 or medium==3)then
+   local address;for _,entry in ipairs(obj(d.ip))do entry=obj(entry);if (entry.active==1 or entry.active=='1')and ip(entry.ip)then address=entry.ip;break end end
+   if not address then for _,entry in ipairs(obj(d.ip))do entry=obj(entry);if ip(entry.ip)then address=entry.ip;break end end end
+   out.clients[#out.clients+1]={mac=m,address=address,name=txt(d.name)~=''and txt(d.name)or txt(d.oname),wireless=medium~=0,source=out.source}
+  end
+ end
+ return out
+end
 function M.asus(nodes,clients,at,current)
  local out={nodes={},clients={},at=at,source='ASUS 本机只读客户端表',experimental=true};local ids={}
  for _,d in ipairs(obj(obj(nodes).get_cfg_clientlist))do d=obj(d);local m=mac(d.mac)
