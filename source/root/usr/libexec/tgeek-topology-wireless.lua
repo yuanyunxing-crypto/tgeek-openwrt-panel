@@ -117,10 +117,23 @@ else
  if hasKey and hasKnown and version:find('OpenSSH',1,true)then
   local prefix='timeout 5 ssh -F /dev/null -oBatchMode=yes -oIdentitiesOnly=yes -oIdentityAgent=none -oStrictHostKeyChecking=yes -oGlobalKnownHostsFile=/dev/null -oUserKnownHostsFile='..shell(known)..' -oConnectTimeout=2 -oClearAllForwardings=yes -oForwardAgent=no -oControlMaster=no -oControlPath=none -oProxyCommand=none -i '..shell(key)..' -p '..c.port..' '..shell(c.username..'@'..c.address)..' '
   for _,flavor in ipairs({'ruijie','h3c'})do
-   local command=flavor=='ruijie'and 'show ac-config client'or 'display wlan client'
-   os.execute(prefix..shell(command)..' 2>/dev/null | head -c 131073 > '..shell(dir..'/table'))
-   sample=wireless.cli(read(dir..'/table',131072,true),now,flavor);if sample.valid then break end
+   if flavor=='ruijie'then
+    os.execute(prefix..shell('show ap-config summary')..' 2>/dev/null | head -c 131073 > '..shell(dir..'/aps'))
+    local aps=ap.ruijie(read(dir..'/aps',131072,true),now)
+    os.execute(prefix..shell('show ac-config client')..' 2>/dev/null | head -c 131073 > '..shell(dir..'/table'))
+    local clients=wireless.cli(read(dir..'/table',131072,true),now,flavor)
+    sample.nodes=aps.nodes;sample.clients=clients.clients;sample.valid=aps.valid or clients.valid
+   else
+    os.execute(prefix..shell('display wlan ap all address')..' 2>/dev/null | head -c 131073 > '..shell(dir..'/aps-address'))
+    os.execute(prefix..shell('display wlan ap all')..' 2>/dev/null | head -c 131073 > '..shell(dir..'/aps-state'))
+    local aps=ap.h3c(read(dir..'/aps-address',131072,true),read(dir..'/aps-state',131072,true),now)
+    os.execute(prefix..shell('display wlan client')..' 2>/dev/null | head -c 131073 > '..shell(dir..'/table'))
+    local clients=wireless.cli(read(dir..'/table',131072,true),now,flavor)
+    sample.nodes=aps.nodes;sample.clients=clients.clients;sample.valid=aps.valid or clients.valid
+   end
+   if sample.valid then break end
   end
+  os.remove(dir..'/aps');os.remove(dir..'/aps-address');os.remove(dir..'/aps-state')
   reason='未取得锐捷/H3C 当前无线客户端表；核对只读账号、主机密钥与命令权限'
  else reason='SSH 采集需要 OpenSSH 客户端、TGEEK 专用私钥及已核对的 known_hosts'end
  os.remove(dir..'/table')
