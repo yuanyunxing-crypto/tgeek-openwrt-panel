@@ -8,6 +8,7 @@
 #   Note it Requires: binutils-ar (since the busybox ar can't create)
 #   For UID debugging it needs a better "find".
 set -e
+set -o pipefail
 
 version=1.0
 FIND="$(command -v find)"
