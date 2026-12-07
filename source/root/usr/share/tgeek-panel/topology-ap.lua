@@ -28,15 +28,39 @@ function M.linksys(devices,backhaul,at)
  end end
  return out
 end
+function M.xiaomi(devices,info,at,address,status)
+ devices=obj(devices);info=obj(info);status=obj(status);local hw=obj(status.hardware)
+ local out={nodes={},clients={},at=at,source='小米 MiWiFi 本机只读 API',experimental=true}
+ local root=mac(devices.mac)or mac(hw.mac)
+ if devices.code~=0 or type(devices.list)~='table' or not root then return out end
+ out.valid=true
+ local model=txt(hw.displayName)~=''and txt(hw.displayName)or txt(info.displayName)~=''and txt(info.displayName)or txt(hw.platform)~=''and txt(hw.platform)or txt(info.hardware)~=''and txt(info.hardware)or txt(info.model)
+ local firmware=txt(hw.version)~=''and txt(hw.version)or txt(info.romversion)
+ out.nodes[#out.nodes+1]={id=root,mac=root,name=txt(info.routername)~=''and txt(info.routername)or model,model=model,firmware=firmware,addresses=ip(address)and {address}or {},online=true,controller=true,source=out.source}
+ for _,d in ipairs(devices.list)do d=obj(d);local m=mac(d.mac)
+  if m and (d.isap==1 or d.isap=='1') and (d.online==1 or d.online=='1') and #out.nodes<16 then
+   local addresses={};for _,entry in ipairs(obj(d.ip))do entry=obj(entry);if ip(entry.ip)then addresses[#addresses+1]=entry.ip end end
+   out.nodes[#out.nodes+1]={id=m,mac=m,name=txt(d.name)~=''and txt(d.name)or txt(d.oname),model=model,firmware=firmware,addresses=addresses,online=true,parent=root,wireless=false,backhaul_evidence='小米 MiWiFi 当前 Mesh 节点表；实际有线回程端口以交换机数据确认',source=out.source}
+  end
+ end
+ for _,d in ipairs(devices.list)do d=obj(d);local m=mac(d.mac);local medium=tonumber(d.type)
+  if m and d.isap~=1 and d.isap~='1' and (d.online==1 or d.online=='1') and #out.clients<192 and (medium==0 or medium==1 or medium==2 or medium==3)then
+   local address;for _,entry in ipairs(obj(d.ip))do entry=obj(entry);if (entry.active==1 or entry.active=='1')and ip(entry.ip)then address=entry.ip;break end end
+   if not address then for _,entry in ipairs(obj(d.ip))do entry=obj(entry);if ip(entry.ip)then address=entry.ip;break end end end
+   out.clients[#out.clients+1]={mac=m,address=address,name=txt(d.name)~=''and txt(d.name)or txt(d.oname),wireless=medium~=0,source=out.source}
+  end
+ end
+ return out
+end
 function M.asus(nodes,clients,at,current)
  local out={nodes={},clients={},at=at,source='ASUS 本机只读客户端表',experimental=true};local ids={}
  for _,d in ipairs(obj(obj(nodes).get_cfg_clientlist))do d=obj(d);local m=mac(d.mac)
-  if m and #out.nodes<16 then local n={id=m,mac=m,name=txt(d.alias),addresses=ip(d.ip)and {d.ip}or {},online=d.online=='1'or d.online==1,source=out.source};ids[m]=n;out.nodes[#out.nodes+1]=n end
+  if m and #out.nodes<16 then local n={id=m,mac=m,name=txt(d.alias),addresses=ip(d.ip)and {d.ip}or {},online=false,hint_online=d.online=='1'or d.online==1,source=out.source};ids[m]=n;out.nodes[#out.nodes+1]=n end
  end
  -- get_allclientlist is the per-node station snapshot, not the historical name list.
  if type(obj(clients).get_allclientlist)=='table'then out.valid=true end
  for parent,bands in pairs(obj(obj(clients).get_allclientlist))do local p=ids[mac(parent)or '']
-  if not p or p.online then for band,stations in pairs(obj(bands))do
+  if true then for band,stations in pairs(obj(bands))do
    if band=='2G'or band=='5G'or band=='5G1'or band=='5G2'or band=='6G'then for key,c in pairs(obj(stations))do
     local m=mac(key);c=obj(c)
     local offline=c.isOnline==0 or c.isOnline=='0' or c.isOnline==false or c.online==0 or c.online=='0' or c.online==false
@@ -44,23 +68,24 @@ function M.asus(nodes,clients,at,current)
    end end
   end end
  end
- -- The current client list can identify medium even without an AiMesh parent.
- -- Require an explicit online bit and a numeric interface value. Historical
- -- names, missing flags and an absent wireless row are not wired evidence.
+ -- ASUS get_clientlist rows remain hints; they are not current attachment evidence.
  local rows=obj(obj(current).get_clientlist);if type(obj(current).get_clientlist)=='table'then out.valid=true end
+ out.pending_clients={}
  for key,c in pairs(rows)do c=obj(c);local m=mac(c.mac)or mac(key);local online=c.isOnline=='1'or c.isOnline==1 or c.online=='1'or c.online==1
-  local wl=tonumber(c.isWL or c.wireless)
-  if m and online and wl and wl>=0 and wl<=16 and wl%1==0 and not ids[m]and #out.clients<192 then out.clients[#out.clients+1]={mac=m,parent=mac(c.amesh_papMac),address=ip(c.ip),name=txt(c.nickName)~=''and txt(c.nickName)or txt(c.name),wireless=wl>0,source='ASUS 客户端表 · 在线标记'}end
+  if m and online and #out.pending_clients<192 then
+   out.pending_clients[#out.pending_clients+1]={mac=m,address=ip(c.ip),name=txt(c.nickName)~=''and txt(c.nickName)or txt(c.name),source='ASUS 客户端表 · 在线标记待确认'}
+  end
  end
  return out
 end
 function M.merge(out,snapshots,contains)
  local map,macs={},{};for _,n in ipairs(out.nodes)do map[n.id]=n;if n.info.mac then macs[n.info.mac]=macs[n.info.mac]or {};table.insert(macs[n.info.mac],n)end end
- local proposals,readable={},0
+ local proposals,readable,pending={},0,{}
  local function add(n)if #out.nodes>=192 then out.partial=true;return end;out.nodes[#out.nodes+1]=n;map[n.id]=n;return n end
- for _,s in ipairs(obj(snapshots))do s=obj(s);if type(s.at)=='number'and out.sampled_at>=s.at and out.sampled_at-s.at<=90 and #obj(s.nodes)>0 then
+ for _,s in ipairs(obj(snapshots))do s=obj(s);if type(s.at)=='number'and out.sampled_at>=s.at and out.sampled_at-s.at<=90 and (#obj(s.nodes)>0 or #obj(s.pending_clients)>0) then
   readable=readable+1;local ids={}
-  for _,a in ipairs(s.nodes)do if a.online and mac(a.mac)then
+  if type(s.pending_clients)=='table' then for _,hint in ipairs(s.pending_clients)do local m=mac(hint.mac);if m then pending[m]={hint=hint,at=s.at,source=hint.source or s.source}end end end
+  for _,a in ipairs(s.nodes)do if (a.online or a.hint_online) and mac(a.mac)then
    local matches={};for _,n in ipairs(out.nodes)do if n.kind=='client'or n.kind=='network_device'or n.kind=='wifi'then
     local found=n.info.mac==a.mac;for _,x in ipairs(obj(n.info.addresses))do for _,y in ipairs(obj(a.addresses))do if x==y then found=true end end end;if found then matches[n.id]=n end
    end end
@@ -72,7 +97,9 @@ function M.merge(out,snapshots,contains)
      local parent,pc='router',0;for id in pairs(parents)do parent=id;pc=pc+1 end
      if pc==1 then n=add({id='ap:'..a.mac,parent=parent,kind='wifi',label=a.name~=''and a.name or '无线 AP',state='sampled',link='subnet',evidence='本机 AP API 及唯一接入网段；上联接线未确认',info={mac=a.mac,addresses=a.addresses,sources={s.source}}})end
     end
-    if n then n.kind='wifi';n.info.ap_source=s.source;n.info.experimental=true;n.info.sampled_at=s.at;if a.name~=''then n.label=a.name end;ids[a.id]=n end
+    if n then if not a.controller and n.kind~='router' then n.kind='wifi' end;n.info.ap_source=s.source;n.info.experimental=true;n.info.sampled_at=s.at;if a.name~=''then n.label=a.name end
+     local active=n.state=='recent'or n.state=='neighbor'or n.state=='local'or n.state=='up'or n.state=='sampled'or n.state=='associated';for _,known in ipairs(out.nodes)do if known.id~=n.id and known.info.mac==a.mac and (known.state=='recent'or known.state=='neighbor'or known.state=='local'or known.state=='up'or known.state=='sampled'or known.state=='associated')then active=true end end
+     n.state=active and 'sampled' or (a.hint_online and 'asus_unverified' or 'sampled');if not active and a.hint_online then n.info.asus_pending={source='ASUS 节点在线标记待确认',at=s.at}end;ids[a.id]=n end
    end
   end end
   for _,a in ipairs(s.nodes)do
@@ -95,8 +122,18 @@ function M.merge(out,snapshots,contains)
  for m,ps in pairs(proposals)do local one,count=nil,0;for _,p in pairs(ps)do one=p;count=count+1 end
   local existing=macs[m]or {};if count==1 and #existing<=1 then
    local n=existing[1];if not n then local c=one.client;n=add({id='client:'..m,kind='client',label=c.name~=''and c.name or c.address or m,state='associated',info={mac=m,addresses=c.address and {c.address}or {},sources={c.source},remote_only=true}})end
+   if n and one.parent.kind=='wifi' then one.parent.state='sampled';one.parent.info.asus_pending=nil end
    if n and n.kind=='client'and n.link~='wireless'then n.parent=one.parent.id;n.link=one.client.wireless and 'wireless'or 'learned';n.state=one.client.wireless and 'associated'or 'sampled';n.evidence=one.client.source..' 当前连接记录，MAC 与父节点唯一对应';n.info.ap_association=true;n.info.association_at=one.at;n.info.band=one.client.band end
   elseif #existing==1 then existing[1].info.ap_ambiguous=true end
+ end
+ for m,row in pairs(pending)do
+  local matches=macs[m]or {}
+  if #matches==1 then matches[1].info.asus_pending={source='ASUS 客户端表 · 在线标记待确认',at=row.at}
+  elseif #matches==0 and #out.nodes<192 then
+   local h=row.hint
+   local n=add({id='client:'..m,parent='router',kind='client',label=h.name~=''and h.name or h.address or m,state='asus_unverified',link='reachability',evidence='ASUS 在线标记待确认；未作为当前在线或接入依据',info={mac=m,addresses=h.address and {h.address}or {},asus_pending={source=row.source,at=row.at}}})
+   if n then macs[m]={n}end
+  end
  end
  out.capabilities.remote_ap=readable>0;out.counts.readable_aps=readable
  return out

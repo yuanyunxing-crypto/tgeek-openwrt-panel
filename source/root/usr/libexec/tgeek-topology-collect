@@ -15,6 +15,26 @@ done
 timeout 5 lua /usr/libexec/tgeek-topology-pve.lua "$work" &
 # Start at most four optional SNMP jobs in parallel with local reads.
 lua /usr/libexec/tgeek-topology-switches.lua "$work" 2>/dev/null || :
+# Probe the configured Web root without following redirects or submitting credentials.
+# Any HTTP response, including a login redirect or 401/403, proves the Web endpoint responded.
+for job in "$work"/web-switch-[0-3]; do
+    [ -d "$job" ] || continue
+    (
+        url=$(cat "$job/url" 2>/dev/null) || exit
+        [ -n "$url" ] || exit
+        state=unknown
+        code=0
+        if command -v curl >/dev/null 2>&1; then
+            code=$(curl --silent --insecure --connect-timeout 2 --max-time 4 --max-redirs 0 \
+                --output /dev/null --write-out '%{http_code}' "$url" 2>/dev/null) || code=000
+            case "$code" in
+                [1-5][0-9][0-9]) state=online ;;
+                *) state=offline; code=0 ;;
+            esac
+        fi
+        printf '{"status":"%s","http_status":%s}\n' "$state" "$code" > "$job/probe"
+    ) &
+done
 for job in "$work"/switch-[0-3]; do
     [ -d "$job" ] || continue
     timeout 23 /usr/libexec/tgeek-topology-snmp "$job" &

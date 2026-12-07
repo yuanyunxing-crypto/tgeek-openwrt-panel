@@ -130,7 +130,7 @@ function mediumInfo(n,now=Date.now()/1000){
   color:state==='wireless'?'#437ac2':state==='wired'?'#3e9272':'#8591a2',stale};
 }
 const kinds={hypervisor:'PVE 同机物理主机',vm_router:'OpenWrt 虚拟机',vm:'虚拟机 / LXC',vm_nic:'虚拟网卡',host_bridge:'PVE 虚拟网桥',host_vlan:'PVE VLAN',host_port:'PVE 物理网口',host_interface:'PVE 主机接口',docker_service:'Docker 逻辑组件',wan_group:'WAN 上联',upstream:'互联网 / 上联网络',docker_network:'Docker 网络',container:'Docker 容器端点',switch_vlan:'交换机 VLAN',switch:'交换机',switch_port:'交换机接口',router:'路由器',bridge:'本机网桥',vlan:'VLAN',port:'网络端口',interface:'逻辑接口',virtual:'虚拟接口',tunnel:'隧道接口',wifi:'无线 AP',network_device:'LLDP 邻居',client:'终端',group:'自动发现分组'};
-const states={fdb_observed:'当前转发表记录 · 在线未确认',history_only:'离线或暂无活动记录 · 上次链路',web_fdb_only:'Web MAC 表快照 · 在线未确认',static_only:'静态绑定 · 在线未确认',lease_only:'DHCP 租约有效 · 暂无在线证据',route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
+const states={fdb_observed:'当前转发表记录 · 在线未确认',history_only:'离线或暂无活动记录 · 上次链路',web_fdb_only:'Web MAC 表快照 · 在线未确认',static_only:'静态绑定 · 在线未确认',lease_only:'DHCP 租约有效 · 暂无在线证据',route_estimate:'当前默认路由候选',sampled:'本轮可读',local:'本机',up:'接口已连接',down:'接口未连接',associated:'无线关联记录',associated_unverified:'本机无线已关联，未确认授权',asus_unverified:'ASUS 在线标记待确认',recent:'邻居表近期应答',neighbor:'本机 LLDP 通告',web_online:'Web 页面有响应',web_offline:'Web 页面未响应',unavailable:'已配置 · SNMP 未读通',unknown:'状态未确认'};
 const internetStates={online:'外网检测已连通',failed:'外网检测未成功',unavailable:'外网检测不可用',no_address:'缺少可用源地址',pending:'等待后续检测',not_checked:'外网尚未检测',link_down:'接口未连接',no_route:'未发现默认路由',stale:'外网检测已过期'};
 function internetLinks(info,snapshot,now=Date.now()/1000){
  return records(info.internet_links).slice(0,64).map(row=>{
@@ -903,7 +903,8 @@ return baseclass.extend({
   this.busy=true;this.lastAttempt=Date.now();
   clearTimeout(this.collectionRetry);
   try{
-   const data=await this.readSnapshot();
+   const timeout=new Promise((_,reject)=>{this.readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已释放刷新状态')),20000);});
+   const data=await Promise.race([this.readSnapshot(),timeout]);
    if(data?.status==='busy'||data?.status==='ok'&&(data.collecting===true||data.refreshing===true)){
     this.collectionStarted??=Date.now();
     if(Date.now()-this.collectionStarted>=36000)throw Error('等待拓扑结果超时');
@@ -921,6 +922,7 @@ return baseclass.extend({
     this.loadCameraLabels(data).finally(()=>{this.labelsPending=false;this.draw(false);});
    }
   }catch(e){
+   if(String(e&&e.message||'').includes('已释放刷新状态'))this.lastAttempt=0;
    this.collecting=false;this.collectionStarted=null;
    this.error=(this.data?'本轮拓扑读取失败，显示最近一次资料。 ':'拓扑读取失败。 ')+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);
   }
@@ -999,14 +1001,14 @@ return baseclass.extend({
    const net=(n.kind==='upstream'||n.info.role==='uplink'&&n.parent==='view:wan-group')&&arr(n.info.internet_links).length?internetSummary(n.info):null;
    const icon=svg('g',{transform:net?'translate(48 2) scale(.5)':'translate(43 4) scale(.8)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
    if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.badge]));}
-   const color=net?net.color:['local','up','associated','sampled'].includes(n.state)?'#4fa77b':n.state==='recent'||n.state==='neighbor'?'#669bd3':'#aeb7c3';
+   const color=net?net.color:['local','up','associated','associated_unverified','sampled','web_online','recent','neighbor'].includes(n.state)?'#4fa77b':'#aeb7c3';
    g.appendChild(svg('circle',{cx:cardWidth-14,cy:11,r:4,fill:color}));
    const mappings=records(n.info.pve_mappings);
    const carrier=mappings.length===1?mappings[0].net+' · '+mappings[0].device:mappings.map(m=>m.net).join(' / ');
    if(net){
     for(const [line,y,size]of [[(n.kind==='upstream'?'互联网':arr(n.logical).join('/')||n.label)+' · '+net.status,28,10],[net.address,40,9],[net.owner,51,9],[carrier||net.wan,62,8]])g.appendChild(svg('text',{x:cardWidth/2,y,'text-anchor':'middle','font-size':size,fill:y===28?'#334155':'#7b8795'},[text(line).slice(0,y===28?18:23)]));
    }else{
-   g.appendChild(svg('text',{x:cardWidth/2,y:43,'text-anchor':'middle','font-size':11,fill:'#334155',...(n.label.length>14?{textLength:cardWidth-12,lengthAdjust:'spacingAndGlyphs'}:{})},[((n.info.role==='uplink'?'WAN · ':n.info.role==='access'?'LAN · ':'')+n.label+(n.kind==='switch'&&n.state==='unavailable'?' · 未读通':'')).slice(0,n.kind==='client'&&arr(n.info.addresses).includes(n.label)?48:19)]));
+   g.appendChild(svg('text',{x:cardWidth/2,y:43,'text-anchor':'middle','font-size':11,fill:'#334155',...(n.label.length>14?{textLength:cardWidth-12,lengthAdjust:'spacingAndGlyphs'}:{})},[((n.info.role==='uplink'?'WAN · ':n.info.role==='access'?'LAN · ':'')+n.label+(n.kind==='switch'&&n.info.web_reachable===true?' · Web在线':n.kind==='switch'&&n.info.web_reachable===false?' · Web未响应':n.kind==='switch'&&n.state==='unavailable'?' · 未读通':'')).slice(0,n.kind==='client'&&arr(n.info.addresses).includes(n.label)?48:19)]));
    const hostAddress=n.kind==='hypervisor'&&text(n.info.reader_address);
    const address=clientCardAddress(n);
    const sub=address||(n.info.manual_icon?(deviceIcons[n.info.manual_icon]+' · 自定义'):n.info.manual_camera?'摄像头 · 手动标记':n.state==='web_fdb_only'?'MAC 表 · 在线未确认':n.state==='lease_only'?'DHCP 保留 · 在线未确认':n.state==='static_only'?'静态绑定 · 在线未确认':hostAddress?((n.info.management_address?'管理 ':'采集 ')+hostAddress):carrier?carrier:arr(n.info.vm_bridges).length?arr(n.info.vm_bridges).join(' / '):n.info.pve_path?n.info.pve_net+' · '+n.info.pve_bridge:n.info.attachment_pending?'同 LAN 临时归集 · 端口待定位':n.kind==='vm_nic'?(text(n.info.bridge)+(n.info.vlan?' · VLAN '+n.info.vlan:'')):n.kind==='router'&&arr(n.info.physical_summary).length?arr(n.info.physical_summary).join(' / '):n.device&&arr(n.info.physical_ports).length?arr(n.info.physical_ports).join(' / '):n.info.nic_virtual?'虚拟网卡 · 非宿主物理口':n.kind==='switch'?(arr(n.info.addresses)[0]||'管理 IP 未提供'):['wifi','network_device'].includes(n.kind)&&arr(n.info.addresses).length?arr(n.info.addresses)[0]:n.kind==='upstream'?(text(n.info.operator)?'地址归属参考':'运营商未识别'):n.kind==='client'?(arr(n.info.addresses).includes(n.label)?'终端':n.info.mac||'地址未提供'):n.kind==='container'?(arr(n.info.addresses)[0]||'地址未提供'):(kinds[n.kind]||'设备'));
@@ -1039,6 +1041,12 @@ return baseclass.extend({
   const n=this.layout&&this.layout.map.get(this.selected);if(!n){this.detail.replaceChildren(E('span',{},'点击节点查看来源与连接依据'));return;}
   const i=n.info;
   const info=[E('strong',{},n.label),E('span',{},(kinds[n.kind]||'设备')+' · '+(n.kind==='upstream'&&arr(i.internet_links).length?internetSummary(i).status:states[n.state]||states.unknown)),E('span',{},'依据：'+(text(n.evidence)||'未提供'))];
+  if(n.kind==='switch'&&text(i.web_url)){
+   info.push(E('button',{type:'button',class:'cbi-button',click:()=>window.open(i.web_url,'_blank','noopener,noreferrer')},'打开交换机 Web 管理'));
+   if(i.web_reachable===true)info.push(E('span',{},'本机本轮收到 HTTP '+(Number(i.web_http_status)||'响应')+'；这只确认管理页可访问，不代表已读取端口/MAC 表。'));
+   else if(i.web_reachable===false)info.push(E('span',{},'本轮 Web 页面未响应；可能是地址、端口、协议或设备 Web 服务不可达。'));
+   info.push(E('span',{},'浏览器登录会话由交换机页面和当前浏览器保存；自动填充登录需适配具体厂商与固件。'));
+  }
   if(n.kind==='client'&&this.cameraReady&&deviceMac(i.mac)){
    info.push(E('button',{type:'button',class:'cbi-button','aria-pressed':String(!!i.manual_camera),...(this.cameraEditing?{disabled:''}:{}),
     click:()=>this.setCamera(deviceMac(i.mac),!i.manual_camera)},i.manual_camera?'取消摄像头标记':'标为摄像头'));
@@ -1060,6 +1068,7 @@ return baseclass.extend({
    if(arr(sources).length)info.push(E('span',{},(historical?'上次接入依据：':'接入依据：')+arr(sources).map(text).join(' / ')));
    else if(!historical)info.push(E('span',{},'缺少当前客户端关联记录；FDB/ARP 不足以判断无线或有线'));
    if(Number.isFinite(observedAt))info.push(E('span',{},(historical?'上次接入采样：':'接入采样：')+new Date(observedAt*1000).toLocaleString()));
+   if(i.asus_pending)info.push(E('span',{},text(i.asus_pending.source||'ASUS 在线标记待确认')+' · 未作为当前在线/接入依据'+(Number.isFinite(i.asus_pending.at)?' · '+new Date(i.asus_pending.at*1000).toLocaleString():'')));
    if(i.medium_ap_pending)info.push(E('span',{},'已观测无线接入；具体 AP 待定位，保留已知转发表路径。'));
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
   }

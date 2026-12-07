@@ -51,6 +51,37 @@ if c.kind=='http'then
   local devices=http('/JNAP/',{auth,'X-JNAP-Action: http://linksys.com/jnap/devicelist/GetDevices3','Content-Type: application/json'},'{}')
   local backhaul={};if devices.result=='OK'then backhaul=http('/JNAP/',{auth,'X-JNAP-Action: http://linksys.com/jnap/nodes/diagnostics/GetBackhaulInfo','Content-Type: application/json'},'{}')end
   sample=ap.linksys(devices,backhaul,now);reason='领势本机 API 未返回有效当前设备表；核对认证与固件接口'
+ elseif vendor=='xiaomi'then
+  local init=http('/cgi-bin/luci/api/xqsystem/init_info')
+  local page=http('/cgi-bin/luci/web',{},nil,true)
+  local key=type(page)=='string'and (page:match("key%s*:%s*'([^']+)'")or page:match('key%s*:%s*"([^"]+)"'))
+  local deviceId=type(page)=='string'and (page:match("deviceId%s*=%s*'([^']+)'")or page:match('deviceId%s*=%s*"([^"]+)"'))
+  local loginOk=false
+  if init.code==0 and type(key)=='string'and key:match('^[%w_%-]+$')and #key<=256 and type(deviceId)=='string'and deviceId:match('^[%w_%-]+$')and #deviceId<=64 then
+   local hashCommand=(init.newEncryptMode==1 or init.newEncryptMode=='1')and 'sha256sum'or 'sha1sum'
+   if os.execute('command -v '..hashCommand..' >/dev/null 2>&1')==0 then
+    local nonce='0_'..deviceId..'_'..tostring(now)..'_'..tostring(now%9973)
+    local function digest(value)
+     local f=io.open(dir..'/hashin','wb');if not f then return end;f:write(value);f:close()
+     local p=io.popen(hashCommand..' '..shell(dir..'/hashin')..' 2>/dev/null')
+     local line=p and p:read('*l')or '';if p then p:close()end
+     return line:match('^(%x+)')
+    end
+    local inner=digest(c.password..key);local proof=inner and digest(nonce..inner)
+    if proof then
+     local login=http('/cgi-bin/luci/api/xqsystem/login',{'Content-Type: application/x-www-form-urlencoded'},
+      'username=admin&password='..proof..'&logtype=2&nonce='..nonce)
+     local token=type(login.token)=='string'and #login.token<=128 and login.token:match('^[%x]+$')and login.token
+     if token then
+      local prefix='/cgi-bin/luci/;stok='..token..'/api/misystem/'
+      local devices=http(prefix..'devicelist?mlo=1')
+      local status=http(prefix..'status')
+      sample=ap.xiaomi(devices,init,now,c.address,status);loginOk=sample.valid==true
+     end
+    end
+   end
+  end
+  reason=loginOk and '小米 MiWiFi 当前设备表' or '小米 MiWiFi API 未返回有效设备表；核对管理地址、密码及固件接口'
  elseif vendor=='asus'then
   local ua='User-Agent: asusrouter-Android-DUTUtil-1.0.0.201';local encoded=base64(c.username..':'..c.password):gsub('+','%%2B'):gsub('/','%%2F'):gsub('=','%%3D')
   local login=http('/login.cgi',{ua,'Content-Type: application/x-www-form-urlencoded'},'login_authorization='..encoded)

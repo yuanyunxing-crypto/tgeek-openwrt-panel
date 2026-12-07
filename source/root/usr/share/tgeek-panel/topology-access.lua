@@ -27,11 +27,14 @@ function M.merge(out,contains)
  return out
 end
 -- Reuse the preceding snapshot until fresh link evidence replaces a remembered path.
-local function observedParent(n,map)
+local function observedParent(n,map,now)
  local parent=map[n.parent]
  if not parent or n.info.web_fdb_at or n.info.medium_conflict then return end
- if n.link=='wireless' and parent.kind=='wifi' then return 'wireless' end
- if n.link=='learned' then return n.info.connection_medium=='wired' and 'wired' or nil,true end
+ local at=n.info.association_at or n.info.medium_at
+ local fresh=type(at)=='number' and at<=now and now-at<=90
+ if n.link=='wireless' and fresh and (parent.kind=='wifi' or parent.kind=='group' and (parent.info.medium_group or parent.info.medium_ap_pending)) then return 'wireless' end
+ if n.link=='learned' and fresh and n.info.connection_medium=='wired' then return 'wired' end
+ if n.info.switch_port and fresh and n.info.connection_medium=='wired' then return 'wired' end
 end
 function M.remember(out,previous)
  if type(previous)~='table' or type(previous.sampled_at)~='number' or previous.sampled_at>out.sampled_at then return out end
@@ -74,13 +77,20 @@ function M.remember(out,previous)
  for _,last in ipairs(list(previous.nodes))do
   if type(last)=='table'and last.kind=='client'and type(last.info)=='table'and last.info.mac and not infra[last.info.mac]then
    local n=devices[last.info.mac]
-   local oldMedium,oldLearned=observedParent(last,old)
+   local oldMedium,oldLearned=observedParent(last,old,previous.sampled_at)
+   local priorSources=last.info.last_attachment_sources or last.info.medium_sources
+   local independent=false
+   for _,source in ipairs(list(priorSources))do
+    if type(source)=='string'and not source:find('ASUS 客户端表',1,true)then independent=true end
+   end
+   local savedAt,savedMedium=last.info.last_attachment_at,last.info.last_attachment_medium
+   if priorSources and not independent then oldMedium=nil;oldLearned=nil;savedAt=nil;savedMedium=nil end
    local observedAt=last.info.association_at or last.info.medium_at
-   if type(observedAt)~='number' or observedAt>previous.sampled_at then observedAt=previous.sampled_at end
-   local at=last.info.last_attachment_at or ((oldMedium or oldLearned)and observedAt)
-   local medium=last.info.last_attachment_medium or oldMedium
+   if type(observedAt)~='number' or observedAt>previous.sampled_at or previous.sampled_at-observedAt>90 then observedAt=nil end
+   local at=savedAt or ((oldMedium or oldLearned)and observedAt)
+   local medium=savedMedium or oldMedium
    local newMedium,newLearned
-   if n then newMedium,newLearned=observedParent(n,current)end
+   if n then newMedium,newLearned=observedParent(n,current,out.sampled_at)end
    -- A wireless client is also learned by the LAN bridge behind its AP.
    -- Require current, independent activity as well as wired port evidence
    -- before letting an AP report and a remaining FDB entry move that client.
@@ -98,7 +108,7 @@ function M.remember(out,previous)
       n={id=id,kind='client',label=last.label,state='history_only',info={mac=last.info.mac,addresses=list(last.info.addresses)}}
       out.nodes[#out.nodes+1]=n;devices[last.info.mac]=n;current[id]=n;count=count+1
      end
-     n.parent=last.parent;n.link='remembered';n.evidence='保留最后一次已确认链路，直到发现新的有效接入证据'
+     n.parent=last.parent;n.link='remembered';n.evidence='上次接入依据：保留最后一次已确认的父节点和接入方式，直到发现新的近期有效证据'
      n.info.last_attachment_at=at;n.info.last_attachment_medium=medium
      n.info.last_attachment_sources=last.info.last_attachment_sources or last.info.medium_sources
      n.info.attachment_pending=nil
@@ -130,6 +140,7 @@ function M.finalizeClients(out,contains)
   if duplicate then remove[n.id]='router'
   elseif not active then
    if n.link=='remembered'then n.state='history_only'
+   elseif n.state=='asus_unverified' then n.state='asus_unverified'
    elseif lease or i.static_binding then
     n.state=lease and 'lease_only'or 'static_only'
     local parent=map[n.parent]
