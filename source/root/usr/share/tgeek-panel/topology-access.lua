@@ -1,6 +1,5 @@
 -- Display-only LAN aggregation. Actual port/AP/PVE evidence always wins.
 local M={}
-local attachmentMaxAge=90
 local function list(v)return type(v)=='table'and v or {}end
 function M.merge(out,contains)
  local map={};for _,n in ipairs(out.nodes)do map[n.id]=n end
@@ -27,7 +26,7 @@ function M.merge(out,contains)
  end end
  return out
 end
--- Reuse the preceding snapshot as a bounded record of observed paths.
+-- Reuse the preceding snapshot until fresh link evidence replaces a remembered path.
 local function observedParent(n,map)
  local parent=map[n.parent]
  if not parent or n.info.web_fdb_at or n.info.medium_conflict then return end
@@ -91,7 +90,7 @@ function M.remember(out,previous)
     confirmed=newMedium=='wired' and n.state=='recent' and type(seen)=='number'
      and seen>at and seen<=out.sampled_at and out.sampled_at-seen<=90
    end
-   if type(at)=='number' and at<=out.sampled_at and out.sampled_at-at<=attachmentMaxAge and not confirmed and (n or count<96)then
+   if type(at)=='number' and at<=out.sampled_at and not confirmed and (n or count<96)then
     local id=n and n.id or last.id
     local slots=192-#out.nodes-(n and 0 or 1)
     if slots>=0 and restore(last.parent,id,slots)then
@@ -99,7 +98,7 @@ function M.remember(out,previous)
       n={id=id,kind='client',label=last.label,state='history_only',info={mac=last.info.mac,addresses=list(last.info.addresses)}}
       out.nodes[#out.nodes+1]=n;devices[last.info.mac]=n;current[id]=n;count=count+1
      end
-     n.parent=last.parent;n.link='remembered';n.evidence='沿用上次实测链路，等待新的接入证据'
+     n.parent=last.parent;n.link='remembered';n.evidence='保留最后一次已确认链路，直到发现新的有效接入证据'
      n.info.last_attachment_at=at;n.info.last_attachment_medium=medium
      n.info.last_attachment_sources=last.info.last_attachment_sources or last.info.medium_sources
      n.info.attachment_pending=nil
