@@ -25,8 +25,8 @@ local c=settings.normalize(read(dir..'/config',4096));if not c then return end
 local now=os.time();local cache='/var/run/tgeek-topology/wireless-'..c.id..'-'..c.revision..'.json'
 local previous=read(cache,131072)
 if previous and type(previous.at)=='number'and previous.at<=now and now-previous.at<60 then write(dir..'/sample',previous);os.remove(dir..'/config');return end
-local function quote(v)return '"'..v:gsub('\','\\\'):gsub('"','\\"')..'"'end
-local function shell(v)return "'"..v:gsub("'","'\''").."'"end
+local function quote(v)return '"'..v:gsub('\\','\\\\'):gsub('"','\\"')..'"'end
+local function shell(v)return "'"..v:gsub("'","'\\''").."'"end
 local function private4(v)
  if type(v)~='string'then return false end
  local a,b,d,e=v:match('^(%d+)%.(%d+)%.(%d+)%.(%d+)$')
