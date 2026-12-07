@@ -432,14 +432,15 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  }
  const root=map.get('router');
  count(root);
- function measure(n,budget,allowExpand=true){
+ function measure(n,budget,allowExpand=true,column=false){
   const source=children.get(n.id)||[];
   if(!source.length)return {n,rows:[],width:pitch,height:cardHeight};
   const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
   const bareRouter=logicalView&&n===root&&n.kind==='router'&&
    source.some(child=>child.info.role==='uplink'||child.kind==='docker_service'||child.kind==='tunnel');
-  const wideLan=logicalView&&(n.kind==='vm_router'||bareRouter)&&source.length>1
-   ?source.find(child=>child.info.role!=='uplink'&&arr(child.logical).includes('lan')&&children.has(child.id)):null;
+  const lanChild=logicalView&&(n===root||n.kind==='vm_router')
+   ?source.find(child=>child.info.role!=='uplink'&&(child.info.role==='access'||arr(child.logical).includes('lan'))&&children.has(child.id)):null;
+  const wideLan=lanChild&&source.length>1?lanChild:null;
   // The guest shares the host's tree, but gets the full canvas width
   // below the other host branches in fullscreen.
   const fullRowGuest=fullscreen&&logicalView&&n.kind==='hypervisor'&&source.length>1
@@ -449,7 +450,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const height=rows=>rows.reduce((sum,row)=>sum+row.height,0)+Math.max(0,rows.length-1)*rowGap;
   function pack(items,width){
    const largest=Math.max(...items.map(child=>weights.get(child.id)));
-   const share=logicalView&&(bareRouter||['vm_router','hypervisor'].includes(n.kind))&&width>=items.length*pitch;
+   const share=!column&&logicalView&&(bareRouter||['vm_router','hypervisor'].includes(n.kind))&&width>=items.length*pitch;
    let budgets;
    if(share){
     const slots=Math.floor(width/pitch)-items.length;
@@ -465,11 +466,13 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
     const switchBranch=item.kind==='switch'||item.info.manual_icon==='switch';
     const terminals=switchBranch?(children.get(item.id)||[]).filter(kid=>!children.has(kid.id)).length:0;
     const leafWidth=terminals>1?terminals*pitch+gutter:0;
-    return measure(item,Math.min(width,Math.max(pitch,suggested,leafWidth)),allowExpand);
+    const itemColumn=column||item===wideLan||item.info.role==='access'||arr(item.logical).includes('lan');
+    return measure(item,itemColumn?pitch:Math.min(width,Math.max(pitch,suggested,leafWidth)),allowExpand,itemColumn);
    });
    const localBranch=n.kind==='switch'||n.kind==='wifi'||n.info.manual_icon==='switch'||n.info.role==='access';
    const mustWrap=boxes.reduce((sum,box)=>sum+box.width,0)>width;
    if(localBranch&&mustWrap)boxes.sort((a,b)=>Number(a.rows.length>0)-Number(b.rows.length>0));
+   if(column)return boxes.map(child=>({kids:[child],width:child.width,height:child.height}));
    const rows=[];
    for(const child of boxes){
     let row;
@@ -485,7 +488,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    }
    // A branch can initially receive a narrow weight-based budget even
    // when neighbouring branches leave room unused on its row.
-   if(allowExpand)for(const row of rows){
+   if(allowExpand&&!column)for(const row of rows){
     for(const [i,child]of row.kids.entries()){
      const spare=width-row.width;
      if(spare<gutter||!child.wrap||
@@ -501,7 +504,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   }
   let rows=pack(bareRouter?source:peers,limit);
   if(wideLan){
-   const branch=measure(wideLan,limit,allowExpand);
+   const branch=measure(wideLan,limit,allowExpand,true);
    if(!bareRouter)rows.push({kids:[branch],width:branch.width,height:branch.height});
    // Prefer a shorter side-by-side view when there is room for a wide LAN
    // and the other branches fit next to it in a single row.
