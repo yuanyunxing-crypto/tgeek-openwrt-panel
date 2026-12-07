@@ -382,7 +382,7 @@ function clientCardAddress(node){
   ||addresses.find(address=>address.includes(':')&&!/^fe80:/i.test(address))||addresses[0]||'';
 }
 const cardWidth=112,cardHeight=68,cardTop=26;
-function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false){
+function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false,columnizeLan=false){
  const nodes=projectNodes(input,logicalView),map=new Map(nodes.map(n=>[n.id,n])),keep=new Set(['router']);
  const attachedPorts=new Set(nodes.flatMap(n=>records(n.info.local_attachments).map(a=>a.switch_port)));
  const q=query.trim().toLowerCase(),suppressed=new Set(),unlocated=new Set(),idlePorts=new Set();
@@ -438,7 +438,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
   const bareRouter=logicalView&&n===root&&n.kind==='router'&&
    source.some(child=>child.info.role==='uplink'||child.kind==='docker_service'||child.kind==='tunnel');
-  const lanChild=logicalView&&(n===root||n.kind==='vm_router')
+  const lanChild=columnizeLan&&logicalView&&(n===root||n.kind==='vm_router')
    ?source.find(child=>child.info.role!=='uplink'&&(child.info.role==='access'||arr(child.logical).includes('lan'))&&children.has(child.id)):null;
   const wideLan=lanChild&&source.length>1?lanChild:null;
   // The guest shares the host's tree, but gets the full canvas width
@@ -466,13 +466,13 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
     const switchBranch=item.kind==='switch'||item.info.manual_icon==='switch';
     const terminals=switchBranch?(children.get(item.id)||[]).filter(kid=>!children.has(kid.id)).length:0;
     const leafWidth=terminals>1?terminals*pitch+gutter:0;
-    const itemColumn=column||item===wideLan||item.info.role==='access'||arr(item.logical).includes('lan');
+    const itemColumn=columnizeLan&&(column||item===wideLan||item.info.role==='access'||arr(item.logical).includes('lan'));
     return measure(item,itemColumn?pitch:Math.min(width,Math.max(pitch,suggested,leafWidth)),allowExpand,itemColumn);
    });
    const localBranch=n.kind==='switch'||n.kind==='wifi'||n.info.manual_icon==='switch'||n.info.role==='access';
    const mustWrap=boxes.reduce((sum,box)=>sum+box.width,0)>width;
    if(localBranch&&mustWrap)boxes.sort((a,b)=>Number(a.rows.length>0)-Number(b.rows.length>0));
-   if(column)return boxes.map(child=>({kids:[child],width:child.width,height:child.height}));
+   if(columnizeLan&&column)return boxes.map(child=>({kids:[child],width:child.width,height:child.height}));
    const rows=[];
    for(const child of boxes){
     let row;
@@ -504,7 +504,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   }
   let rows=pack(bareRouter?source:peers,limit);
   if(wideLan){
-   const branch=measure(wideLan,limit,allowExpand,true);
+   const branch=measure(wideLan,limit,allowExpand,columnizeLan);
    if(!bareRouter)rows.push({kids:[branch],width:branch.width,height:branch.height});
    // Prefer a shorter side-by-side view when there is room for a wide LAN
    // and the other branches fit next to it in a single row.
@@ -554,11 +554,11 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
 // Fit the arrangement to the viewport at native card size. Use scrolling
 // if the viewport is too small to display the resulting layout.
 function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,fullscreen=false){
- const w=Math.max(1,width-22),h=Math.max(180,height-18);
+ const w=Math.max(1,width-22),h=Math.max(180,height-18),columnizeLan=fullscreen||h>=w;
  let best;
  for(const factor of [1.45,1.3,1.15,1,.92,.84,.76,.68]){
   const budget=Math.max(212,w*factor);
-  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView,fullscreen);
+  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView,fullscreen,columnizeLan);
   const overflow=Math.max(0,layout.width-w);
   const unused=Math.max(0,w-layout.width);
   const score=(overflow?10000+overflow*4:0)+layout.height+Math.max(0,layout.height-h)*.35+unused*.5;
@@ -937,9 +937,8 @@ return baseclass.extend({
   if(expired){this.closeNodePopup();this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy||this.collecting?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
   const now=Date.now()/1000;
   const snapshot={...this.data,nodes:records(this.data.nodes).filter(n=>{
-   if(n.kind!=='client')return true;
-   const i=n.info||{};
-   const at=n.state==='history_only'?i.last_attachment_at:i.remote_only?(i.medium_at??i.association_at):null;
+   if(n.kind!=='client'||n.state==='history_only'||!n.info?.remote_only)return true;
+   const at=n.info.medium_at??n.info.association_at;
    return !Number.isFinite(at)||now-at<=90;
   })};
   const nodes=normalizeNodes(snapshot).map(n=>{
@@ -975,9 +974,9 @@ return baseclass.extend({
     ?previewLayout(...args,window.innerWidth,window.innerHeight,!!this.fullscreenShell):adaptiveLayout(...args,!!this.fullscreenShell);
    this.layout=choice.layout;this.layoutWidth=choice.budget;
    if(!this.fullscreenShell)this.zoom=choice.zoom;
-   else if(this.autoFit)this.zoom=Math.max(.5,Math.min(.7,(size.width-22)/this.layout.width,(size.height-18)/this.layout.height));
+   else this.zoom=1;
    if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
-  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell||this.sharedDesktopLayout());
+  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell||this.sharedDesktopLayout(),!!this.fullscreenShell||(this.viewport.clientHeight||0)>=(this.viewport.clientWidth||Infinity));
   this.paint();if(autoFit){this.viewport.scrollLeft=0;this.viewport.scrollTop=0;}else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
   if(!this.layout.map.has(this.selected)){this.selected='router';this.closeNodePopup();}this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};
@@ -1029,7 +1028,9 @@ return baseclass.extend({
   this.viewport.replaceChildren(E('div',{class:'tgeek-nettop-surface',style:(embedded?'position:absolute;left:0;top:0;':'')+'width:'+Math.max(w,rw)+'px;height:'+Math.max(h,rh)+'px'},[drawing]));
  },
  fit(){
-  if(!this.data)return;this.autoFit=true;this.draw(true);
+  if(!this.data)return;
+  if(this.fullscreenShell){this.autoFit=false;this.zoom=1;this.draw(true);return;}
+  this.autoFit=true;this.draw(true);
  },
  scale(delta){
   if(!this.layout)return;
