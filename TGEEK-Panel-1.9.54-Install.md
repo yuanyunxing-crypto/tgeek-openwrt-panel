@@ -1,0 +1,110 @@
+# TGEEK Panel 1.9.54 安装、上传与在线拉取
+
+本版面向 OpenWrt 24.10（IPK）和 OpenWrt 25.x（APK），以 1.9.52 的拓扑布局为基线，并保留链路记忆修复。拓扑在高窗口中优先把 LAN 子树排成竖列；全屏固定 100% 显示，超出视口后在拓扑区域内滚动。离线终端保留最后一次确认的上级链路，直到采集到新的有效接入证据，再按实际链路更新位置。
+
+## 下载文件
+
+打开 [TGEEK Panel 1.9.54 GitHub Release](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.54)，下载：
+
+- OpenWrt 24.10：`luci-app-tgeek-panel_1.9.54-1_all.ipk`
+- OpenWrt 25.x：`luci-app-tgeek-panel-1.9.54-r1.apk`
+- 可选：`SHA256SUMS` 和 `TGEEK-Panel-1.9.54-Source.tar.gz`
+
+安装前请按设备系统选择正确的软件包。不要把 APK 装到 OpenWrt 24，也不要把 IPK 装到 OpenWrt 25。
+
+## 方法一：下载到电脑，再上传到路由器
+
+### OpenWrt 24.10 / IPK
+
+1. 在电脑浏览器打开上面的 Release 页面，下载 IPK。
+2. 登录 LuCI，进入「系统 → 软件包」，选择「上传软件包」，上传该 IPK 并安装。
+3. 安装后从 LuCI 退出并重新登录，强制刷新浏览器页面。
+
+也可以先把 IPK 上传到路由器的 `/tmp`，再通过 SSH 安装：
+
+```sh
+opkg install /tmp/luci-app-tgeek-panel_1.9.54-1_all.ipk
+/etc/init.d/rpcd restart
+```
+
+### OpenWrt 25.x / APK
+
+1. 在电脑浏览器打开 Release 页面，下载 APK。
+2. 可在 LuCI「系统 → 软件包」上传 APK 到路由器的临时目录；如果页面直接安装提示签名不受信任，请改用下面的 SSH 命令。
+3. 通过 SSH 执行本地安装命令：
+
+```sh
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.54-r1.apk
+/etc/init.d/rpcd restart
+```
+
+本版 APK 沿用未签名发行方式。上面的 `--allow-untrusted` 只适用于本地安装此 APK；建议先按「校验下载文件」章节核对 SHA256。
+
+## 方法二：在路由器上在线拉取并安装
+
+路由器需要能访问 GitHub，且已安装 `curl` 和 `sha256sum`。下面的命令先下载安装包与校验清单，校验通过后才安装。OpenWrt 24 与 OpenWrt 25 请分别运行对应命令。
+
+### OpenWrt 24.10 / IPK
+
+```sh
+(
+  set -eu
+  cd /tmp
+  pkg='luci-app-tgeek-panel_1.9.54-1_all.ipk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.54'
+  curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+  curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  opkg install "/tmp/$pkg"
+  /etc/init.d/rpcd restart
+  cat /usr/share/tgeek-panel/version
+)
+```
+
+### OpenWrt 25.x / APK
+
+```sh
+(
+  set -eu
+  cd /tmp
+  pkg='luci-app-tgeek-panel-1.9.54-r1.apk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.54'
+  curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+  curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  apk add --allow-untrusted "/tmp/$pkg"
+  /etc/init.d/rpcd restart
+  cat /usr/share/tgeek-panel/version
+)
+```
+
+如果提示没有 `curl`，先用当前固件配置的软件源安装 `curl`，或使用方法一从电脑下载并上传。在线安装不会要求关闭依赖检查。
+
+## 校验下载文件
+
+把安装包与 `SHA256SUMS` 放在同一目录，在该目录运行：
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+如只下载了其中一个安装包，可运行：
+
+```sh
+grep -F '  luci-app-tgeek-panel_1.9.54-1_all.ipk' SHA256SUMS | sha256sum -c -
+# 或
+grep -F '  luci-app-tgeek-panel-1.9.54-r1.apk' SHA256SUMS | sha256sum -c -
+```
+
+## 安装后确认
+
+```sh
+cat /usr/share/tgeek-panel/version
+/etc/init.d/rpcd restart
+```
+
+版本应显示 `1.9.54-r1`。退出 LuCI 后重新登录并强制刷新。此操作不重启网络，也不需要卸载 1.9.52。已有无线识别、交换机识别和终端标注配置会保留。
+
+## 回滚
+
+如需回到 1.9.52，请从仓库的 `main` 分支下载原包。OpenWrt 24 使用 `opkg install --force-downgrade`；OpenWrt 25 使用 `apk add --allow-untrusted`。安装后重启 rpcd、重新登录 LuCI 并强制刷新。
