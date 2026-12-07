@@ -51,6 +51,93 @@ if c.kind=='http'then
   local devices=http('/JNAP/',{auth,'X-JNAP-Action: http://linksys.com/jnap/devicelist/GetDevices3','Content-Type: application/json'},'{}')
   local backhaul={};if devices.result=='OK'then backhaul=http('/JNAP/',{auth,'X-JNAP-Action: http://linksys.com/jnap/nodes/diagnostics/GetBackhaulInfo','Content-Type: application/json'},'{}')end
   sample=ap.linksys(devices,backhaul,now);reason='领势本机 API 未返回有效当前设备表；核对认证与固件接口'
+ elseif vendor=='xiaomi'then
+  local init=http('/cgi-bin/luci/api/xqsystem/init_info')
+  local page=http('/cgi-bin/luci/web',{},nil,true)
+  local key=type(page)=='string'and page:match("key%s*:%s*'([^']+)'")
+  local deviceId=type(page)=='string'and page:match("deviceId%s*=%s*'([^']+)'")
+  local loginOk=false
+  if init.code==0 and type(key)=='string'and #key<=256 and type(deviceId)=='string'and #deviceId<=64 then
+   local hashCommand=init.newEncryptMode==1 or init.newEncryptMode=='1'and 'sha256sum'or 'sha1sum'
+   if hashCommand==true then hashCommand='sha256sum'end
+   if os.execute('command -v '..hashCommand..' >/dev/null 2>&1')==0 then
+    local nonce='0_'..deviceId..'_'..tostring(now)..'_'..tostring(now%9973)
+    local function digest(value)
+     local f=io.open(dir..'/hashin','wb');if not f then return end;f:write(value);f:close()
+     local p=io.popen(hashCommand..' '..shell(dir..'/hashin')..' 2>/dev/null')
+     local line=p and p:read('*l')or '';if p then p:close()end
+     return line:match('^(%x+)')
+    end
+    local inner=digest(c.password..key);local proof=inner and digest(nonce..inner)
+    if proof then
+     local login=http('/cgi-bin/luci/api/xqsystem/login',{'Content-Type: application/x-www-form-urlencoded'},
+      'username=admin&password='..proof..'&logtype=2&nonce='..nonce)
+     local token=type(login.token)=='string'and #login.token<=128 and login.token:match('^[%x]+  local ua='User-Agent: asusrouter-Android-DUTUtil-1.0.0.201';local encoded=base64(c.username..':'..c.password):gsub('+','%%2B'):gsub('/','%%2F'):gsub('=','%%3D')
+  local login=http('/login.cgi',{ua,'Content-Type: application/x-www-form-urlencoded'},'login_authorization='..encoded)
+  local token=type(login.asus_token)=='string'and #login.asus_token<=128 and login.asus_token:match('^[%w_%-]+$')and login.asus_token
+  if token then local headers={ua,'Cookie: asus_token='..token,'Content-Type: application/x-www-form-urlencoded'}
+   local nodes=http('/appGet.cgi',headers,'hook=get_cfg_clientlist()');local clients=http('/appGet.cgi',headers,'hook=get_allclientlist()');local current=http('/appGet.cgi',headers,'hook=get_clientlist()')
+   sample=ap.asus(nodes,clients,now,current)
+  end
+  reason='华硕本机 API 未返回有效当前客户端表；核对认证与固件接口'
+ else reason='未识别本机 API；可在无线识别入口指定华硕或领势，型号无需填写'end
+elseif c.kind=='omada'then
+ local login=http('/openapi/authorize/token?grant_type=client_credentials',{'Content-Type: application/json'},
+  json.stringify({omadacId=c.controller_id,client_id=c.username,client_secret=c.password}))
+ local token=login.errorCode==0 and type(login.result)=='table'and login.result.accessToken
+ reason='Omada 认证失败；检查管理端口、HTTPS 证书和 Client 凭据'
+ if type(token)=='string'and #token<=2048 and token:match('^[%w._~+/%-=]+$')then
+  local headers={'Authorization: AccessToken='..token}
+  local path='/openapi/v1/'..c.controller_id..'/sites/'..c.site_id..'/clients?pageSize=50&page='
+  local first=http(path..'1',headers)
+  local current=wireless.omada(first,now)
+  reason='Omada 未返回当前客户端表；检查 Site ID 和站点客户端查看权限'
+  if current then
+   sample=current
+   local total=tonumber(first.result.totalRows)
+   if (total and total>#first.result.data)or(not total and #first.result.data==50)then
+    local second=http(path..'2',headers)
+    local updated=wireless.omada(second,now,sample)
+    if not updated or(total and total>#first.result.data+#second.result.data)then sample.truncated=true end
+   end
+  end
+ end
+elseif c.kind=='snmp'then
+ local f=io.open(dir..'/snmp.conf','wb');if f then f:write('defVersion 2c\ndefCommunity '..c.community..'\n');f:close()end
+ local cli
+ if os.execute('command -v snmpbulkwalk >/dev/null 2>&1')==0 then cli='snmpbulkwalk -Cr12'elseif os.execute('command -v snmpwalk >/dev/null 2>&1')==0 then cli='snmpwalk'end
+ if cli then
+  local command='SNMPCONFPATH='..shell(dir)..' SNMP_PERSISTENT_DIR='..shell(dir)..' MIBS= timeout 3 '..cli..' -v 2c -t .6 -r 0 -On -Ox -m '..shell('')..' '..shell('udp:'..c.address..':'..c.port)..' .1.3.6.1.4.1.25506.2.75.3.1.1.1.5 2>/dev/null | head -c 131073 > '..shell(dir..'/table')
+  os.execute(command);sample=wireless.h3c(read(dir..'/table',131072,true),now)
+  reason='未读到 H3C 当前无线关联 MAC；可能为空、未支持该表或只读权限不足'
+ else reason='缺少 snmpwalk / snmpbulkwalk，无法读取 AC 无线关联表'end
+ os.remove(dir..'/snmp.conf');os.remove(dir..'/table')
+else
+ local key='/etc/tgeek-panel/keys/'..c.key_name;local known='/etc/tgeek-panel/keys/known_hosts';local f=io.open(key,'rb');local hasKey=f~=nil;if f then f:close()end;f=io.open(known,'rb');local hasKnown=f~=nil;if f then f:close()end
+ local probe=io.popen('ssh -V 2>&1');local version=probe and(probe:read(128)or '')or '';if probe then probe:close()end
+ if hasKey and hasKnown and version:find('OpenSSH',1,true)then
+  local prefix='timeout 5 ssh -F /dev/null -oBatchMode=yes -oIdentitiesOnly=yes -oIdentityAgent=none -oStrictHostKeyChecking=yes -oGlobalKnownHostsFile=/dev/null -oUserKnownHostsFile='..shell(known)..' -oConnectTimeout=2 -oClearAllForwardings=yes -oForwardAgent=no -oControlMaster=no -oControlPath=none -oProxyCommand=none -i '..shell(key)..' -p '..c.port..' '..shell(c.username..'@'..c.address)..' '
+  for _,flavor in ipairs({'ruijie','h3c'})do
+   local command=flavor=='ruijie'and 'show ac-config client'or 'display wlan client'
+   os.execute(prefix..shell(command)..' 2>/dev/null | head -c 131073 > '..shell(dir..'/table'))
+   sample=wireless.cli(read(dir..'/table',131072,true),now,flavor);if sample.valid then break end
+  end
+  reason='未取得锐捷/H3C 当前无线客户端表；核对只读账号、主机密钥与命令权限'
+ else reason='SSH 采集需要 OpenSSH 客户端、TGEEK 专用私钥及已核对的 known_hosts'end
+ os.remove(dir..'/table')
+end
+sample.target={id=c.id,address=c.address,kind=c.kind,state=sample.valid and 'readable'or 'unavailable',reason=sample.valid and (sample.truncated and '当前客户端表部分可读' or '当前客户端表本轮可读')or reason}
+write(cache,sample);write(dir..'/sample',sample);os.remove(dir..'/config')
+)and login.token
+     if login.code==0 and token then
+      local devices=http('/cgi-bin/luci/;stok='..token..'/api/misystem/devicelist?mlo=1')
+      sample=ap.xiaomi(devices,init,now,c.address);loginOk=sample.valid
+     end
+    end
+   else reason='缺少 sha1sum / sha256sum，无法完成小米只读登录'end
+  end
+  if not loginOk and reason=='本轮未取得当前客户端表'then reason='小米本机 API 登录或设备表读取失败；核对型号、固件与管理密码'end
+  os.remove(dir..'/hashin')
  elseif vendor=='asus'then
   local ua='User-Agent: asusrouter-Android-DUTUtil-1.0.0.201';local encoded=base64(c.username..':'..c.password):gsub('+','%%2B'):gsub('/','%%2F'):gsub('=','%%3D')
   local login=http('/login.cgi',{ua,'Content-Type: application/x-www-form-urlencoded'},'login_authorization='..encoded)
