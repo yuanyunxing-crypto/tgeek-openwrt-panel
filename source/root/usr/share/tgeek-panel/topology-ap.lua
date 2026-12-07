@@ -31,7 +31,7 @@ end
 function M.asus(nodes,clients,at,current)
  local out={nodes={},clients={},at=at,source='ASUS 本机只读客户端表',experimental=true};local ids={}
  for _,d in ipairs(obj(obj(nodes).get_cfg_clientlist))do d=obj(d);local m=mac(d.mac)
-  if m and #out.nodes<16 then local n={id=m,mac=m,name=txt(d.alias),addresses=ip(d.ip)and {d.ip}or {},online=d.online=='1'or d.online==1,source=out.source};ids[m]=n;out.nodes[#out.nodes+1]=n end
+  if m and #out.nodes<16 then local n={id=m,mac=m,name=txt(d.alias)~=''and txt(d.alias)or txt(d.ui_model_name)~=''and txt(d.ui_model_name)or txt(d.model_name),model=txt(d.ui_model_name)~=''and txt(d.ui_model_name)or txt(d.model_name),firmware=txt(d.fwver),level=txt(d.level),addresses=ip(d.ip)and {d.ip}or {},online=d.online=='1'or d.online==1,source=out.source};ids[m]=n;out.nodes[#out.nodes+1]=n end
  end
  -- get_allclientlist is the per-node station snapshot, not the historical name list.
  if type(obj(clients).get_allclientlist)=='table'then out.valid=true end
@@ -77,14 +77,24 @@ function M.merge(out,snapshots,contains)
   end end
   for _,a in ipairs(s.nodes)do
    local n,p=ids[a.id],ids[a.parent]
-   if n and p and n~=p then
+   if n then
+    -- The vendor's current node table is direct online evidence. Promote a
+    -- matching discovered AP even when the base topology only knew its MAC/IP.
+    n.state='sampled'
+    n.info.ap_online=true;n.info.ap_online_at=s.at
+    n.info.ap_model=txt(a.model);n.info.ap_firmware=txt(a.firmware)
+    n.info.mesh_level=txt(a.level)
+    if a.name~=''then n.label=a.name end
+    -- For Ethernet mesh, a unique live switch FDB port is stronger than a
+    -- vendor parent guess. This works even when the vendor API omits parent ID.
     local port=map[n.info.switch_port] or (n.info.local_port and map['if:'..n.info.local_port])
-    if not a.wireless and port then
+    if not a.wireless and port and port.kind=='switch_port' then
      n.parent=port.id;n.link='learned'
-     n.evidence='AP 管理记录报告有线上联；动态 MAC 转发表定位端口下游'
-    else
+     n.info.backhaul=nil
+     n.evidence='AP 当前在线；交换机动态 MAC 转发表将 AP 管理 MAC 唯一定位到此端口（有线 Mesh）'
+    elseif p and n~=p then
      n.parent=p.id;n.link=a.wireless and 'wireless'or 'membership'
-     n.evidence=txt(a.backhaul_evidence);n.info.backhaul=true
+     n.evidence=txt(a.backhaul_evidence);n.info.backhaul=a.wireless and true or nil
     end
    end
   end
