@@ -382,7 +382,7 @@ function clientCardAddress(node){
   ||addresses.find(address=>address.includes(':')&&!/^fe80:/i.test(address))||addresses[0]||'';
 }
 const cardWidth=112,cardHeight=68,cardTop=26;
-function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false,columnizeLan=false){
+function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false){
  const nodes=projectNodes(input,logicalView),map=new Map(nodes.map(n=>[n.id,n])),keep=new Set(['router']);
  const attachedPorts=new Set(nodes.flatMap(n=>records(n.info.local_attachments).map(a=>a.switch_port)));
  const q=query.trim().toLowerCase(),suppressed=new Set(),unlocated=new Set(),idlePorts=new Set();
@@ -432,15 +432,14 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  }
  const root=map.get('router');
  count(root);
- function measure(n,budget,allowExpand=true,column=false){
+ function measure(n,budget,allowExpand=true){
   const source=children.get(n.id)||[];
   if(!source.length)return {n,rows:[],width:pitch,height:cardHeight};
   const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
   const bareRouter=logicalView&&n===root&&n.kind==='router'&&
    source.some(child=>child.info.role==='uplink'||child.kind==='docker_service'||child.kind==='tunnel');
-  const lanChild=columnizeLan&&logicalView&&(n===root||n.kind==='vm_router')
-   ?source.find(child=>child.info.role!=='uplink'&&(child.info.role==='access'||arr(child.logical).includes('lan'))&&children.has(child.id)):null;
-  const wideLan=lanChild&&source.length>1?lanChild:null;
+  const wideLan=logicalView&&(n.kind==='vm_router'||bareRouter)&&source.length>1
+   ?source.find(child=>child.info.role!=='uplink'&&arr(child.logical).includes('lan')&&children.has(child.id)):null;
   // The guest shares the host's tree, but gets the full canvas width
   // below the other host branches in fullscreen.
   const fullRowGuest=fullscreen&&logicalView&&n.kind==='hypervisor'&&source.length>1
@@ -450,7 +449,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const height=rows=>rows.reduce((sum,row)=>sum+row.height,0)+Math.max(0,rows.length-1)*rowGap;
   function pack(items,width){
    const largest=Math.max(...items.map(child=>weights.get(child.id)));
-   const share=!column&&logicalView&&(bareRouter||['vm_router','hypervisor'].includes(n.kind))&&width>=items.length*pitch;
+   const share=logicalView&&(bareRouter||['vm_router','hypervisor'].includes(n.kind))&&width>=items.length*pitch;
    let budgets;
    if(share){
     const slots=Math.floor(width/pitch)-items.length;
@@ -466,13 +465,11 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
     const switchBranch=item.kind==='switch'||item.info.manual_icon==='switch';
     const terminals=switchBranch?(children.get(item.id)||[]).filter(kid=>!children.has(kid.id)).length:0;
     const leafWidth=terminals>1?terminals*pitch+gutter:0;
-    const itemColumn=columnizeLan&&(column||item===wideLan||item.info.role==='access'||arr(item.logical).includes('lan'));
-    return measure(item,itemColumn?pitch:Math.min(width,Math.max(pitch,suggested,leafWidth)),allowExpand,itemColumn);
+    return measure(item,Math.min(width,Math.max(pitch,suggested,leafWidth)),allowExpand);
    });
    const localBranch=n.kind==='switch'||n.kind==='wifi'||n.info.manual_icon==='switch'||n.info.role==='access';
    const mustWrap=boxes.reduce((sum,box)=>sum+box.width,0)>width;
    if(localBranch&&mustWrap)boxes.sort((a,b)=>Number(a.rows.length>0)-Number(b.rows.length>0));
-   if(columnizeLan&&column)return boxes.map(child=>({kids:[child],width:child.width,height:child.height}));
    const rows=[];
    for(const child of boxes){
     let row;
@@ -488,7 +485,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    }
    // A branch can initially receive a narrow weight-based budget even
    // when neighbouring branches leave room unused on its row.
-   if(allowExpand&&!column)for(const row of rows){
+   if(allowExpand)for(const row of rows){
     for(const [i,child]of row.kids.entries()){
      const spare=width-row.width;
      if(spare<gutter||!child.wrap||
@@ -504,7 +501,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   }
   let rows=pack(bareRouter?source:peers,limit);
   if(wideLan){
-   const branch=measure(wideLan,limit,allowExpand,columnizeLan);
+   const branch=measure(wideLan,limit,allowExpand);
    if(!bareRouter)rows.push({kids:[branch],width:branch.width,height:branch.height});
    // Prefer a shorter side-by-side view when there is room for a wide LAN
    // and the other branches fit next to it in a single row.
@@ -554,11 +551,11 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
 // Fit the arrangement to the viewport at native card size. Use scrolling
 // if the viewport is too small to display the resulting layout.
 function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,fullscreen=false){
- const w=Math.max(1,width-22),h=Math.max(180,height-18),columnizeLan=fullscreen||h>=w;
+ const w=Math.max(1,width-22),h=Math.max(180,height-18);
  let best;
  for(const factor of [1.45,1.3,1.15,1,.92,.84,.76,.68]){
   const budget=Math.max(212,w*factor);
-  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView,fullscreen,columnizeLan);
+  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView,fullscreen);
   const overflow=Math.max(0,layout.width-w);
   const unused=Math.max(0,w-layout.width);
   const score=(overflow?10000+overflow*4:0)+layout.height+Math.max(0,layout.height-h)*.35+unused*.5;
@@ -974,9 +971,9 @@ return baseclass.extend({
     ?previewLayout(...args,window.innerWidth,window.innerHeight,!!this.fullscreenShell):adaptiveLayout(...args,!!this.fullscreenShell);
    this.layout=choice.layout;this.layoutWidth=choice.budget;
    if(!this.fullscreenShell)this.zoom=choice.zoom;
-   else this.zoom=1;
+   else if(this.autoFit)this.zoom=Math.max(.5,Math.min(.7,(size.width-22)/this.layout.width,(size.height-18)/this.layout.height));
    if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
-  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell||this.sharedDesktopLayout(),!!this.fullscreenShell||(this.viewport.clientHeight||0)>=(this.viewport.clientWidth||Infinity));
+  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell||this.sharedDesktopLayout());
   this.paint();if(autoFit){this.viewport.scrollLeft=0;this.viewport.scrollTop=0;}else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
   if(!this.layout.map.has(this.selected)){this.selected='router';this.closeNodePopup();}this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};
@@ -1028,9 +1025,7 @@ return baseclass.extend({
   this.viewport.replaceChildren(E('div',{class:'tgeek-nettop-surface',style:(embedded?'position:absolute;left:0;top:0;':'')+'width:'+Math.max(w,rw)+'px;height:'+Math.max(h,rh)+'px'},[drawing]));
  },
  fit(){
-  if(!this.data)return;
-  if(this.fullscreenShell){this.autoFit=false;this.zoom=1;this.draw(true);return;}
-  this.autoFit=true;this.draw(true);
+  if(!this.data)return;this.autoFit=true;this.draw(true);
  },
  scale(delta){
   if(!this.layout)return;
