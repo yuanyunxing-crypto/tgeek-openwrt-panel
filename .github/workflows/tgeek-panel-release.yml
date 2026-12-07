@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.62
+name: Build and publish TGEEK Panel 1.9.63
 
 on:
   push:
@@ -22,9 +22,10 @@ jobs:
         run: |
           mkdir -p dist
           docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work/source alpine:edge sh -ec '
-            apk add --no-cache apk-tools tar
+            apk add --no-cache apk-tools tar lua5.1
+            find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.62-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.63-1_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -33,22 +34,22 @@ jobs:
             tar -xOf "$ipk" ./control.tar.gz | gzip -t
             tar -xOf "$ipk" ./data.tar.gz | gzip -t
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.62-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.63-r1.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.62-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.63-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.62-1_all.ipk luci-app-tgeek-panel-1.9.62-r1.apk TGEEK-Panel-1.9.62-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.63-1_all.ipk luci-app-tgeek-panel-1.9.63-r1.apk TGEEK-Panel-1.9.63-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.62 \
+          gh release create v1.9.63 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.62" \
-            --notes "Restores all topology collection, normalization and rendering files to the known-good v1.9.55 baseline with conservative evidence/history and Xiaomi read-only collection corrections; retains corrected OpenWrt 24.10 gzip-tar IPK packaging." \
-            dist/luci-app-tgeek-panel_1.9.62-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.62-r1.apk \
-            dist/TGEEK-Panel-1.9.62-Source.tar.gz \
+            --title "TGEEK Panel 1.9.63" \
+            --notes "Restores all topology collection, normalization and rendering files to the known-good v1.9.55 baseline with remaining 1.9.55 SNMP/switch collectors restored, Lua 5.1 syntax validation, evidence/history fixes and Xiaomi read-only collection; retains corrected OpenWrt 24.10 gzip-tar IPK packaging." \
+            dist/luci-app-tgeek-panel_1.9.63-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.63-r1.apk \
+            dist/TGEEK-Panel-1.9.63-Source.tar.gz \
             dist/SHA256SUMS
