@@ -32,7 +32,7 @@ for job in "$work"/web-switch-[0-3]; do
                 *) state=offline; code=0 ;;
             esac
         fi
-        printf '{"status":"%s","http_status":%s}\\n' "$state" "$code" > "$job/probe"
+        printf '{"status":"%s","http_status":%s}\n' "$state" "$code" > "$job/probe"
     ) &
 done
 for job in "$work"/switch-[0-3]; do
