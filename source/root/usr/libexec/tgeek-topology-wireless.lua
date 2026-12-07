@@ -38,7 +38,7 @@ local function management_probe(address)
  if not private4(address)then return false end
  local scheme=c.https and 'https://'or 'http://'
  local target=scheme..address..':'..c.port..'/'
- local p=io.popen('timeout 2 curl -q --silent --connect-timeout 1 --max-time 1 --output /dev/null --write-out \'%{http_code}\' --noproxy \'*\' '..shell(target)..' 2>/dev/null')
+ local p=io.popen("timeout 2 curl -q --silent --connect-timeout 1 --max-time 1 --output /dev/null --write-out '%{http_code}' --noproxy '*' "..shell(target).." 2>/dev/null")
  local code=p and tonumber(p:read(16)or '')or nil;if p then p:close()end
  return code and code>=100 and code<600 and true or false
 end
