@@ -10,7 +10,7 @@ function M.normalize(c)
  if address~=string.format('%d.%d.%d.%d',a,b,d,e)then return nil,'管理地址请使用不含前导零的点分十进制 IPv4'end
  local kind=c.kind or ((c.vendor=='asus'or c.vendor=='linksys'or c.vendor=='auto')and 'http')
  if kind~='http'and kind~='snmp'and kind~='ssh'and kind~='omada'then return nil,'不支持的只读连接方式'end
- local vendor=c.vendor or 'auto';if kind=='http'and vendor~='auto'and vendor~='asus'and vendor~='linksys'then return nil,'本机 API 仅支持自动、华硕或领势'end
+ local vendor=c.vendor or 'auto';if kind=='http'and vendor~='auto'and vendor~='asus'and vendor~='linksys'and vendor~='xiaomi'then return nil,'本机 API 仅支持自动、华硕、领势或小米'end
  local https=kind=='omada'or c.https==true;local port=tonumber(c.port)or(kind=='omada'and 8043 or kind=='snmp'and 161 or kind=='ssh'and 22 or https and 443 or 80)
  if port%1~=0 or port<1 or port>65535 then return nil,'端口无效'end
  local n={address=address,kind=kind,vendor=vendor,port=port,https=https,enabled=c.enabled~=false}
