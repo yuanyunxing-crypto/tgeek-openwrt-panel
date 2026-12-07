@@ -1,16 +1,16 @@
 # TGEEK OpenWrt Panel
 
-当前发布 **1.9.58**，OpenWrt 24/IPK 与 OpenWrt 25/APK 共用源码。
+当前发布 **1.9.59**，OpenWrt 24/IPK 与 OpenWrt 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.58 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.58/luci-app-tgeek-panel_1.9.58-1_all.ipk) |
-| OpenWrt 25 | [1.9.58 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.58/luci-app-tgeek-panel-1.9.58-r1.apk) |
-| 源码包 | [1.9.58 Source](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.58/TGEEK-Panel-1.9.58-Source.tar.gz) |
+| OpenWrt 24 | [1.9.59 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.59/luci-app-tgeek-panel_1.9.59-1_all.ipk) |
+| OpenWrt 25 | [1.9.59 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.59/luci-app-tgeek-panel-1.9.59-r1.apk) |
+| 源码包 | [1.9.59 Source](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.59/TGEEK-Panel-1.9.59-Source.tar.gz) |
 
-[安装、上传与在线拉取](TGEEK-Panel-1.9.58-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [1.9.58 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.58/SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[安装、上传与在线拉取](TGEEK-Panel-1.9.59-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [1.9.59 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.59/SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-1.9.58 保留 1.9.52 的布局基线；ASUS 客户端表在线标记只作为待确认信息，离线终端保留最后确认的有线/Wi-Fi 父节点，包括 AP 待定位分组。新的可信关联或动态端口证据出现后才更新历史链路。拓扑读取超过 20 秒会解除刷新锁。修正 IPK 构建：使用 GNU tar 与标准 ar 容器，并校验包内结构，避免生成空包。
+1.9.59 保留 1.9.52 的布局基线；ASUS 客户端表在线标记只作为待确认信息，离线终端保留最后确认的有线/Wi-Fi 父节点，包括 AP 待定位分组。新的可信关联或动态端口证据出现后才更新历史链路。拓扑读取超过 20 秒会解除刷新锁。修正 IPK 构建：使用 GNU tar 与标准 ar 容器，并校验包内结构，避免生成空包。
 
 1.9.51 新增 TP-Link Omada 只读接入，扩展 H3C 和锐捷无线终端识别，并在交换机详情显示本轮 SNMP 读取结果。
 

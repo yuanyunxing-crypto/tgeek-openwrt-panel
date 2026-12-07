@@ -1,7 +1,7 @@
 #!/bin/sh
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
 rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*.json
-echo 'TGEEK Panel 1.9.58-r1 installed.'
+echo 'TGEEK Panel 1.9.59-r1 installed.'
 echo 'Automatic topology is integrated into the main panel; optional SNMP targets stay local.'
 echo 'Open Wireless identification in the topology card to connect a local Mesh/AC read-only source.'
 echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.' 
