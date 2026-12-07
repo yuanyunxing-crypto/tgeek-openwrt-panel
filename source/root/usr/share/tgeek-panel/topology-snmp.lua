@@ -118,16 +118,9 @@ function M.decode(meta,t)
  s.available=s.name~=''or next(s.ports)~=nil
  return s
 end
-function M.decode_web(meta,now,probe)
+function M.decode_web(meta,now)
  local sw=M.decode(meta,{})
  sw.web=true
- sw.web_url=meta.web_url
- sw.web_probe_status=type(probe)=='table'and probe.status or nil
- if type(probe)=='table'and (probe.status=='online'or probe.status=='offline')then
-  sw.web_reachable=probe.status=='online'
-  sw.web_http_status=tonumber(probe.http_status)
-  sw.web_probe_at=now
- end
  sw.sampled_at=meta.web_at
  if now<meta.web_at or now-meta.web_at>=86400 then return sw end
  for line in meta.web_fdb:gmatch('[^\n]+')do
@@ -170,8 +163,7 @@ function M.merge(out,switches)
  end end;for m in pairs(duplicated)do routerMac[m]=nil end
  for i,s in ipairs(switches)do
   s.id='switch:'..s.address;s.portids={}
-  local state=s.web and s.web_reachable==true and 'web_online' or s.web and s.web_reachable==false and 'web_offline' or s.available and 'sampled' or 'unavailable'
-  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=state,link='reachability',evidence=s.web and (s.web_reachable==true and 'Web 管理页返回 HTTP 响应；上联位置待识别' or s.web_reachable==false and 'Web 管理页本轮未响应；上联位置待识别' or 'Web 管理目标；上联位置待识别') or '只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,web_url=s.web and s.web_url or nil,web_reachable=s.web_reachable,web_http_status=s.web_http_status,web_probe_at=s.web_probe_at,sources={s.web and (s.web_reachable and 'Web 探测响应' or s.available and 'Web MAC 表快照' or 'Web 管理目标') or s.available and 'SNMP' or '配置目标'},sampled_at=s.sampled_at or out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac,port_diagnostics=not s.web and s.diagnostics or nil,read_capabilities=s.read_capabilities}})
+  local n=add({id=s.id,parent='router',kind='switch',label=s.label~=''and s.label or s.name~=''and s.name or s.address,state=s.available and 'sampled'or 'unavailable',link='reachability',evidence=s.web and 'Web 管理目标；上联位置待识别'or '只读 SNMP 管理目标；上联位置待识别',info={addresses={s.address},model=s.description,mac=s.mac,sources={s.available and (s.web and 'Web MAC 表快照'or 'SNMP')or '配置目标'},sampled_at=s.sampled_at or out.sampled_at,management_interface=s.management_interface,management_ifindex=s.management_ifindex,management_iftype=s.management_iftype,chassis_id=s.mac,port_diagnostics=not s.web and s.diagnostics or nil,read_capabilities=s.read_capabilities}})
   if not s.web and s.diagnostics and s.diagnostics.mapped_bridge_ports<s.diagnostics.bridge_ports then out.warnings[#out.warnings+1]='交换机 '..s.address..' 只读端口诊断：bridgePort→ifIndex 映射 '..s.diagnostics.mapped_bridge_ports..'/'..s.diagnostics.bridge_ports..'；缺失时按交换机桥端口关联 MAC/VLAN，不把桥端口编号当作机箱物理口号。'end
   s.management_interfaces={}
   for _,c in ipairs(out.nodes)do if c.kind=='client'then

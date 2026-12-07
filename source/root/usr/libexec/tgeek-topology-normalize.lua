@@ -45,21 +45,12 @@ for i=0,3 do
  end
 end
 local config=dofile('/usr/share/tgeek-panel/switch-config.lua')
-local webIndex=0
 for _,entry in ipairs(config.read() or {})do
  local target=config.normalize(entry)
  if target and target.enabled and target.version=='web' and #switches<4 then
-  local probe=parse('web-switch-'..webIndex..'/probe',1024)
-  local sw=snmp.decode_web(target,s.at,probe)
+  local sw=snmp.decode_web(target,s.at)
   switches[#switches+1]=sw
-  if sw.web_reachable==true and not sw.available then
-   result.warnings[#result.warnings+1]='交换机 '..target.address..' 的 Web 管理页有响应，但没有可用的端口/MAC 表资料；在线状态与端口读取能力分开判断。'
-  elseif sw.web_reachable==false then
-   result.warnings[#result.warnings+1]='交换机 '..target.address..' 的 Web 管理页本轮未响应；这只表示当前 Web 探测失败，不足以证明设备掉电。'
-  elseif not sw.available then
-   result.warnings[#result.warnings+1]='交换机 '..target.address..' 的 Web MAC 表快照为空或超过 24 小时；当前在线状态未确认。'
-  end
-  webIndex=webIndex+1
+  if not sw.available then result.warnings[#result.warnings+1]='交换机 '..target.address..' 的 Web MAC 表为空或已超过 24 小时。'end
  end
 end
 if #switches>0 then result=snmp.merge(result,switches)end

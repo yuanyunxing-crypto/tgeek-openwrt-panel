@@ -27,20 +27,11 @@ function M.merge(out,contains)
  return out
 end
 -- Reuse the preceding snapshot until fresh link evidence replaces a remembered path.
-local function observedParent(n,map,now)
+local function observedParent(n,map)
  local parent=map[n.parent]
  if not parent or n.info.web_fdb_at or n.info.medium_conflict then return end
- -- A current switch/local FDB attachment is a wired observation even when
- -- no separate medium timestamp is supplied. Web table snapshots are excluded above.
- if n.link=='learned'and(n.info.local_port or n.info.switch_port)then
-  return n.info.connection_medium=='wired'and 'wired'or nil,true
- end
- local seen=n.info.association_at or n.info.medium_at
- local fresh=type(seen)=='number'and seen<=now and now-seen<=90
- if not fresh then return end
- if n.link=='wireless' and n.info.connection_medium=='wireless'and
-  (parent.kind=='wifi'or parent.kind=='group'and parent.info.medium_group)then return 'wireless' end
- if n.info.connection_medium=='wired'and parent.kind=='group'and parent.info.medium_group then return 'wired' end
+ if n.link=='wireless' and parent.kind=='wifi' then return 'wireless' end
+ if n.link=='learned' then return n.info.connection_medium=='wired' and 'wired' or nil,true end
 end
 function M.remember(out,previous)
  if type(previous)~='table' or type(previous.sampled_at)~='number' or previous.sampled_at>out.sampled_at then return out end
@@ -83,30 +74,21 @@ function M.remember(out,previous)
  for _,last in ipairs(list(previous.nodes))do
   if type(last)=='table'and last.kind=='client'and type(last.info)=='table'and last.info.mac and not infra[last.info.mac]then
    local n=devices[last.info.mac]
-   local oldMedium,oldLearned=observedParent(last,old,previous.sampled_at)
+   local oldMedium,oldLearned=observedParent(last,old)
    local observedAt=last.info.association_at or last.info.medium_at
    if type(observedAt)~='number' or observedAt>previous.sampled_at then observedAt=previous.sampled_at end
    local at=last.info.last_attachment_at or ((oldMedium or oldLearned)and observedAt)
-   local medium=last.info.last_attachment_medium or oldMedium or(oldLearned and 'wired')
+   local medium=last.info.last_attachment_medium or oldMedium
    local newMedium,newLearned
-   if n then newMedium,newLearned=observedParent(n,current,out.sampled_at)end
+   if n then newMedium,newLearned=observedParent(n,current)end
    -- A wireless client is also learned by the LAN bridge behind its AP.
    -- Require current, independent activity as well as wired port evidence
    -- before letting an AP report and a remaining FDB entry move that client.
    local confirmed=newMedium or newLearned
    if confirmed and medium=='wireless' and newMedium~='wireless'then
-    confirmed=(newMedium=='wired'or newLearned==true)and
-     (n.state=='recent'or n.info.local_port or n.info.switch_port)
-   end
-   if confirmed then
-    local confirmedMedium=newMedium or(newLearned and 'wired')
-    if confirmedMedium then
-     n.info.last_attachment_at=n.info.association_at or n.info.medium_at or out.sampled_at
-     n.info.last_attachment_medium=confirmedMedium
-     n.info.last_attachment_sources=list(n.info.medium_sources)
-     if #n.info.last_attachment_sources==0 then n.info.last_attachment_sources=list(n.info.sources)end
-     if #n.info.last_attachment_sources==0 and n.evidence then n.info.last_attachment_sources={n.evidence}end
-    end
+    local seen=n.info.medium_at
+    confirmed=newMedium=='wired' and n.state=='recent' and type(seen)=='number'
+     and seen>at and seen<=out.sampled_at and out.sampled_at-seen<=90
    end
    if type(at)=='number' and at<=out.sampled_at and not confirmed and (n or count<96)then
     local id=n and n.id or last.id

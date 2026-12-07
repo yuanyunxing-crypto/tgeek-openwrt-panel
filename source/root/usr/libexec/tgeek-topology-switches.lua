@@ -19,15 +19,3 @@ for _,entry in ipairs(rows)do
   count=count+1
  elseif not n then write(dir..'/switch-error','交换机配置有无效地址或认证参数')end
 end
-
--- Web management endpoints are probed independently from the optional MAC-table snapshot.
-local webCount=0
-for _,entry in ipairs(rows)do
- local n=cfg.normalize(entry)
- if n and n.enabled and n.version=='web' and webCount<4 then
-  local job=dir..'/web-switch-'..webCount
-  os.execute("mkdir -m 700 '"..job.."'")
-  write(job..'/url',n.web_url)
-  webCount=webCount+1
- end
-end
