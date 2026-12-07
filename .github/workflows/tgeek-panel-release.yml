@@ -1,0 +1,46 @@
+name: Build and publish TGEEK Panel
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'source/**'
+      - 'README.md'
+      - 'TGEEK-Panel-*-Install.md'
+      - '.github/workflows/tgeek-panel-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build IPK and APK in Alpine
+        run: |
+          mkdir -p dist
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work/source alpine:edge sh -ec '
+            apk add --no-cache apk-tools
+            sh build-ipk.sh /work/dist
+            sh build.sh
+            cp luci-app-tgeek-panel-1.9.56-r1.apk /work/dist/
+          '
+      - name: Package source and checksums
+        run: |
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.56-Source.tar.gz source
+          cd dist
+          sha256sum luci-app-tgeek-panel_1.9.56-1_all.ipk luci-app-tgeek-panel-1.9.56-r1.apk TGEEK-Panel-1.9.56-Source.tar.gz > SHA256SUMS
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.9.56 \
+            --target "$GITHUB_SHA" \
+            --title "TGEEK Panel 1.9.56" \
+            --notes "ASUS AiMesh online-state fix; Xiaomi MiWiFi, Ruijie AC and H3C AC AP discovery; wired Mesh backhaul via switch FDB." \
+            dist/luci-app-tgeek-panel_1.9.56-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.56-r1.apk \
+            dist/TGEEK-Panel-1.9.56-Source.tar.gz \
+            dist/SHA256SUMS
