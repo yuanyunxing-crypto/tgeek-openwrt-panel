@@ -1,17 +1,17 @@
 # TGEEK OpenWrt Panel
 
-当前发布 **1.9.53**，OpenWrt 24/IPK 与 OpenWrt 25/APK 共用源码。
+当前发布 **1.9.54**，OpenWrt 24/IPK 与 OpenWrt 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.53 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.53/luci-app-tgeek-panel_1.9.53-1_all.ipk) |
-| OpenWrt 25 | [1.9.53 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.53/luci-app-tgeek-panel-1.9.53-r1.apk) |
-| 源码包 | [1.9.53 Source](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.53/TGEEK-Panel-1.9.53-Source.tar.gz) |
+| OpenWrt 24 | [1.9.54 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.54/luci-app-tgeek-panel_1.9.54-1_all.ipk) |
+| OpenWrt 25 | [1.9.54 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.54/luci-app-tgeek-panel-1.9.54-r1.apk) |
+| 源码包 | [1.9.54 Source](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.54/TGEEK-Panel-1.9.54-Source.tar.gz) |
 
-[安装、上传与在线拉取](TGEEK-Panel-1.9.53-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [1.9.53 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.53/SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[安装、上传与在线拉取](TGEEK-Panel-1.9.54-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [1.9.54 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.54/SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-1.9.53 调整拓扑纵向排列与离线终端链路记忆。
-1.9.52 开始先显示本机拓扑，再补充 AP、交换机和 PVE 资料。1.9.53 延续分阶段采集，终端保留最后一次确认的上级链路，直到新的有效证据出现。
+1.9.54 恢复 1.9.52 的拓扑排列方式，并保留离线终端最后确认的上级链路记忆。
+1.9.52 开始先显示本机拓扑，再补充 AP、交换机和 PVE 资料。1.9.54 延续分阶段采集，终端保留最后一次确认的上级链路，直到新的有效接入证据出现。
 
 1.9.51 新增 TP-Link Omada 只读接入，扩展 H3C 和锐捷无线识别，并在交换机详情显示本轮 SNMP 读取结果。
 
@@ -41,7 +41,7 @@
 
 终端标注可选交换机与无线 AP，并显示对应图标。已识别的有线终端按 MAC 转发表挂到对应交换机或本机 LAN 端口下。已知接入 Mesh 节点但具体网口待定位的有线终端单独分组。
 
-全屏默认收起工具和说明。1.9.53 全屏固定 100% 显示，内容超出视口时可滚动；高窗口下 LAN 节点优先纵向排列。普通视图和全屏均缩小节点卡片和行距。终端卡片优先显示 IPv4，标题与地址相同时只显示一次。全屏点击设备可在弹窗查看详情，并按 MAC 保存终端名称、图标和摄像头标记。
+全屏默认收起工具和说明。1.9.54 的拓扑排列与缩放恢复为 1.9.52 的布局行为，避免 LAN 子树被强制排成单列。终端卡片优先显示 IPv4，标题与地址相同时只显示一次。全屏点击设备可在弹窗查看详情，并按 MAC 保存终端名称、图标和摄像头标记。
 
 读取 OpenWrt 的 DHCP 静态绑定。没有动态租约时仍可按配置显示终端，缺少在线证据时标为「静态绑定 · 在线未确认」。无线状态仍由关联证据决定。补齐独立运行的 OAF 6 回归测试依赖。
 
