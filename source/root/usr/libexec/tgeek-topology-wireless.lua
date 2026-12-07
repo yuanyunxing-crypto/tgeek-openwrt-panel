@@ -54,12 +54,11 @@ if c.kind=='http'then
  elseif vendor=='xiaomi'then
   local init=http('/cgi-bin/luci/api/xqsystem/init_info')
   local page=http('/cgi-bin/luci/web',{},nil,true)
-  local key=type(page)=='string'and page:match("key%s*:%s*'([^']+)'")
-  local deviceId=type(page)=='string'and page:match("deviceId%s*=%s*'([^']+)'")
+  local key=type(page)=='string'and (page:match("k%s*e%s*y%s*:%s*'([^']+)'")or page:match("key%s*:%s*'([^']+)'"))
+  local deviceId=type(page)=='string'and (page:match("d%s*e%s*v%s*i%s*c%s*e%s*I%s*d%s*=%s*'([^']+)'")or page:match("deviceId%s*=%s*'([^']+)'"))
   local loginOk=false
   if init.code==0 and type(key)=='string'and #key<=256 and type(deviceId)=='string'and #deviceId<=64 then
-   local hashCommand=init.newEncryptMode==1 or init.newEncryptMode=='1'and 'sha256sum'or 'sha1sum'
-   if hashCommand==true then hashCommand='sha256sum'end
+   local hashCommand=(init.newEncryptMode==1 or init.newEncryptMode=='1')and 'sha256sum'or 'sha1sum'
    if os.execute('command -v '..hashCommand..' >/dev/null 2>&1')==0 then
     local nonce='0_'..deviceId..'_'..tostring(now)..'_'..tostring(now%9973)
     local function digest(value)
@@ -131,7 +130,8 @@ write(cache,sample);write(dir..'/sample',sample);os.remove(dir..'/config')
 )and login.token
      if login.code==0 and token then
       local devices=http('/cgi-bin/luci/;stok='..token..'/api/misystem/devicelist?mlo=1')
-      sample=ap.xiaomi(devices,init,now,c.address);loginOk=sample.valid
+      local status=http('/cgi-bin/luci/;stok='..token..'/api/misystem/status')
+      sample=ap.xiaomi(devices,init,now,c.address,status);loginOk=sample.valid
      end
     end
    else reason='缺少 sha1sum / sha256sum，无法完成小米只读登录'end
