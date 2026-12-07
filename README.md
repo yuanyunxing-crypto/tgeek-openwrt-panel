@@ -1,19 +1,19 @@
 # TGEEK OpenWrt Panel
 
-当前发布 **1.9.55**，OpenWrt 24/IPK 与 OpenWrt 25/APK 共用源码。
+当前发布 **1.9.56**，OpenWrt 24/IPK 与 OpenWrt 25/APK 共用源码。
 
 | 环境 | 下载 |
 |---|---|
-| OpenWrt 24 | [1.9.55 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.55/luci-app-tgeek-panel_1.9.55-1_all.ipk) |
-| OpenWrt 25 | [1.9.55 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.55/luci-app-tgeek-panel-1.9.55-r1.apk) |
-| 源码包 | [1.9.55 Source](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.55/TGEEK-Panel-1.9.55-Source.tar.gz) |
+| OpenWrt 24 | [1.9.56 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.56/luci-app-tgeek-panel_1.9.56-1_all.ipk) |
+| OpenWrt 25 | [1.9.56 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.56/luci-app-tgeek-panel-1.9.56-r1.apk) |
+| 源码包 | [1.9.56 Source](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.56/TGEEK-Panel-1.9.56-Source.tar.gz) |
 
-[安装、上传与在线拉取](TGEEK-Panel-1.9.55-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [1.9.55 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.55/SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
+[安装、上传与在线拉取](TGEEK-Panel-1.9.56-Install.md) · [无线识别与边界](TGEEK-WiFi-Identification-Plan.md) · [PVE 安装与升级](TGEEK-PVE-1.4.2-Install.md) · [1.9.56 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.56/SHA256SUMS) · [面板源码](source) · [PVE 源码](pve-source) · [测试范围](source/tests/TOPOLOGY-RESULTS.md)
 
-1.9.55 恢复 1.9.52 的拓扑排列方式，并保留离线终端最后确认的上级链路记忆。
-1.9.52 开始先显示本机拓扑，再补充 AP、交换机和 PVE 资料。1.9.55 延续分阶段采集，终端保留最后一次确认的上级链路，直到新的有效接入证据出现。
+1.9.56 修复 ASUS AiMesh 在线节点仍显示灰色的问题，增加小米 MiWiFi、锐捷 AC、H3C AC 的当前 AP 状态采集。AP 管理 MAC 能在交换机动态转发表唯一定位时，Mesh 节点按有线回程挂到对应端口；不会把有线回程误判成无线 Mesh。
+1.9.52 开始先显示本机拓扑，再补充 AP、交换机和 PVE 资料。1.9.56 延续分阶段采集，终端保留最后一次确认的上级链路，直到新的有效接入证据出现。
 
-1.9.51 新增 TP-Link Omada 只读接入，扩展 H3C 和锐捷无线识别，并在交换机详情显示本轮 SNMP 读取结果。
+1.9.51 新增 TP-Link Omada 只读接入，扩展 H3C 和锐捷无线终端识别，并在交换机详情显示本轮 SNMP 读取结果。
 
 确认无线接入的终端显示「Wi-Fi」。沿用历史无线链路时显示「Wi-Fi · 上次」。
 
@@ -53,7 +53,7 @@
 
 保留已实现的无线识别：每台终端显示 Wi-Fi / 有线 / 待辨，详情保留来源、采样时间、AP 待定位和无线回程区别。当前无线关联 MAC 足以确认无线身份，不再要求先找到具体 AP。只有 FDB、ARP、DHCP 或同网段关系时保留待辨，不伪装为无线。
 
-原拓扑卡片新增“无线识别”窗口，无新增二级菜单。一次接入主 Mesh/AC 的本机管理地址和既有授权后，按限时、缓存自动读取 ASUS/Linksys API、H3C 只读无线关联表或锐捷/H3C 固定 SSH 查询；无需填写型号或手工摆层级。各产品/固件接口不统一，首次授权不可省略，未宣称全部品牌实机兼容。转发表继续决定可确认的交换机端口和下游，真实 AP 关联优先。
+原拓扑卡片新增“无线识别”窗口，无新增二级菜单。一次接入主 Mesh/AC 的本机管理地址和既有授权后，按限时、缓存读取 ASUS/Linksys/Xiaomi 本机 API、Ruijie AC AP 汇总，以及 H3C AC AP 状态/地址表；型号与固件接口仍需实际兼容。无线识别不会猜测 Mesh 回程。各产品/固件接口不统一，首次授权不可省略，未宣称全部品牌实机兼容。转发表继续决定可确认的交换机端口和下游，真实 AP 关联优先。
 
 PVE 沿用宿主采集器 1.4.2：修正 AF_NETLINK 限制并提供 sysfs 降级；面板保留当前配置、UUID/MAC 唯一匹配与过期诊断。PVE 场景需要宿主资料可读，单纯检测到 virtio 网卡不会虚构其他 VM 的链路。
 
