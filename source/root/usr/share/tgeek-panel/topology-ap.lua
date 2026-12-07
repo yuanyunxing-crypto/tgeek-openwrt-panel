@@ -47,7 +47,7 @@ function M.xiaomi(devices,info,at,address,status)
   if m and d.isap~=1 and d.isap~='1' and (d.online==1 or d.online=='1') and #out.clients<192 and (medium==0 or medium==1 or medium==2 or medium==3)then
    local address;for _,entry in ipairs(obj(d.ip))do entry=obj(entry);if (entry.active==1 or entry.active=='1')and ip(entry.ip)then address=entry.ip;break end end
    if not address then for _,entry in ipairs(obj(d.ip))do entry=obj(entry);if ip(entry.ip)then address=entry.ip;break end end end
-   out.clients[#out.clients+1]={mac=m,address=address,name=txt(d.name)~=''and txt(d.name)or txt(d.oname),wireless=medium~=0,source=out.source}
+   out.clients[#out.clients+1]={mac=m,parent=root,address=address,name=txt(d.name)~=''and txt(d.name)or txt(d.oname),wireless=medium~=0,source=out.source}
   end
  end
  return out
@@ -123,7 +123,7 @@ function M.merge(out,snapshots,contains)
   local existing=macs[m]or {};if count==1 and #existing<=1 then
    local n=existing[1];if not n then local c=one.client;n=add({id='client:'..m,kind='client',label=c.name~=''and c.name or c.address or m,state='associated',info={mac=m,addresses=c.address and {c.address}or {},sources={c.source},remote_only=true}})end
    if n and one.parent.kind=='wifi' then one.parent.state='sampled';one.parent.info.asus_pending=nil end
-   if n and n.kind=='client'and n.link~='wireless'then n.parent=one.parent.id;n.link=one.client.wireless and 'wireless'or 'learned';n.state=one.client.wireless and 'associated'or 'sampled';n.evidence=one.client.source..' 当前连接记录，MAC 与父节点唯一对应';n.info.ap_association=true;n.info.association_at=one.at;n.info.band=one.client.band end
+   if n and n.kind=='client'and n.link~='wireless'then n.parent=one.parent.id;n.link=one.client.wireless and 'wireless'or 'learned';n.state=one.client.wireless and 'associated'or 'sampled';n.evidence=one.client.source..' 当前连接记录，MAC 与父节点唯一对应';n.info.ap_association=true;n.info.association_at=one.at;n.info.medium_at=one.at;n.info.connection_medium=one.client.wireless and 'wireless'or 'wired';n.info.medium_sources={one.client.source};n.info.band=one.client.band end
   elseif #existing==1 then existing[1].info.ap_ambiguous=true end
  end
  for m,row in pairs(pending)do
