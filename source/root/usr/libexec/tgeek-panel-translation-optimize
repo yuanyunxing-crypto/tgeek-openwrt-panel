@@ -8,7 +8,7 @@ controller=''
 for candidate in /usr/share/ucode/luci/controller/admin/index.uc /usr/lib/ucode/luci/controller/admin/index.uc; do
     if [ -f "$candidate" ]; then controller=$candidate; break; fi
 done
-[ -n "$controller" ] || { echo 'LuCI ucode admin controller not found; skipping.' >&2; exit 1; }
+[ -n "$controller" ] || { echo 'LuCI ucode admin controller not found.' >&2; exit 1; }
 
 backup=/etc/tgeek-panel/luci-admin-index.uc.1.9.90.orig
 marker='/* TGEEK-PANEL-1.9.90-TRANSLATION-FAST */'
@@ -24,9 +24,9 @@ if [ "$mode" = install ]; then
     mkdir -p /etc/tgeek-panel
     [ -f "$backup" ] || cp -p "$controller" "$backup"
     if ! awk -v marker="$marker" '
-        BEGIN { state=0; count=0 }
+        BEGIN { state=0; count=0; q=sprintf("%c", 39) }
         {
-            if (state == 0 && index($0, "http.write('''window.TR={''');")) {
+            if (state == 0 && index($0, "window.TR={")) {
                 print "\t\t" marker
                 print "\t\tconst tgeek_translations = {};"
                 state=1; count++; next
@@ -35,8 +35,8 @@ if [ "$mode" = install ]; then
                 print "\t\tget_translations((key, val) => { tgeek_translations[sprintf(\"%08x\", key)] = val; });"
                 state=2; count++; next
             }
-            if (state == 2 && index($0, "http.write('''};''');")) {
-                print "\t\thttp.write('''window.TR=''' + json(tgeek_translations) + ''';''');"
+            if (state == 2 && index($0, "http.write(") && index($0, "};")) {
+                print "\t\thttp.write(" q "window.TR=" q " + json(tgeek_translations) + " q ";" q ");"
                 state=0; count++; next
             }
             print
@@ -52,21 +52,21 @@ else
         exit 0
     fi
     if ! awk -v marker="$marker" '
-        BEGIN { state=0; count=0 }
+        BEGIN { state=0; count=0; q=sprintf("%c", 39) }
         {
             if (state == 0 && index($0, marker)) {
-                print "\t\thttp.write('''window.TR={''');"
+                print "\t\thttp.write(" q "window.TR={" q ");"
                 state=1; count++; next
             }
             if (state == 1 && index($0, "const tgeek_translations = {};")) {
                 state=0; next
             }
             if (index($0, "get_translations((key, val) => { tgeek_translations[sprintf(")) {
-                print "\t\tget_translations((key, val) => http.write(sprintf('''\"%08x\":%J,''', key, val)));"
+                print "\t\tget_translations((key, val) => http.write(sprintf(" q "\"%08x\":%J," q ", key, val)));"
                 count++; next
             }
-            if (index($0, "http.write('''window.TR=''' + json(tgeek_translations) + ''';''');")) {
-                print "\t\thttp.write('''};''');"
+            if (index($0, "json(tgeek_translations)")) {
+                print "\t\thttp.write(" q "};" q ");"
                 count++; next
             }
             print
