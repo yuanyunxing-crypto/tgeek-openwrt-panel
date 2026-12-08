@@ -45,6 +45,8 @@ case "${1:-}" in
                     }
                 }
                 close(previous)
+                sample_elapsed=0
+                if (stamp!="" && now>stamp && now-stamp<=90) sample_elapsed=now-stamp
                 printf "S\t%s\t%s\n", epoch, now > next_state
             }
             {
@@ -75,6 +77,8 @@ case "${1:-}" in
                 sent=owner[source]!="" ? first : second
                 if (stamp!="" && now>stamp && now-stamp<=90 && oldmac[key]==mac &&
                     received+0>=oldrx[key]+0 && sent+0>=oldtx[key]+0) {
+                    delta_rx[mac]+=received-oldrx[key]
+                    delta_tx[mac]+=sent-oldtx[key]
                     rx[mac]+=received-oldrx[key]
                     tx[mac]+=sent-oldtx[key]
                 }
@@ -89,8 +93,11 @@ case "${1:-}" in
                     total_devices++
                     if (total_devices > 256) { overflow=1; break }
                     printf "D\t%s\t%.0f\t%.0f\t%.0f\n", mac, rx[mac], tx[mac], last_seen[mac] > next_state
-                    if (mac in present)
+                    if (mac in present) {
                         printf "TGEEK_DEVICE_BYTES\t%s\t%.0f\t%.0f\n", mac, rx[mac], tx[mac]
+                        if (sample_elapsed>0)
+                            printf "TGEEK_DEVICE_RATE\t%s\t%.0f\t%.0f\t%.2f\n", mac, delta_rx[mac], delta_tx[mac], sample_elapsed
+                    }
                 }
                 if (overflow) exit 12
                 if (close(next_state)!=0) exit 1
