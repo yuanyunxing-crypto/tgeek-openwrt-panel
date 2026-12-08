@@ -108,17 +108,22 @@ function M.merge(out,snapshots,contains)
  for _,s in ipairs(obj(snapshots))do s=obj(s);if type(s.at)=='number'and out.sampled_at>=s.at and out.sampled_at-s.at<=90 and (#obj(s.nodes)>0 or #obj(s.pending_clients)>0) then
   readable=readable+1;local ids={}
   if s.controller_online then
-   local r=map.router;if not r then for _,candidate in ipairs(out.nodes)do if candidate.kind=='router'then r=candidate;break end end end
-   if r then r.state='sampled';r.evidence='领势控制器本轮 JNAP 登录成功';r.info.linksys_controller={source='领势 JNAP 登录成功',at=s.at}end
+   local target_ap,target_count=nil,0
+   if type(s.controller_address)=='string' then
+    for _,candidate in ipairs(out.nodes)do if candidate.kind=='wifi' then
+     for _,address in ipairs(obj(candidate.info.addresses))do if address==s.controller_address then target_ap=candidate;target_count=target_count+1;break end end
+    end end
+   end
+   if target_count==1 then
+    target_ap.state='sampled';target_ap.evidence='领势 JNAP 本轮登录成功，管理地址唯一对应此 AP';target_ap.info.linksys_controller={source='领势 JNAP 登录成功',at=s.at}
+   elseif target_count==0 then
+    local r=map.router;if not r then for _,candidate in ipairs(out.nodes)do if candidate.kind=='router'then r=candidate;break end end end
+    if r then r.state='sampled';r.evidence='领势控制器本轮 JNAP 登录成功';r.info.linksys_controller={source='领势 JNAP 登录成功',at=s.at}end
+   end
   end
   if type(s.pending_clients)=='table' then for _,hint in ipairs(s.pending_clients)do local m=mac(hint.mac);if m then pending[m]={hint=hint,at=s.at,source=hint.source or s.source}end end end
   for _,a in ipairs(s.nodes)do if a.discovered or a.online or a.hint_online then
-   local id=txt(a.id);local matches={}
-   if a.controller then
-    local r=map.router
-    if not r then for _,candidate in ipairs(out.nodes)do if candidate.kind=='router'then r=candidate;break end end end
-    if r then matches[r.id]=r end
-   end
+   local id=txt(a.id);local matches={};local ambiguous_controller=false
    local aliases={};for _,value in ipairs(obj(a.macs))do local m=mac(value);if m then aliases[m]=true end end
    if mac(a.mac)then aliases[mac(a.mac)]=true end
    for _,n in ipairs(out.nodes)do if n.kind=='client'or n.kind=='network_device'or n.kind=='wifi'then
@@ -127,8 +132,28 @@ function M.merge(out,snapshots,contains)
     for _,x in ipairs(obj(n.info.addresses))do for _,y in ipairs(obj(a.addresses))do if x==y then found=true end end end
     if found then matches[n.id]=n end
    end end
+   if a.controller then
+    local target_ap,target_count=nil,0
+    if type(s.controller_address)=='string' then
+     for _,n in ipairs(out.nodes)do if n.kind=='wifi' then
+      local exact=false;for _,address in ipairs(obj(n.info.addresses))do if address==s.controller_address then exact=true;break end end
+      if exact then target_ap=n;target_count=target_count+1 end
+     end end
+    end
+    if target_count==1 then
+     matches={[target_ap.id]=target_ap}
+    else
+     local wifi,wifi_count=nil,0
+     for _,n in pairs(matches)do if n.kind=='wifi'then wifi=n;wifi_count=wifi_count+1 end end
+     if wifi_count==1 then matches={[wifi.id]=wifi}
+     elseif wifi_count==0 and target_count==0 then
+      local r=map.router;if not r then for _,candidate in ipairs(out.nodes)do if candidate.kind=='router'then r=candidate;break end end end
+      if r then matches[r.id]=r end
+     elseif wifi_count>1 or target_count>1 then matches={};ambiguous_controller=true end
+    end
+   end
    local candidate,count=nil,0;for _,n in pairs(matches)do candidate=n;count=count+1 end
-   if count<=1 then
+   if count<=1 and not ambiguous_controller then
     local n=candidate
     if not n and a.discovered then
      local parent='router'
@@ -140,13 +165,13 @@ function M.merge(out,snapshots,contains)
      n=add({id='ap:linksys:'..key,parent=parent,kind='wifi',label=a.name~=''and a.name or 'Linksys Mesh 节点',state='unknown',link='membership',evidence='领势当前节点记录；尚无在线证据',info={mac=mac(a.mac),addresses=obj(a.addresses),sources={s.source}}})
     end
     if n then
-     if a.controller then
+     if a.controller and n.kind=='router' then
       n.info.linksys_controller={source='领势 JNAP 登录成功',at=s.at};n.evidence='领势控制器本轮 JNAP 登录成功';ids[id]=n
      else
       if n.kind~='router'then n.kind='wifi'end
       n.info.ap_source=s.source;n.info.experimental=true;n.info.sampled_at=s.at
       if a.name~=''then n.label=a.name end
-      local active=a.online or a.backhaul_current or a.management_reachable or a.child_association
+      local active=a.online or a.backhaul_current or a.management_reachable or a.child_association or a.controller
       for _,known in ipairs(out.nodes)do if known.id~=n.id and mac(a.mac)and known.info.mac==mac(a.mac)and(known.state=='recent'or known.state=='neighbor'or known.state=='local'or known.state=='up'or known.state=='sampled'or known.state=='associated')then active=true end end
       if active and n.kind~='router'then n.state='sampled';n.info.ap_evidence=a.management_reachable and 'Mesh 节点管理地址定向探测有响应'or a.backhaul_current and '领势本轮回程记录'or a.child_association and '新鲜终端关联映射到此节点'or a.online and '领势本轮节点连接记录'or n.evidence end
       if a.hint_online and not active then n.state='asus_unverified';n.info.asus_pending={source='ASUS 节点在线标记待确认',at=s.at}end
