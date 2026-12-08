@@ -139,6 +139,6 @@ if mkdir "$request_lock" 2>/dev/null; then
     (
         "$0" --scan "${1:-}" "${2:-}" >/dev/null 2>&1 </dev/null
         rm -rf "$request_lock"
-    ) &
+    ) >/dev/null 2>&1 </dev/null &
 fi
 exit 0
