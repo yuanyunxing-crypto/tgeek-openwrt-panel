@@ -1,0 +1,144 @@
+#!/bin/sh
+# Bounded, demand-started conntrack sampler for TGEEK Panel.
+# The dashboard can call this on every fast refresh: it only reads a small cached
+# report and schedules a detached scan no more often than every 25 seconds.
+set -u
+export LC_ALL=C
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+flow_dir=/var/run/tgeek-panel-flows
+report=$flow_dir/report
+request_lock=$flow_dir/.request-lock
+last_request=$flow_dir/last-request
+
+case "${1:-}" in
+    --scan)
+        local_addresses=${2:-}
+        lan_neighbors=${3:-}
+        umask 077
+        mkdir -p "$flow_dir" || exit 1
+        scan_dir=$flow_dir/.scan.$$
+        mkdir "$scan_dir" || exit 1
+        trap 'rm -rf "$scan_dir"' EXIT HUP INT TERM
+        read -r flow_time _ < /proc/uptime || exit 1
+        timeout -s TERM 8 awk -F '\t' -v addresses="$local_addresses" -v neighbors="$lan_neighbors" \
+            -v previous="$flow_dir/state" -v next_state="$scan_dir/state" -v now="$flow_time" '
+            BEGIN {
+                n=split(addresses, addr, /[[:space:]]+/)
+                for (i=1;i<=n;i++) localip[addr[i]]=1
+                n=split(neighbors, lines, /\n/)
+                for (i=1;i<=n;i++) {
+                    split(lines[i], fields, /\t/)
+                    ip=fields[3]; mac=fields[2]
+                    if (ip=="") continue
+                    if ((ip in owner) && owner[ip]!=mac) owner[ip]=""
+                    else owner[ip]=mac
+                    present[mac]=1
+                }
+                epoch=now
+                while ((getline < previous)>0) {
+                    if ($1=="S") { epoch=$2; stamp=$3 }
+                    if ($1=="F") { oldmac[$2]=$3; oldrx[$2]=$4; oldtx[$2]=$5 }
+                    if ($1=="D" && ($2 in present || ($5 ~ /^[0-9.]+$/ && now >= $5 && now-$5 <= 86400))) {
+                        rx[$2]=$3+0; tx[$2]=$4+0; last_seen[$2]=($2 in present) ? now : $5
+                        tracked[$2]=1
+                    }
+                }
+                close(previous)
+                printf "S\t%s\t%s\n", epoch, now > next_state
+            }
+            {
+                n=split($0, parts, /[[:space:]]+/)
+                count=0; source=""; reply=""; key=""; first=""; second=""
+                for (i=1;i<=n;i++) {
+                    field=parts[i]
+                    if (field ~ /^src=/) {
+                        count++
+                        if (count==1) source=substr(field,5)
+                        if (count==2) reply=substr(field,5)
+                    }
+                    if (field ~ /^(src|dst|sport|dport|id|type|code|zone)=/) key=key "|" field
+                    if (field ~ /^bytes=/ && count==1) first=substr(field,7)
+                    if (field ~ /^bytes=/ && count==2) second=substr(field,7)
+                }
+                flow_count++
+                if (flow_count > 100000) { overflow=1; exit 12 }
+                if (count!=2 || (source in localip) || (reply in localip) ||
+                    (owner[source]!="" && owner[reply]!="") ||
+                    first !~ /^[0-9]+$/ || second !~ /^[0-9]+$/) next
+                mac=owner[source]!="" ? owner[source] : owner[reply]
+                if (mac=="") next
+                key=parts[3] key
+                if (key in seen) next
+                seen[key]=1
+                received=owner[source]!="" ? second : first
+                sent=owner[source]!="" ? first : second
+                if (stamp!="" && now>stamp && now-stamp<=30 && oldmac[key]==mac &&
+                    received+0>=oldrx[key]+0 && sent+0>=oldtx[key]+0) {
+                    rx[mac]+=received-oldrx[key]
+                    tx[mac]+=sent-oldtx[key]
+                }
+                printf "F\t%s\t%s\t%s\t%s\n", key, mac, received, sent > next_state
+            }
+            END {
+                if (overflow) exit 12
+                printf "TGEEK_DEVICE_SAMPLE\t%s\t%s\n", epoch, now
+                printf "TGEEK_DEVICE_STATUS\tcomplete\t%d\n", flow_count
+                for (mac in present) { tracked[mac]=1; last_seen[mac]=now }
+                for (mac in tracked) {
+                    total_devices++
+                    if (total_devices > 256) { overflow=1; break }
+                    printf "D\t%s\t%.0f\t%.0f\t%.0f\n", mac, rx[mac], tx[mac], last_seen[mac] > next_state
+                    if (mac in present)
+                        printf "TGEEK_DEVICE_BYTES\t%s\t%.0f\t%.0f\n", mac, rx[mac], tx[mac]
+                }
+                if (overflow) exit 12
+                if (close(next_state)!=0) exit 1
+            }' /proc/net/nf_conntrack > "$scan_dir/report" || exit 1
+        [ "$(wc -c < "$scan_dir/report")" -le 49152 ] || exit 1
+        [ "$(wc -c < "$scan_dir/state")" -le 8388608 ] || exit 1
+        mv -f "$scan_dir/state" "$flow_dir/state" || exit 1
+        mv -f "$scan_dir/report" "$report" || exit 1
+        rmdir "$scan_dir" 2>/dev/null || :
+        trap - EXIT HUP INT TERM
+        exit 0
+        ;;
+esac
+
+# Read the previous complete snapshot immediately; scans never block the UI RPC.
+if [ -r "$report" ]; then
+    cat "$report"
+else
+    printf 'TGEEK_DEVICE_UNAVAILABLE\n'
+fi
+
+[ "$(cat /proc/sys/net/netfilter/nf_conntrack_acct 2>/dev/null)" = 1 ] || exit 0
+[ -r /proc/net/nf_conntrack ] || exit 0
+now=$(date +%s 2>/dev/null) || exit 0
+if [ -d "$request_lock" ]; then
+    started=
+    [ -r "$request_lock/time" ] && read -r started < "$request_lock/time"
+    case "$started" in ''|*[!0-9]*) ;; *)
+        [ "$now" -ge "$started" ] || started=$now
+        if [ $((now - started)) -gt 20 ]; then rm -rf "$request_lock"; fi
+        ;;
+    esac
+fi
+last=0
+[ -r "$last_request" ] && read -r last < "$last_request"
+case "$last" in ''|*[!0-9]*) last=0 ;; esac
+[ "$now" -ge "$last" ] || last=0
+[ $((now - last)) -ge 25 ] || exit 0
+
+umask 077
+mkdir -p "$flow_dir" || exit 0
+if mkdir "$request_lock" 2>/dev/null; then
+    printf '%s\n' "$now" > "$request_lock/time"
+    tmp=$flow_dir/.last-request.$$
+    printf '%s\n' "$now" > "$tmp" && mv -f "$tmp" "$last_request"
+    (
+        "$0" --scan "${1:-}" "${2:-}" >/dev/null 2>&1 </dev/null
+        rm -rf "$request_lock"
+    ) &
+fi
+exit 0
