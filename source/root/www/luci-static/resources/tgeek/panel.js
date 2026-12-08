@@ -390,6 +390,10 @@ function deviceRates(output, state) {
     if (!sample || !status || status[1] !== 'complete' || output.includes('TGEEK_DEVICE_UNAVAILABLE'))
         return { ready: false, elapsed: 0, rates, counters: state.counters };
     const epoch = sample[1], time = Number(sample[2]);
+    // Fast interface refreshes reuse the same device-flow frame. Keep its last
+    // calculated rates visible until a newer bounded conntrack snapshot arrives.
+    if (state.epoch === epoch && state.time === time)
+        return { ready: true, elapsed: state.elapsed || 0, rates: state.rates || rates, counters: state.counters };
     const elapsed = state.epoch === epoch && state.time !== null ? time - state.time : 0;
     for (const line of output.split('\n')) {
         if (!line.startsWith('TGEEK_DEVICE_BYTES\t')) continue;
@@ -404,6 +408,8 @@ function deviceRates(output, state) {
     state.epoch = epoch;
     state.time = time;
     state.counters = counters;
+    state.elapsed = elapsed;
+    state.rates = rates;
     return { ready: true, elapsed, rates, counters };
 }
 
@@ -986,7 +992,7 @@ return baseclass.extend({
 
     trafficHistory: {},
 
-    flowState: { epoch: null, time: null, counters: new Map(), totals: new Map() },
+    flowState: { epoch: null, time: null, counters: new Map(), totals: new Map(), rates: new Map(), elapsed: 0 },
 
 
 
