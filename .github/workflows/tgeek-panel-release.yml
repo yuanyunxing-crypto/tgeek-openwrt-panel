@@ -35,7 +35,7 @@ jobs:
             tar -xOf "$ipk" ./data.tar.gz | gzip -t
             data=/tmp/tgeek-panel-data.tar.gz
             tar -xOf "$ipk" ./data.tar.gz > "$data"
-            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect ./usr/libexec/tgeek-panel-flows ./usr/libexec/tgeek-panel-sensors ./usr/libexec/rpcd/tgeek.wireless; do
+            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect ./usr/libexec/tgeek-panel-flows ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-translation-optimize ./usr/libexec/rpcd/tgeek.wireless; do
               entry=$(tar -tvzf "$data" "$f")
               case "$entry" in -rwxr-xr-x*) ;; *) echo "Missing executable mode on $f"; exit 1 ;; esac
             done
@@ -52,6 +52,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view v1.9.90 >/dev/null 2>&1; then
+            gh release delete v1.9.90 --yes --cleanup-tag
+          fi
           gh release create v1.9.90 \
             --target "$GITHUB_SHA" \
             --title "TGEEK Panel 1.9.90" \

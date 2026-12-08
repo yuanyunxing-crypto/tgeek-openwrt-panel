@@ -1,8 +1,48 @@
 #!/bin/sh
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
-if [ -x /usr/libexec/tgeek-panel-translation-optimize ]; then
-    /usr/libexec/tgeek-panel-translation-optimize remove || echo 'LuCI translation patch could not be safely reverted; original backup is retained.'
+
+controller=''
+for candidate in /usr/share/ucode/luci/controller/admin/index.uc /usr/lib/ucode/luci/controller/admin/index.uc; do
+    if [ -f "$candidate" ]; then controller=$candidate; break; fi
+done
+marker='/* TGEEK-PANEL-1.9.90-TRANSLATION-FAST */'
+backup=/etc/tgeek-panel/luci-admin-index.uc.1.9.90.orig
+
+if [ -n "$controller" ] && grep -Fq "$marker" "$controller"; then
+    tmp="${controller}.tgeek-restore.$$"
+    trap 'rm -f "$tmp"' EXIT HUP INT TERM
+    if awk -v marker="$marker" '
+        BEGIN { state=0; count=0; q=sprintf("%c", 39) }
+        {
+            if (state == 0 && index($0, marker)) {
+                print "\t\thttp.write(" q "window.TR={" q ");"
+                state=1; count++; next
+            }
+            if (state == 1 && index($0, "const tgeek_translations = {};")) {
+                state=0; next
+            }
+            if (index($0, "get_translations((key, val) => { tgeek_translations[sprintf(")) {
+                print "\t\tget_translations((key, val) => http.write(sprintf(" q "\"%08x\":%J," q ", key, val)));"
+                count++; next
+            }
+            if (index($0, "json(tgeek_translations)")) {
+                print "\t\thttp.write(" q "};" q ");"
+                count++; next
+            }
+            print
+        }
+        END { if (state != 0 || count != 3) exit 2 }
+    ' "$controller" > "$tmp"; then
+        chmod 644 "$tmp"
+        mv "$tmp" "$controller"
+        rm -f "$backup"
+        [ ! -x /etc/init.d/uhttpd ] || /etc/init.d/uhttpd reload >/dev/null 2>&1 || true
+        echo 'LuCI translation patch safely reverted.'
+    else
+        echo 'LuCI controller changed; kept translation patch backup and did not overwrite the controller.'
+    fi
 fi
+
 echo 'TGEEK Panel removed. No network, PVE or application configuration was changed.'
 echo 'Run /etc/init.d/rpcd restart and refresh LuCI.'
 exit 0
