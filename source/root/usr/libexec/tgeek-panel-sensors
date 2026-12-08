@@ -77,7 +77,8 @@ case "${1:-}" in
         fi
 
         if [ -r "$sensor_snapshot" ]; then
-            cat "$sensor_snapshot"
+            # Older snapshots may embed stale flow rows; the live report below is authoritative.
+            sed '/^TGEEK_DEVICE_/d' "$sensor_snapshot"
             snapshot_time=$(sed -n 's/^TGEEK_TIME[[:space:]]*//p' "$sensor_snapshot" | head -n 1)
             if [ -n "$snapshot_time" ]; then
                 cache_age=$(awk -v n="$now" -v s="$snapshot_time" 'BEGIN {
@@ -85,6 +86,12 @@ case "${1:-}" in
                 }')
             else
                 cache_age=999999
+            fi
+            # Refresh terminal flow counters independently of the slower sensor snapshot.
+            if [ -x /usr/libexec/tgeek-panel-flows ]; then
+                local_addresses=$(ip -o addr show 2>/dev/null | awk '$3 == "inet" || $3 == "inet6" {sub(/\/.*/, "", $4); print $4}')
+                lan_neighbors=$(awk -F '\t' '$1=="TGEEK_NEIGH" {print}' "$sensor_snapshot")
+                /usr/libexec/tgeek-panel-flows "$local_addresses" "$lan_neighbors"
             fi
         else
             printf 'TGEEK_SENSOR_PENDING\nTGEEK_DEVICE_UNAVAILABLE\n'
@@ -340,14 +347,6 @@ for logical in $tgeek_all; do
     # Always resolve the real underlay, even if a VLAN itself reports 1000 Mbps.
     tgeek_physical_link "$dev" || :
 done
-
-local_addresses=$(ip -o addr show 2>/dev/null | awk '$3 == "inet" || $3 == "inet6" {sub(/\/.*/, "", $4); print $4}')
-# Per-device flow accounting runs from a cached report. This RPC only starts a
-# detached, bounded scan every 25 seconds; normal dashboard refreshes do not
-# synchronously walk the conntrack table.
-if [ -x /usr/libexec/tgeek-panel-flows ]; then
-    /usr/libexec/tgeek-panel-flows "$local_addresses" "$lan_neighbors"
-fi
 
 for path in /sys/class/net/*; do
     [ -e "$path/device" ] || continue
