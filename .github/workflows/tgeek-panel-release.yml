@@ -54,20 +54,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view v1.9.92 >/dev/null 2>&1; then
-            gh release upload v1.9.92 \\
-              dist/luci-app-tgeek-panel_1.9.92-1_all.ipk \\
-              dist/luci-app-tgeek-panel-1.9.92-r1.apk \\
-              dist/TGEEK-Panel-1.9.92-Source.tar.gz \\
-              dist/TGEEK-Panel-1.9.92-Install.md \\
+            gh release upload v1.9.92 \
+              dist/luci-app-tgeek-panel_1.9.92-1_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.92-r1.apk \
+              dist/TGEEK-Panel-1.9.92-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.92-Install.md \
               dist/SHA256SUMS --clobber
           else
-            gh release create v1.9.92 \\
-              --target "$GITHUB_SHA" \\
-              --title "TGEEK Panel 1.9.92" \\
-              --notes "修复 1.9.91 的 tgeek.scheduler 构造器错误；调度器现按 LuCI baseclass.extend 模块约定导出。保留页面内并发上限与错峰启动。仅更新面板；OAF、LuCI 系统菜单及全局翻译未修改。" \\
-              dist/luci-app-tgeek-panel_1.9.92-1_all.ipk \\
-              dist/luci-app-tgeek-panel-1.9.92-r1.apk \\
-              dist/TGEEK-Panel-1.9.92-Source.tar.gz \\
-              dist/TGEEK-Panel-1.9.92-Install.md \\
+            gh release create v1.9.92 \
+              --target "$GITHUB_SHA" \
+              --title "TGEEK Panel 1.9.92" \
+              --notes "修复 1.9.91 的 tgeek.scheduler 构造器错误；调度器现按 LuCI baseclass.extend 模块约定导出。保留页面内并发上限与错峰启动。仅更新面板；OAF、LuCI 系统菜单及全局翻译未修改。" \
+              dist/luci-app-tgeek-panel_1.9.92-1_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.92-r1.apk \
+              dist/TGEEK-Panel-1.9.92-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.92-Install.md \
               dist/SHA256SUMS
           fi
