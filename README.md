@@ -1,17 +1,31 @@
 # TGEEK OpenWrt Panel
 
-当前正式版 **1.9.89**，支持 OpenWrt 24.10（IPK）和 OpenWrt 25.x（APK）。
+## 当前建议版本：1.9.92
 
-| 内容 | 说明 |
-|---|---|
-| OpenWrt 24.10 | [下载 1.9.89 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.89/luci-app-tgeek-panel_1.9.89-1_all.ipk) |
-| OpenWrt 25.x | [下载 1.9.89 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.89/luci-app-tgeek-panel-1.9.89-r1.apk) |
-| Panel 安装说明 | [下载、校验与在线安装](TGEEK-Panel-1.9.89-Install.md) |
-| PVE 安装总览 | [Panel 与 PVE 采集器安装流程](TGEEK-PVE-Install.md) |
-| PVE Exporter 详细说明 | [TGEEK PVE Exporter 1.4.2](TGEEK-PVE-1.4.2-Install.md) |
+1.9.92 修复 1.9.91 的 LuCI 模块加载错误（`tgeek.scheduler factory yields invalid constructor`）。此修正版基于稳定版 1.9.89，只调整 TGEEK Panel 页面内的采集调度模块。
 
-1.9.89 修复局域网终端流量：逐终端 conntrack 扫描独立于 30 秒传感器快照，在快速面板请求中读取缓存报告并按连接表规模每 5–30 秒限时后台扫描。首次观测到的连接字节计入累计，已有连接用字节差计算速率；累计是路由器运行期间的 conntrack 估算值，短连接、硬件卸载和重启会影响完整性。接口流量仍每 5 秒读 sysfs，CPU/温度和 OAF 沿用 1.9.88。
+| 平台 | 安装包 | 安装方式 |
+|---|---|---|
+| OpenWrt 24.10 | [luci-app-tgeek-panel_1.9.92-1_all.ipk](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.92/luci-app-tgeek-panel_1.9.92-1_all.ipk) | `opkg install luci-app-tgeek-panel_1.9.92-1_all.ipk` |
+| OpenWrt 25.x | [luci-app-tgeek-panel-1.9.92-r1.apk](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.92/luci-app-tgeek-panel-1.9.92-r1.apk) | `apk add --allow-untrusted luci-app-tgeek-panel-1.9.92-r1.apk` |
 
-从 1.9.83–1.9.88 升级到 1.9.89 属正常版本升级。安装前建议备份面板配置。
+### 安装、校验与回滚
 
-[无线识别说明](TGEEK-WiFi-Identification-Plan.md) · [源码目录](source)
+- [1.9.92 完整安装说明](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.92/TGEEK-Panel-1.9.92-Install.md)
+- [SHA256SUMS 校验文件](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.92/SHA256SUMS)
+- 文档包含 OpenWrt 24/25 的在线安装命令及回滚到 1.9.89 的步骤。
+
+> **注意：不要安装 1.9.91。** 该版本调度器模块返回类型不符合 LuCI 构造器要求，会导致面板页面报错；请升级到 1.9.92。
+
+## 改动范围
+
+- 页面内采集并发最多 2 项，并错开拓扑和监控采集启动时间。
+- OAF API 与数据逻辑保持原样。
+- 不修改 LuCI 顶部系统菜单、系统全局翻译或其他插件。
+- 面板的中文界面资源仍随 Panel 提供；LuCI 全局 `zh-cn` 翻译接口的等待问题不由此版本处理。
+
+## 已知采集范围
+
+局域网终端累计流量依据 conntrack 可观测字节估算，受短连接、硬件流量卸载及路由重启影响，不作为计费数据。
+
+[源码目录](source) · [Release 页面](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.92)
