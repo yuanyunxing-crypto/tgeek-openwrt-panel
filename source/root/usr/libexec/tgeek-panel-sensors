@@ -1,14 +1,11 @@
 #!/bin/sh
-# TGEEK OpenWrt Panel full installation backend v1.3.7
+# TGEEK OpenWrt Panel bounded snapshot backend.
 export LC_ALL=C
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-# Fast interface counters for the 5-second rate display. No ubus, UCI,
-# neighbor, lease, sensor, or conntrack work runs in this mode.
-if [ "${1:-}" = "--rates" ]; then
-    [ "$#" -eq 1 ] || exit 2
-    read -r sample_time _ < /proc/uptime || exit 1
-    printf 'TGEEK_TIME\t%s\n' "$sample_time"
+tgeek_fast_counters() {
+    read -r rate_time _ < /proc/uptime || return 1
+    printf 'TGEEK_RATE_TIME\t%s\n' "$rate_time"
     count=0
     for path in /sys/class/net/*; do
         [ -r "$path/statistics/rx_bytes" ] && [ -r "$path/statistics/tx_bytes" ] || continue
@@ -21,8 +18,87 @@ if [ "${1:-}" = "--rates" ]; then
         count=$((count + 1))
         [ "$count" -lt 64 ] || break
     done
-    exit 0
-fi
+}
+
+sensor_cache=/var/run/tgeek-panel-sensors
+sensor_snapshot=$sensor_cache/snapshot
+sensor_lock=$sensor_cache/.collecting
+last_request=$sensor_cache/last-request
+
+case "${1:-}" in
+    --rates)
+        [ "$#" -eq 1 ] || exit 2
+        tgeek_fast_counters
+        exit $?
+        ;;
+    --collect)
+        shift
+        ;;
+    "")
+        umask 077
+        mkdir -p "$sensor_cache" || exit 1
+        read -r now _ < /proc/uptime || exit 1
+
+        # Reclaim only a collector lock that has exceeded the hard runtime.
+        if [ -d "$sensor_lock" ] && [ -r "$sensor_lock/time" ]; then
+            read -r started < "$sensor_lock/time"
+            case "$started" in
+                ''|*[!0-9.]* ) ;;
+                *) if awk -v n="$now" -v s="$started" 'BEGIN { exit !(n>=s && n-s>45) }'; then rm -rf "$sensor_lock"; fi ;;
+            esac
+        fi
+
+        due=0
+        if [ ! -s "$sensor_snapshot" ]; then
+            due=1
+        elif [ -r "$last_request" ]; then
+            read -r last < "$last_request"
+            case "$last" in
+                ''|*[!0-9.]* ) due=1 ;;
+                *) if awk -v n="$now" -v l="$last" 'BEGIN { exit !(n>=l && n-l>=30) }'; then due=1; fi ;;
+            esac
+        else
+            due=1
+        fi
+
+        if [ "$due" = 1 ] && mkdir "$sensor_lock" 2>/dev/null; then
+            printf '%s\n' "$now" > "$sensor_lock/time"
+            tmp=$sensor_cache/.snapshot.$$
+            printf '%s\n' "$now" > "$last_request"
+            (
+                if timeout -s TERM 25 "$0" --collect > "$tmp" 2>/dev/null &&
+                    grep -q '^TGEEK_TIME[[:space:]]' "$tmp" &&
+                    grep -q '^TGEEK_IF[[:space:]]' "$tmp" &&
+                    [ "$(wc -c < "$tmp")" -le 262144 ]; then
+                    mv -f "$tmp" "$sensor_snapshot"
+                fi
+                rm -f "$tmp"
+                rm -rf "$sensor_lock"
+            ) </dev/null >/dev/null 2>&1 &
+        fi
+
+        if [ -r "$sensor_snapshot" ]; then
+            cat "$sensor_snapshot"
+            snapshot_time=$(sed -n 's/^TGEEK_TIME[[:space:]]*//p' "$sensor_snapshot" | head -n 1)
+            if [ -n "$snapshot_time" ]; then
+                cache_age=$(awk -v n="$now" -v s="$snapshot_time" 'BEGIN {
+                    if (n>=s) printf "%.2f", n-s; else print 999999
+                }')
+            else
+                cache_age=999999
+            fi
+        else
+            printf 'TGEEK_SENSOR_PENDING\nTGEEK_DEVICE_UNAVAILABLE\n'
+            cache_age=999999
+        fi
+        printf 'TGEEK_CACHE_AGE\t%s\n' "$cache_age"
+        tgeek_fast_counters
+        exit 0
+        ;;
+    *)
+        exit 2
+        ;;
+esac
 [ "$#" -eq 0 ] || exit 2
 
 if command -v sensors >/dev/null 2>&1; then

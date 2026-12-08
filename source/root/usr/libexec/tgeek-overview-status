@@ -5,11 +5,21 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C
 nikki=false oaf=false mosdns=false oaf_legacy=false stats=null top=null
 [ ! -f /etc/init.d/nikki ] || nikki=true
-# OAF 6/7 and Lua/JS packaging place controllers in different locations.
-for path in /usr/lib/lua/luci/controller/appfilter.lua /usr/lib/lua/luci/controller/oaf_dashboard.lua /usr/lib/lua/luci/controller/oaf.lua /etc/init.d/appfilter /usr/bin/oafd /usr/share/luci/menu.d/luci-app-oaf.json; do
-    [ ! -f "$path" ] || oaf=true
+# Prefer positive OAF 7 controller markers before the shared OAF 6 entry point.
+oaf_modern=false
+for path in /usr/lib/lua/luci/controller/oaf_dashboard.lua /usr/lib/lua/luci/controller/oaf_app_record.lua /usr/lib/lua/luci/controller/oaf_app_filter.lua; do
+    [ ! -f "$path" ] || oaf_modern=true
 done
-[ -f /usr/lib/lua/luci/controller/appfilter.lua ] && [ ! -f /usr/lib/lua/luci/controller/oaf_app_record.lua ] && oaf_legacy=true
+if [ "$oaf_modern" = true ]; then
+    oaf=true
+elif [ -f /usr/lib/lua/luci/controller/appfilter.lua ]; then
+    oaf=true
+    oaf_legacy=true
+else
+    for path in /usr/lib/lua/luci/controller/oaf.lua /etc/init.d/appfilter /usr/bin/oafd /usr/share/luci/menu.d/luci-app-oaf.json; do
+        [ ! -f "$path" ] || oaf=true
+    done
+fi
 if [ "$(ubus -t 1 list luci.mosdns 2>/dev/null)" = luci.mosdns ]; then
     mosdns=true
     value=$(ubus -t 2 call luci.mosdns get_stats '{}' 2>/dev/null) || value=

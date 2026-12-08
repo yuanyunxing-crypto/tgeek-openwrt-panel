@@ -73,7 +73,7 @@ case "${1:-}" in
                 seen[key]=1
                 received=owner[source]!="" ? second : first
                 sent=owner[source]!="" ? first : second
-                if (stamp!="" && now>stamp && now-stamp<=30 && oldmac[key]==mac &&
+                if (stamp!="" && now>stamp && now-stamp<=90 && oldmac[key]==mac &&
                     received+0>=oldrx[key]+0 && sent+0>=oldtx[key]+0) {
                     rx[mac]+=received-oldrx[key]
                     tx[mac]+=sent-oldtx[key]
