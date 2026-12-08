@@ -95,3 +95,7 @@ sh build.sh
 ```
 
 生成包名分别为 `luci-app-tgeek-panel_1.9.66-7_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r7.apk`。
+
+## PVE 宿主机数据采集
+
+1.9.66-r7 面板与 PVE 宿主采集器分开安装：先在 OpenWrt 安装本页的 IPK/APK，再在 PVE 宿主机安装 **TGEEK PVE Exporter 1.4.2**。PVE 安装包、SHA-256、首次安装/升级、OpenWrt 地址与 Token 配置、诊断和回滚步骤见[ PVE 安装总览](TGEEK-PVE-Install.md)及[ PVE Exporter 1.4.2 详细说明](TGEEK-PVE-1.4.2-Install.md)。不要在 OpenWrt 虚拟机里运行 PVE 宿主机安装器。
