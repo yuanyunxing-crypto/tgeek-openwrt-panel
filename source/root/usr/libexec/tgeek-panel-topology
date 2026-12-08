@@ -37,7 +37,7 @@ if mkdir "$state/lock" 2>/dev/null; then
         trap '[ -z "$work" ] || rm -rf "$work"; rmdir "$state/lock" 2>/dev/null || :' EXIT
         trap 'exit 1' HUP INT TERM
         work=$(mktemp -d "$state/work.XXXXXX") || exit 1
-        if ! recent time 120 || [ ! -s "$state/sample" ]; then : > "$work/preview-needed"; fi
+        if [ "$force" = 1 ] || ! recent time 120 || [ ! -s "$state/sample" ]; then : > "$work/preview-needed"; fi
         [ ! -s "$state/sample" ] || head -c 196609 "$state/sample" > "$work/previous"
         if timeout 30 /usr/libexec/tgeek-topology-collect "$work" > "$work/result" 2>/dev/null &&
            [ -s "$work/result" ] && [ "$(wc -c < "$work/result")" -le 196608 ] &&
