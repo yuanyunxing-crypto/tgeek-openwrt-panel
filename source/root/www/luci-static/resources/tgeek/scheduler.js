@@ -1,5 +1,7 @@
 'use strict';
 
+'require baseclass';
+
 // Small page-local gate for Panel collectors. The key prevents repeated poll
 // ticks from queuing duplicate work; the global limit bounds cross-module load.
 const MAX_ACTIVE = 2;
@@ -50,4 +52,4 @@ function run(key, task, priority) {
     return promise;
 }
 
-return { run: run };
+return baseclass.extend({ run: run });
