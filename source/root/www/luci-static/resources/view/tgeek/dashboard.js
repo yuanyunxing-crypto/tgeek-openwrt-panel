@@ -4,6 +4,7 @@
 'require poll';
 'require tgeek.panel as panel';
 'require tgeek.topology as topology';
+'require tgeek.scheduler as scheduler';
 
 function capacity(bytes) {
     if (!(bytes > 0)) return '未提供';
@@ -321,7 +322,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
         const refreshDashboard = function() {
             if (busy || document.hidden || !root.isConnected) return Promise.resolve();
             busy = true;
-            return panel.load().then(result => {
+            return scheduler.run('sensors', () => panel.load(), 0).then(result => {
                 if (!root.isConnected) return;
                 const oldList=slot.querySelector('.tgeek-lan-list');
                 const listScroll=oldList?oldList.scrollTop:0;
