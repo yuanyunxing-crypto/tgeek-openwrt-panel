@@ -75,12 +75,23 @@ case "${1:-}" in
                 seen[key]=1
                 received=owner[source]!="" ? second : first
                 sent=owner[source]!="" ? first : second
-                if (stamp!="" && now>stamp && now-stamp<=90 && oldmac[key]==mac &&
-                    received+0>=oldrx[key]+0 && sent+0>=oldtx[key]+0) {
-                    delta_rx[mac]+=received-oldrx[key]
-                    delta_tx[mac]+=sent-oldtx[key]
-                    rx[mac]+=received-oldrx[key]
-                    tx[mac]+=sent-oldtx[key]
+                if (oldmac[key]==mac && received+0>=oldrx[key]+0 && sent+0>=oldtx[key]+0) {
+                    flow_rx=received-oldrx[key]
+                    flow_tx=sent-oldtx[key]
+                    rx[mac]+=flow_rx
+                    tx[mac]+=flow_tx
+                    if (sample_elapsed>0) {
+                        delta_rx[mac]+=flow_rx
+                        delta_tx[mac]+=flow_tx
+                    }
+                } else {
+                    # Seed cumulative totals on first observation or tuple/counter reset.
+                    rx[mac]+=received
+                    tx[mac]+=sent
+                    if (sample_elapsed>0) {
+                        delta_rx[mac]+=received
+                        delta_tx[mac]+=sent
+                    }
                 }
                 printf "F\t%s\t%s\t%s\t%s\n", key, mac, received, sent > next_state
             }
@@ -135,7 +146,18 @@ last=0
 [ -r "$last_request" ] && read -r last < "$last_request"
 case "$last" in ''|*[!0-9]*) last=0 ;; esac
 [ "$now" -ge "$last" ] || last=0
-[ $((now - last)) -ge 25 ] || exit 0
+conntrack_count=$(cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null)
+case "$conntrack_count" in ''|*[!0-9]*) conntrack_count=100000 ;; esac
+if [ "$conntrack_count" -le 5000 ]; then
+    scan_interval=5
+elif [ "$conntrack_count" -le 20000 ]; then
+    scan_interval=10
+elif [ "$conntrack_count" -le 50000 ]; then
+    scan_interval=20
+else
+    scan_interval=30
+fi
+[ $((now - last)) -ge "$scan_interval" ] || exit 0
 
 umask 077
 mkdir -p "$flow_dir" || exit 0
