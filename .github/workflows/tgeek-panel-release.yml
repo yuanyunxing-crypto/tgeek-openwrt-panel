@@ -55,7 +55,7 @@ jobs:
           gh release create v1.9.83 \
             --target "$GITHUB_SHA" \
             --title "TGEEK Panel 1.9.83" \
-            --notes "Volatile cache policy: topology and traffic samples remain under /var/run and are cleared at reboot. Runtime housekeeping runs every 10 minutes, expires topology snapshots older than 24 hours, removes optional wireless cache files and abandoned work directories older than 120 seconds, and keeps traffic state within the existing 24-hour stale-device retention and 8 MiB bound. Saved labels and access credentials remain in /etc/tgeek-panel. The previous full-topology display behavior remains." \\
+            --notes "Volatile cache policy: topology and traffic samples remain under /var/run and are cleared at reboot. Runtime housekeeping runs every 10 minutes, expires topology snapshots older than 24 hours, removes optional wireless cache files and abandoned work directories older than 120 seconds, and keeps traffic state within the existing 24-hour stale-device retention and 8 MiB bound. Saved labels and access credentials remain in /etc/tgeek-panel. The previous full-topology display behavior remains." \
             dist/luci-app-tgeek-panel_1.9.83-1_all.ipk \
             dist/luci-app-tgeek-panel-1.9.83-r1.apk \
             dist/TGEEK-Panel-1.9.83-Source.tar.gz \
