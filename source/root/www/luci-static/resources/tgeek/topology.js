@@ -2,6 +2,7 @@
 'require baseclass';
 'require fs';
 'require poll';
+'require tgeek.scheduler as scheduler';
 
 const arr=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
 const text=v=>typeof v==='string'?v.slice(0,240):'';
@@ -658,7 +659,7 @@ return baseclass.extend({
   this.details.addEventListener('toggle',()=>{if(this.details.open&&!document.hidden)this.refresh();});
   poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh().then(()=>this.internetEnabled?this.checkInternet():undefined);},60);
   this.message.textContent='正在读取本机网络…';this.viewport.replaceChildren(E('p',{},'正在读取本机网络…'));
-  if(!document.hidden)this.startup=this.refresh();
+  if(!document.hidden)this.startupTimer=setTimeout(()=>{if(this.root.isConnected&&!document.hidden)this.startup=this.refresh();},2500);
   return this.root;
  },
  setFullscreenTools(open){
@@ -916,7 +917,10 @@ return baseclass.extend({
   }catch(e){this.cameraError='摄像头标记保存失败 · '+text(e.message);}
   finally{this.cameraEditing=false;this.draw(false);}
  },
- async refresh(force=false){
+ refresh(force=false){
+  return scheduler.run('topology',()=>this.refreshNow(force),10);
+ },
+ async refreshNow(force=false){
   if(this.busy||(!force&&Date.now()-this.lastAttempt<(this.collecting?3500:30000)))return;
   this.busy=true;this.lastAttempt=Date.now();
   if(this.refreshButton){this.refreshButton.disabled=true;this.refreshButton.textContent='正在刷新…';}
