@@ -60,7 +60,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 .tgeek-disk-item{display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--background-color-medium, #f6f8fb);color:var(--text-color-highest, inherit);border-radius:7px;overflow-wrap:anywhere}
 .tgeek-disk-item small{color:var(--text-color-high, #64748b)}
 .tgeek-inventory-temperatures{border-top:1px solid var(--border-color-medium, #d5deeb);margin-top:10px;padding-top:8px}.tgeek-inventory-temperatures small{color:var(--text-color-high, #64748b)}.tgeek-inventory-temperatures h4{display:none}.tgeek-inventory-temperatures .tgeek-disk-row{display:flex;justify-content:space-between;gap:10px;margin:7px 0}.tgeek-inventory-temperatures p{margin:7px 0}
-@media(max-width:850px){.tgeek-dashboard .tgeek-inventory{grid-template-columns:1fr}body.tgeek-dashboard-page .container{width:auto;margin-left:8px;margin-right:8px;padding-left:8px;padding-right:8px}}
+@media(max-width:900px){.tgeek-dashboard .tgeek-inventory{grid-template-columns:1fr}body.tgeek-dashboard-page .container{width:auto;margin-left:8px;margin-right:8px;padding-left:8px;padding-right:8px}}
 
 /* Shared 24/25 compact dashboard presentation. */
 .tgeek-layout-compact .tgeek-inventory{padding:10px 12px!important;gap:12px!important;margin-bottom:8px!important}
@@ -192,7 +192,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 .tgeek-disk-item{display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--background-color-medium, #f6f8fb);color:var(--text-color-highest, inherit);border-radius:7px;overflow-wrap:anywhere}
 .tgeek-disk-item small{color:var(--text-color-high, #64748b)}
 .tgeek-inventory-temperatures{border-top:1px solid #d5deeb;margin-top:10px;padding-top:8px}.tgeek-inventory-temperatures small{color:var(--text-color-high, #64748b)}.tgeek-inventory-temperatures h4{display:none}.tgeek-inventory-temperatures .tgeek-disk-row{display:flex;justify-content:space-between;gap:10px;margin:7px 0}.tgeek-inventory-temperatures p{margin:7px 0}
-@media(max-width:850px){.tgeek-dashboard .tgeek-inventory{grid-template-columns:1fr}body.tgeek-dashboard-page .container{width:auto;margin-left:8px;margin-right:8px;padding-left:8px;padding-right:8px}}
+@media(max-width:900px){.tgeek-dashboard .tgeek-inventory{grid-template-columns:1fr}body.tgeek-dashboard-page .container{width:auto;margin-left:8px;margin-right:8px;padding-left:8px;padding-right:8px}}
 
 /* Shared 24/25 compact dashboard presentation. */
 .tgeek-layout-compact .tgeek-inventory{padding:10px 12px!important;gap:12px!important;margin-bottom:8px!important}
