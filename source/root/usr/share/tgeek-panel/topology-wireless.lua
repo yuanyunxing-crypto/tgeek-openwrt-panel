@@ -97,7 +97,12 @@ function M.merge(out,snapshots,diagnostics,contains)
   valid=valid+1;local parents={}
   for _,a in ipairs(list(s.nodes))do if a.online and mac(a.mac)then
    local aliases={};for _,m in ipairs(list(a.macs))do if mac(m)then aliases[mac(m)]=true end end;if mac(a.mac)then aliases[mac(a.mac)]=true end
-   local matches={};for _,n in ipairs(out.nodes)do if n.kind=='wifi'and (aliases[mac(n.info.mac)] or aliases[mac(n.id)])then matches[#matches+1]=n end end
+   local addressAliases={};for _,address in ipairs(list(a.addresses))do if type(address)=='string'and #address<=45 then addressAliases[address]=true end end
+   local matches={};for _,n in ipairs(out.nodes)do if n.kind=='wifi'then
+    local found=aliases[mac(n.info.mac)]or aliases[mac(n.id)]or false
+    if not found then for _,address in ipairs(list(n.info.addresses))do if addressAliases[address]then found=true;break end end end
+    if found then matches[#matches+1]=n end
+   end end
    if #matches==1 then
     parents[a.id]=matches[1].id
     if a.online then matches[1].state='associated';matches[1].evidence='领势当前 Mesh 节点连接记录或客户端关联证明在线' end

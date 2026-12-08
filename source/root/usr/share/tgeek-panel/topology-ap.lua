@@ -5,9 +5,15 @@ local function obj(v)return type(v)=='table'and v or {}end
 local function txt(v)return type(v)=='string'and(v:gsub('[%z\1-\31\127]',' ')):sub(1,96)or ''end
 local function mac(v)if type(v)=='string'and v:match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$')then return v:lower()end end
 local function ip(v)if type(v)=='string'and #v<=45 and v:match('^[%x.:]+$')then return v end end
+local function medium(v)
+ if type(v)~='string'then return end
+ v=v:lower():gsub('[%s_%-]','')
+ if v=='wireless'or v=='wifi'or v=='wlan'or v:find('802%.11')then return 'Wireless'end
+ if v=='wired'or v=='ethernet'or v=='lan'or v:find('802%.3')then return 'Wired'end
+end
 function M.linksys(devices,backhaul,at,address)
  devices=obj(devices);backhaul=obj(backhaul)
- local out={nodes={},clients={},at=at,source='Linksys 本机 JNAP',experimental=true};local ids={}
+ local out={nodes={},clients={},at=at,source='Linksys 本机 JNAP',experimental=true};local ids,controllerNode,controllerCount={},nil,0
  if devices.result~='OK'then return out end;out.valid=true;out.controller_online=true
  for _,d in ipairs(obj(obj(devices.output).devices))do
   if #out.nodes<16 and type(d)=='table'and type(d.nodeType)=='string'and type(d.deviceID)=='string'and #d.deviceID<=80 then
@@ -17,14 +23,15 @@ function M.linksys(devices,backhaul,at,address)
    local parents,wireless={},{}
    for _,c in ipairs(obj(d.connections))do c=obj(c);if type(c.parentDeviceID)=='string'and c.parentDeviceID~=''then
     local pid=txt(c.parentDeviceID);parents[pid]=true
-    for _,i in ipairs(obj(d.knownInterfaces))do i=obj(i);if i.macAddress==c.macAddress and i.interfaceType=='Wireless'then wireless[pid]=true end end
+    for _,i in ipairs(obj(d.knownInterfaces))do i=obj(i);if mac(i.macAddress)==mac(c.macAddress)and medium(i.interfaceType)=='Wireless'then wireless[pid]=true end end
    end end
    local parent,pc=nil,0;for pid in pairs(parents)do parent=pid;pc=pc+1 end
    local controller=false;for _,a in ipairs(addresses)do if address and a==address then controller=true end end
    local n={id=id,name=txt(d.friendlyName),mac=macs[1],macs=macs,addresses=addresses,online=#obj(d.connections)>0,discovered=true,controller=controller,parent=pc==1 and parent or nil,wireless=pc==1 and wireless[parent]or false,backhaul_evidence=pc==1 and '领势当前节点连接记录中的唯一 parentDeviceID'or nil,source=out.source}
-   ids[id]=n;out.nodes[#out.nodes+1]=n
+   ids[id]=n;if controller then controllerNode=id;controllerCount=controllerCount+1 end;out.nodes[#out.nodes+1]=n
   end
  end
+ if controllerCount~=1 then controllerNode=nil end
  if backhaul.result=='OK'then for _,b in ipairs(obj(obj(backhaul.output).backhaulDevices))do
   b=obj(b);local n=ids[txt(b.deviceUUID or b.deviceID)];local parent
   if n then
@@ -32,19 +39,20 @@ function M.linksys(devices,backhaul,at,address)
    if ip(b.parentIPAddress)then
     for _,p in ipairs(out.nodes)do for _,a in ipairs(p.addresses)do if a==b.parentIPAddress then if parent then parent=false;break else parent=p end end end end
    end
-   if parent and parent~=n then n.parent=parent.id;n.wireless=b.connectionType=='Wireless';n.backhaul_evidence='领势本轮 GetBackhaulInfo 回程记录；父节点管理地址唯一对应'end
+   if parent and parent~=n then n.parent=parent.id;n.wireless=medium(b.connectionType)=='Wireless';n.backhaul_evidence='领势本轮 GetBackhaulInfo 回程记录；父节点管理地址唯一对应'end
   end
  end end
  for _,d in ipairs(obj(obj(devices.output).devices))do if #out.clients<96 and type(d)=='table'and not d.nodeType then
-  local types={};for _,i in ipairs(obj(d.knownInterfaces))do i=obj(i);if mac(i.macAddress)then types[mac(i.macAddress)]=i.interfaceType end end
+  local types={};for _,i in ipairs(obj(d.knownInterfaces))do i=obj(i);if mac(i.macAddress)then types[mac(i.macAddress)]=medium(i.interfaceType) end end
   for _,c in ipairs(obj(d.connections))do c=obj(c);local m=mac(c.macAddress);local pid=type(c.parentDeviceID)=='string'and txt(c.parentDeviceID)or ''
-   local medium=m and types[m]
-   if m and pid~=''and(medium=='Wireless'or medium=='Wired')then
+   local media=m and types[m]
+   if pid==''and media=='Wireless'and controllerNode then pid=controllerNode end
+   if m and pid~=''and(media=='Wireless'or media=='Wired')then
     local parent=ids[pid]
     if not parent and #out.nodes<16 then parent={id=pid,name='领势 Mesh 节点',addresses={},online=false,discovered=true,source=out.source};ids[pid]=parent;out.nodes[#out.nodes+1]=parent end
     if parent then
      parent.online=true;parent.child_association=true
-     out.clients[#out.clients+1]={mac=m,parent=parent.id,address=ip(c.ipAddress),name=txt(d.friendlyName),wireless=medium=='Wireless',source='领势本轮客户端连接记录'}
+     out.clients[#out.clients+1]={mac=m,parent=parent.id,address=ip(c.ipAddress),name=txt(d.friendlyName),wireless=media=='Wireless',source='领势本轮客户端连接记录'}
     end
    end
   end
