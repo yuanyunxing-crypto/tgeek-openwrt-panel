@@ -38,7 +38,8 @@ local function management_probe(address)
  if not private4(address)then return false end
  local scheme=c.https and 'https://'or 'http://'
  local target=scheme..address..':'..c.port..'/'
- local p=io.popen("timeout 2 curl -q --silent --connect-timeout 1 --max-time 1 --output /dev/null --write-out '%{http_code}' --noproxy '*' "..shell(target).." 2>/dev/null")
+ local tls=c.https and ' --insecure' or ''
+ local p=io.popen("timeout 2 curl -q --silent"..tls.." --connect-timeout 1 --max-time 1 --output /dev/null --write-out '%{http_code}' --noproxy '*' "..shell(target).." 2>/dev/null")
  local code=p and tonumber(p:read(16)or '')or nil;if p then p:close()end
  return code and code>=100 and code<600 and true or false
 end
@@ -53,6 +54,22 @@ local function http(path,headers,data,raw)
 end
 local alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 local function base64(s)local o={};for i=1,#s,3 do local a,b,d=s:byte(i,i+2);local n=a*65536+(b or 0)*256+(d or 0);o[#o+1]=alphabet:sub(math.floor(n/262144)%64+1,math.floor(n/262144)%64+1)..alphabet:sub(math.floor(n/4096)%64+1,math.floor(n/4096)%64+1)..(b and alphabet:sub(math.floor(n/64)%64+1,math.floor(n/64)%64+1)or '=')..(d and alphabet:sub(n%64+1,n%64+1)or '=')end;return table.concat(o)end
+local function node_auth_probe(address)
+ if not private4(address)then return nil end
+ local config=dir..'/mesh-curl.conf';local body=dir..'/mesh-body'
+ local scheme=c.https and 'https://'or 'http://'
+ local f=io.open(config,'wb');if not f then return nil end
+ f:write('silent\nconnect-timeout = 1\nmax-time = 2\nmax-filesize = 65536\nproxy = ""\nnoproxy = "*"\nurl = ',quote(scheme..address..':'..c.port..'/JNAP/'),'\noutput = ',quote(body),'\n')
+ f:write('request = "POST"\ndata = "{}"\nheader = ',quote('Content-Type: application/json'),'\n')
+ f:write('header = ',quote('X-JNAP-Action: http://linksys.com/jnap/core/GetDeviceInfo'),'\n')
+ f:write('header = ',quote('X-JNAP-Authorization: Basic '..base64(c.username..':'..c.password)),'\n')
+ f:close()
+ local p=io.popen("timeout 3 curl -q --config "..shell(config).." --write-out '%{http_code}' 2>/dev/null")
+ local status=p and tonumber(p:read(16)or '')or nil;if p then p:close()end
+ local result=status and status>=200 and status<300 and read(body,65536)or nil
+ os.remove(config);os.remove(body)
+ return result and result.result=='OK' and result or nil
+end
 local sample={at=now,nodes={},clients={},valid=false};local reason='本轮未取得当前客户端表'
 if c.kind=='http'then
  local vendor=c.vendor
@@ -72,7 +89,16 @@ if c.kind=='http'then
    for _,node in ipairs(sample.nodes)do if not node.controller and attempts<2 then
     for _,address in ipairs(node.addresses or {})do if private4(address)then
      attempts=attempts+1
-     if management_probe(address)then node.management_reachable=true;node.management_evidence='Mesh 节点管理 IP 本轮定向 HTTP 响应（未发送账号密码）';node.online=true end
+     if c.mesh_credentials then
+      local child=node_auth_probe(address)
+      if child then
+       node.management_reachable=true;node.management_probe_result='authenticated-api';node.management_evidence='本轮向控制器发现的私有 Mesh 管理地址发送只读 JNAP GetDeviceInfo，认证成功';node.online=true
+      elseif management_probe(address)then
+       node.management_reachable=true;node.management_probe_result='http-response';node.management_evidence='本轮私有 Mesh 管理地址收到 HTTP 响应；认证查询未成功，存活探测未发送账号密码';node.online=true
+      else node.management_probe_result='no-response';node.management_evidence='本轮私有 Mesh 管理地址未收到 HTTP 响应' end
+     elseif management_probe(address)then
+      node.management_reachable=true;node.management_probe_result='http-response';node.management_evidence='本轮私有 Mesh 管理地址收到 HTTP 响应；未发送账号密码';node.online=true
+     else node.management_probe_result='no-response';node.management_evidence='本轮私有 Mesh 管理地址未收到 HTTP 响应' end
      break
     end end
    end end

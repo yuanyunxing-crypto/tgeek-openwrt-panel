@@ -107,6 +107,25 @@ function M.enrich(out,s,switches)
    if g then for _,n in ipairs(clients)do n.parent=g.id;n.info.shared_downstream_id=g.id end end
   end
  end end
+ -- Distinguish simultaneous online endpoints from different-time observations.
+ -- Neither case invents an intermediate switch/AP/Mesh node.
+ local live={['local']=true,up=true,associated=true,associated_unverified=true,sampled=true,web_online=true,recent=true,neighbor=true}
+ for _,port in ipairs(out.nodes)do if port.device and port.info.physical then
+  local total,active=0,0
+  for _,client in ipairs(out.nodes)do if client.kind=='client'and client.parent==port.id then
+   total=total+1
+   if live[client.state]and client.link~='remembered'then active=active+1 end
+  end end
+  port.info.downstream_terminal_count=total
+  port.info.downstream_active_count=active
+  if active>1 then
+   port.info.downstream_observation='concurrent'
+   port.info.downstream_observation_evidence='本轮同一物理端口下有 '..active..' 台在线终端；提示存在共享接入，不识别交换机、无线路由器、AP 或 Mesh 型号'
+  elseif total>1 then
+   port.info.downstream_observation='alternating'
+   port.info.downstream_observation_evidence='共观察到 '..total..' 台终端，当前在线 '..active..' 台；其余终端可能离线或曾切换接入，不据此推断中间网络设备'
+  end
+ end end
  local rolePorts={}
  for _,n in ipairs(out.nodes)do if n.device and n.info.role then for _,p in ipairs(obj(n.info.physical_ports))do rolePorts[p]=rolePorts[p]or {};rolePorts[p][n.info.role]=true end end end
  local summary={};for p,r in pairs(rolePorts)do local n=map['if:'..p];if n then n.info.port_roles=keys(r);if #n.info.port_roles==1 and not n.info.role then n.info.role=n.info.port_roles[1];n.info.carrier_role=true end;summary[#summary+1]=p..' · '..(r.uplink and r.access and 'WAN/LAN 复用'or r.uplink and 'WAN'or 'LAN')end end;table.sort(summary);map.router.info.physical_summary=summary

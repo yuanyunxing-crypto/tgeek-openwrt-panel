@@ -1041,6 +1041,9 @@ return baseclass.extend({
   const n=this.layout&&this.layout.map.get(this.selected);if(!n){this.detail.replaceChildren(E('span',{},'点击节点查看来源与连接依据'));return;}
   const i=n.info;
   const info=[E('strong',{},n.label),E('span',{},(kinds[n.kind]||'设备')+' · '+(n.kind==='upstream'&&arr(i.internet_links).length?internetSummary(i).status:states[n.state]||states.unknown)),E('span',{},'依据：'+(text(n.evidence)||'未提供'))];
+  if(n.kind==='wifi'&&i.mesh_probe_result)info.push(E('span',{},'Mesh 子节点探测：'+({ 'authenticated-api':'子节点只读 API 认证成功','http-response':'管理地址有 HTTP 响应，认证查询未成功','no-response':'管理地址本轮无响应'}[i.mesh_probe_result]||i.mesh_probe_result)+'；'+text(i.mesh_probe_evidence)));
+  if(i.downstream_observation_evidence)info.push(E('span',{},text(i.downstream_observation_evidence)));
+
   if(n.kind==='switch'&&text(i.web_url)){
    info.push(E('button',{type:'button',class:'cbi-button',click:()=>window.open(i.web_url,'_blank','noopener,noreferrer')},'打开交换机 Web 管理'));
    if(i.web_reachable===true)info.push(E('span',{},'本机本轮收到 HTTP '+(Number(i.web_http_status)||'响应')+'；这只确认管理页可访问，不代表已读取端口/MAC 表。'));
