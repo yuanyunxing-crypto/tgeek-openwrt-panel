@@ -20,18 +20,15 @@ const readPve = '/usr/libexec/tgeek-panel-pve';
 function mergeFastRates(snapshot, fastOutput) {
     if (typeof snapshot !== 'string' || typeof fastOutput !== 'string') return snapshot || '';
     const counters = new Map();
-    let sampleTime = '';
     for (const line of fastOutput.split('\n')) {
-        if (line.startsWith('TGEEK_TIME\t')) sampleTime = line.slice(11);
-        else if (line.startsWith('TGEEK_FAST_IF\t')) {
-            const fields = line.split('\t');
-            if (fields.length >= 4 && /^\\d+$/.test(fields[2]) && /^\\d+$/.test(fields[3]))
-                counters.set(fields[1], [fields[2], fields[3]]);
-        }
+        if (!line.startsWith('TGEEK_FAST_IF\t')) continue;
+        const fields = line.split('\t');
+        if (fields.length >= 4 && /^\d+$/.test(fields[2]) && /^\d+$/.test(fields[3]))
+            counters.set(fields[1], [fields[2], fields[3]]);
     }
-    if (!sampleTime || !counters.size) return snapshot;
+    if (!counters.size) return snapshot;
     return snapshot.split('\n').map(line => {
-        if (line.startsWith('TGEEK_TIME\t')) return 'TGEEK_TIME\t' + sampleTime;
+        if (line.startsWith('TGEEK_FAST_IF\t') || line.startsWith('TGEEK_RATE_TIME\t')) return '';
         if (!line.startsWith('TGEEK_IF\t')) return line;
         const fields = line.split('\t');
         const current = counters.get(fields[3]) || counters.get(fields[2]) || counters.get(fields[1]);
@@ -390,6 +387,8 @@ function deviceRates(output, state) {
     if (!sample || !status || status[1] !== 'complete' || output.includes('TGEEK_DEVICE_UNAVAILABLE'))
         return { ready: false, elapsed: 0, rates, counters: state.counters };
     const epoch = sample[1], time = Number(sample[2]);
+    if (state.epoch === epoch && state.time === time)
+        return { ready: true, elapsed: state.elapsed || 0, rates: new Map(state.rates || []), counters: state.counters };
     const elapsed = state.epoch === epoch && state.time !== null ? time - state.time : 0;
     for (const line of output.split('\n')) {
         if (!line.startsWith('TGEEK_DEVICE_BYTES\t')) continue;
@@ -398,12 +397,14 @@ function deviceRates(output, state) {
         if (rx === null || tx === null) continue;
         counters.set(mac, [rx, tx]);
         const old = state.counters.get(mac);
-        if (elapsed > 0 && elapsed <= 30 && old && rx >= old[0] && tx >= old[1])
+        if (elapsed > 0 && elapsed <= 90 && old && rx >= old[0] && tx >= old[1])
             rates.set(mac, [rx - old[0], tx - old[1]]);
     }
     state.epoch = epoch;
     state.time = time;
     state.counters = counters;
+    state.rates = new Map(rates);
+    state.elapsed = elapsed;
     return { ready: true, elapsed, rates, counters };
 }
 
@@ -427,7 +428,7 @@ function lanDevices(output, flowState, stale) {
         const recentTraffic = delta && delta[0] + delta[1] > 0n;
         const status = stale ? '数据过期' :
             device.evidence || recentTraffic ? '在线' : device.failed ? '离线' : '未确认';
-        const speed = ready && elapsed > 0 && elapsed <= 30 && delta ?
+        const speed = ready && elapsed > 0 && elapsed <= 90 && delta ?
             delta.map(x => formatRate(Number(x) / elapsed)) : ['—', '—'];
         const total = ready ? counters.get(device.mac) : flowState.counters.get(device.mac);
         return { name: names.get(device.mac) || '—', ip: [...device.ips].filter(x => x.indexOf(':') < 0).concat([...device.ips].filter(x => x.indexOf(':') >= 0)).join(', '),
@@ -986,38 +987,33 @@ return baseclass.extend({
 
     trafficHistory: {},
 
-    flowState: { epoch: null, time: null, counters: new Map(), totals: new Map() },
+    flowState: { epoch: null, time: null, counters: new Map(), totals: new Map(), rates: new Map(), elapsed: 0 },
 
 
 
-    lastFullAt: 0,
-    fullLoad: null,
+    lastGoodOutput: '',
 
     load() {
-        const fast = () => fs.exec(readRates, ['--rates']).then(result => {
-            if (!result || result.code !== 0) return { output: this.lastGoodOutput || '', stale: !this.lastGoodOutput };
-            const output = mergeFastRates(this.lastGoodOutput, result.stdout || '');
-            return { output: output || '', stale: !this.lastGoodOutput };
-        }).catch(() => ({ output: this.lastGoodOutput || '', stale: !this.lastGoodOutput }));
+        return fs.exec(readSensors, []).then(result => {
+            const raw = result && result.code === 0 ? (result.stdout || '') : '';
+            if (!raw) return { output: this.lastGoodOutput, stale: true };
 
-        // Full LAN/interface discovery is bounded to one run per 30 seconds.
-        // Between snapshots, only sysfs byte counters are read for live rates.
-        if (this.lastGoodOutput && Date.now() - this.lastFullAt < 30000)
-            return fast();
-        if (this.fullLoad) return this.fullLoad;
-        this.fullLoad = fs.exec(readSensors, []).then(result => {
-            const output = result && result.code === 0 ? (result.stdout || '') : '';
-            if (output.includes('TGEEK_TIME\t') && output.includes('TGEEK_IF\t')) {
+            const output = mergeFastRates(raw, raw);
+            const ageMatch = output.match(/^TGEEK_CACHE_AGE\t(\d+(?:\.\d+)?)$/m);
+            const age = ageMatch ? Number(ageMatch[1]) : Infinity;
+            const complete = output.includes('TGEEK_IF\t') &&
+                !output.includes('TGEEK_SENSOR_PENDING') && Number.isFinite(age) && age <= 90;
+
+            if (complete) {
                 this.lastGoodOutput = output;
-                this.lastFullAt = Date.now();
                 return { output, stale: false };
             }
-            return fast().then(frame => ({ ...frame, stale: true }));
-        }).catch(() => fast().then(frame => ({ ...frame, stale: true })))
-          .finally(() => { this.fullLoad = null; });
-        return this.fullLoad;
-    },
 
+            if (this.lastGoodOutput)
+                return { output: mergeFastRates(this.lastGoodOutput, raw), stale: true };
+            return { output, stale: true };
+        }).catch(() => ({ output: this.lastGoodOutput, stale: true }));
+    },
 
 
     renderExtras() {
