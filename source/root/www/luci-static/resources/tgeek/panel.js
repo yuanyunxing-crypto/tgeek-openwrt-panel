@@ -1010,7 +1010,7 @@ return baseclass.extend({
             const output = mergeFastRates(raw, raw);
             const ageMatch = output.match(/^TGEEK_CACHE_AGE\t(\d+(?:\.\d+)?)$/m);
             const age = ageMatch ? Number(ageMatch[1]) : Infinity;
-            const complete = output.includes('TGEEK_IF\t') &&
+            const complete = output.includes('TGEEK_TIME\t') &&
                 !output.includes('TGEEK_SENSOR_PENDING') && Number.isFinite(age) && age <= 90;
 
             if (complete) {
