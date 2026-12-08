@@ -36,6 +36,28 @@ function providerLabel(title, frame) {
     if (frame.status === 'ok') return title+'：'+(frame.rows.length?frame.rows.length+' 条观测记录':'本轮无记录');
     return title+'：采集暂不可用'+(frame.status==='stale'?'，上次有效数据 '+new Date(frame.at).toLocaleTimeString():'，等待恢复');
 }
+const oafSessionKey='tgeek-panel-oaf-v1';
+function loadOafSessionCache() {
+    try {
+        const raw=sessionStorage.getItem(oafSessionKey);
+        if(!raw || raw.length>65536)return null;
+        const saved=JSON.parse(raw), now=Date.now();
+        if(!saved || !Number.isFinite(saved.at) || saved.at>now || now-saved.at>90000 ||
+            !Array.isArray(saved.rows) || saved.rows.length>256 || !Array.isArray(saved.users) || saved.users.length>128)return null;
+        return {at:saved.at,rows:saved.rows.filter(r=>r&&typeof r==='object'&&!Array.isArray(r)),users:saved.users.filter(u=>u&&typeof u==='object'&&!Array.isArray(u))};
+    } catch(e) { return null; }
+}
+function saveOafSessionCache(frame, users) {
+    try {
+        if(frame && frame.status==='absent') { sessionStorage.removeItem(oafSessionKey); return; }
+        if(!frame || frame.status!=='ok')return;
+        if(!frame.rows.length) { sessionStorage.removeItem(oafSessionKey); return; }
+        const saved={at:frame.at,rows:frame.rows.slice(0,256),users:(users||[]).slice(0,128)};
+        const raw=JSON.stringify(saved);
+        if(raw.length<=65536)sessionStorage.setItem(oafSessionKey,raw);
+    } catch(e) {}
+}
+
 function proxyRows(snapshot, previous) {
     if (!snapshot || snapshot.status!=='ok') {
         previous.at=null; previous.items=new Map(); return [];
@@ -241,7 +263,10 @@ return baseclass.extend({
     render() {
         if(this.root) return this.root;
         this.source='oaf'; this.sourcePreference=null; this.device=''; this.mode='count'; this.tab='summary'; this.showAll=false; this.busy=false; this.paused=false;
-        this.baseline={at:null,items:new Map()}; this.rows=[]; this.users=[]; this.dns=dnsState(null); this.dnsHistory=[]; this.capabilities=null; this.frames={}; this.lastDns=null; this.status='正在读取数据，首轮完成后约 3 秒补采样；之后每 15 秒刷新。';
+        const savedOaf=loadOafSessionCache();
+        this.baseline={at:null,items:new Map()}; this.rows=savedOaf?savedOaf.rows:[]; this.users=savedOaf?savedOaf.users:[]; this.dns=dnsState(null); this.dnsHistory=[]; this.capabilities=null;
+        this.frames=savedOaf?{oaf:{rows:savedOaf.rows,at:savedOaf.at,seen:true,status:'stale'}}:{}; this.lastDns=null;
+        this.status=savedOaf?'先显示会话中上次有效的 OAF 数据，正在后台更新。':'正在读取数据，首轮完成后约 3 秒补采样；之后每 15 秒刷新。';
         this.body=E('div',{}); this.details=E('details',{open:''},[
             E('summary',{},'访问与应用监控 · 自动识别模块'),this.body]);
         this.root=E('section',{class:'tgfm-root'},[
@@ -329,6 +354,7 @@ return baseclass.extend({
             const oafAbsent=(oaf===null&&results[1].status==='fulfilled') ||
                 (results[1].status==='rejected' && /OAF HTTP 404/.test(String(results[1].reason)));
             this.frames.oaf=providerFrame(this.frames.oaf,oafOk?'ok':oafAbsent?'absent':'error',oafOk?oafRows(oaf,this.users):[],now);
+            saveOafSessionCache(this.frames.oaf,this.users);
             const proxyOk=!!proxy&&proxy.status==='ok'&&Array.isArray(proxy.connections);
             const proxyAbsent=!!proxy&&proxy.status==='not_installed' ||
                 proxy===null&&results[2].status==='fulfilled'&&results[2].value===null;
