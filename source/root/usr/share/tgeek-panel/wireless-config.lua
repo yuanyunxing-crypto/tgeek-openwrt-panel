@@ -13,7 +13,7 @@ function M.normalize(c)
  local vendor=c.vendor or 'auto';if kind=='http'and vendor~='auto'and vendor~='asus'and vendor~='linksys'and vendor~='xiaomi'then return nil,'本机 API 支持自动、华硕、领势或小米'end
  local https=kind=='omada'or c.https==true;local port=tonumber(c.port)or(kind=='omada'and 8043 or kind=='snmp'and 161 or kind=='ssh'and 22 or https and 443 or 80)
  if port%1~=0 or port<1 or port>65535 then return nil,'端口无效'end
- local n={address=address,kind=kind,vendor=vendor,port=port,https=https,enabled=c.enabled~=false}
+ local n={address=address,kind=kind,vendor=vendor,port=port,https=https,enabled=c.enabled~=false,mesh_credentials=kind=='http'and(vendor=='linksys'or vendor=='auto')and c.mesh_credentials~=false or false}
  if kind=='http'then
   n.username=clean(c.username or 'admin');n.password=clean(c.password)
   if not n.username or not n.password or #n.password<1 then return nil,'需要本机 API 的登录信息'end
@@ -48,7 +48,7 @@ function M.public(c,index)
   local address=type(c)=='table'and clean(c.address,15)or ''
   return {id='legacy-'..index..'-'..(address:match('^[%d%.]+$')or ''),address=address,invalid=true}
  end
- return {id=n.id,address=n.address,kind=n.kind,vendor=n.vendor,port=n.port,https=n.https,username=n.username,key_name=n.key_name,controller_id=n.controller_id,site_id=n.site_id,enabled=n.enabled,credentials_configured=true}
+ return {id=n.id,address=n.address,kind=n.kind,vendor=n.vendor,port=n.port,https=n.https,username=n.username,key_name=n.key_name,controller_id=n.controller_id,site_id=n.site_id,enabled=n.enabled,mesh_credentials=n.mesh_credentials,credentials_configured=true}
 end
 function M.write(rows,expected)
  if #rows>4 then return nil,'最多接入四个主 Mesh / AC 数据来源'end

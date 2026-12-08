@@ -233,6 +233,10 @@ function mergeLocatedAddresses(nodes){
 }
 function projectNodes(input,logicalView){
  let nodes=mergeLocatedAddresses(input.map(n=>({...n,info:{...n.info}})));
+ // Keep current concurrent shared-access groups; expand stale/legacy groups.
+ const legacyShared=nodes.filter(n=>n.info?.shared_downstream&&!(n.info?.concurrent_inference&&Number(n.info.active_clients)>1));
+ for(const group of legacyShared){for(const child of nodes)if(child.parent===group.id){child.parent=group.parent;child.info.shared_downstream_id=null;} }
+ nodes=nodes.filter(n=>!legacyShared.some(g=>g.id===n.id));
  const map=new Map(nodes.map(n=>[n.id,n]));
  const add=n=>{if(!map.has(n.id)){nodes.push(n);map.set(n.id,n);}return map.get(n.id);};
  const carriers=new Set(),children=id=>nodes.filter(n=>n.parent===id),ownerRoot=map.get('router')?.info.openwrt_node||'router';
@@ -301,7 +305,6 @@ function projectNodes(input,logicalView){
   n.info.internet_links=arr(map.get(n.parent).info.internet_links);n.info.operator=n.info.operator||map.get(n.parent).info.operator;
   n.label='互联网 / 上联网络';n.evidence+='；上联连接状态来自本机接口与当前路由；外网可访问性另看 HTTPS 检测，地址库匹配仅为运营商参考';
  }
- for(const n of nodes)if(n.info.shared_downstream){const count=nodes.filter(c=>c.parent===n.id&&c.kind==='client'&&!c.info.ap_association).length;n.info.learned_clients=count;if(count<2){n.label='端口下游 · 直连未确认';n.link='learned';n.info.shared_downstream=false;}}
  // The logical tree belongs to OpenWrt. Show each confirmed carrier on
  // its interface card; the physical view keeps observed bridge links.
  for(const row of pveNicLinks(nodes)){
@@ -999,7 +1002,7 @@ return baseclass.extend({
    const g=svg('g',{transform:'translate('+(n.x-cardWidth/2)+' '+(n.y-cardTop)+')','data-node':n.id,tabindex:0,role:'button','aria-label':n.label});
    g.appendChild(svg('rect',{x:0,y:0,width:cardWidth,height:cardHeight,rx:8,fill:'#fff',stroke:this.selected===n.id?'#2f5496':'#e0e7f0','stroke-width':this.selected===n.id?2:1}));
    const net=(n.kind==='upstream'||n.info.role==='uplink'&&n.parent==='view:wan-group')&&arr(n.info.internet_links).length?internetSummary(n.info):null;
-   const icon=svg('g',{transform:net?'translate(48 2) scale(.5)':'translate(43 4) scale(.8)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
+   const icon=svg('g',{transform:net?'translate(48 2) scale(.5)':'translate(43 4) scale(.8)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?(n.info.concurrent_inference?'group':'bridge'):n.kind));g.appendChild(icon);
    if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.badge]));}
    const color=net?net.color:['local','up','associated','associated_unverified','sampled','web_online','recent','neighbor'].includes(n.state)?'#4fa77b':'#aeb7c3';
    g.appendChild(svg('circle',{cx:cardWidth-14,cy:11,r:4,fill:color}));
@@ -1041,6 +1044,9 @@ return baseclass.extend({
   const n=this.layout&&this.layout.map.get(this.selected);if(!n){this.detail.replaceChildren(E('span',{},'点击节点查看来源与连接依据'));return;}
   const i=n.info;
   const info=[E('strong',{},n.label),E('span',{},(kinds[n.kind]||'设备')+' · '+(n.kind==='upstream'&&arr(i.internet_links).length?internetSummary(i).status:states[n.state]||states.unknown)),E('span',{},'依据：'+(text(n.evidence)||'未提供'))];
+  if(n.kind==='wifi'&&i.mesh_probe_result)info.push(E('span',{},'Mesh 子节点探测：'+({ 'authenticated-api':'子节点只读 API 认证成功','http-response':'管理地址有 HTTP 响应，认证查询未成功','no-response':'管理地址本轮无响应'}[i.mesh_probe_result]||i.mesh_probe_result)+'；'+text(i.mesh_probe_evidence)));
+  if(i.downstream_observation_evidence)info.push(E('span',{},text(i.downstream_observation_evidence)));
+
   if(n.kind==='switch'&&text(i.web_url)){
    info.push(E('button',{type:'button',class:'cbi-button',click:()=>window.open(i.web_url,'_blank','noopener,noreferrer')},'打开交换机 Web 管理'));
    if(i.web_reachable===true)info.push(E('span',{},'本机本轮收到 HTTP '+(Number(i.web_http_status)||'响应')+'；这只确认管理页可访问，不代表已读取端口/MAC 表。'));

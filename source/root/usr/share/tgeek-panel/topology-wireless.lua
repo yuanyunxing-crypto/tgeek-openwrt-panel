@@ -96,8 +96,13 @@ function M.merge(out,snapshots,diagnostics,contains)
  for _,s in ipairs(list(snapshots))do s=list(s);if type(s.at)=='number'and s.at<=out.sampled_at and out.sampled_at-s.at<=90 and(s.valid==true or #list(s.clients)>0)then
   valid=valid+1;local parents={}
   for _,a in ipairs(list(s.nodes))do if a.online and mac(a.mac)then
-   local matches={};for _,n in ipairs(out.nodes)do if n.kind=='wifi'and mac(n.info.mac)==mac(a.mac)then matches[#matches+1]=n end end
-   if #matches==1 then parents[a.id]=matches[1].id end
+   local aliases={};for _,m in ipairs(list(a.macs))do if mac(m)then aliases[mac(m)]=true end end;if mac(a.mac)then aliases[mac(a.mac)]=true end
+   local matches={};for _,n in ipairs(out.nodes)do if n.kind=='wifi'and (aliases[mac(n.info.mac)] or aliases[mac(n.id)])then matches[#matches+1]=n end end
+   if #matches==1 then
+    parents[a.id]=matches[1].id
+    if a.online then matches[1].state='associated';matches[1].evidence='领势当前 Mesh 节点连接记录或客户端关联证明在线' end
+    if a.management_probe_result then matches[1].info.mesh_probe_result=a.management_probe_result;matches[1].info.mesh_probe_evidence=text(a.management_evidence) end
+   end
   end end
   for _,c in ipairs(list(s.clients))do observe(mac(c.mac),c.wireless,c.source or s.source,s.at,parents[c.parent],c.band,c.address,c.name)end
  end end

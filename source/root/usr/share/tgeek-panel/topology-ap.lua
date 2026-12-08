@@ -21,7 +21,7 @@ function M.linksys(devices,backhaul,at,address)
    end end
    local parent,pc=nil,0;for pid in pairs(parents)do parent=pid;pc=pc+1 end
    local controller=false;for _,a in ipairs(addresses)do if address and a==address then controller=true end end
-   local n={id=id,name=txt(d.friendlyName),mac=macs[1],addresses=addresses,online=#obj(d.connections)>0,discovered=true,controller=controller,parent=pc==1 and parent or nil,wireless=pc==1 and wireless[parent]or false,backhaul_evidence=pc==1 and '领势当前节点连接记录中的唯一 parentDeviceID'or nil,source=out.source}
+   local n={id=id,name=txt(d.friendlyName),mac=macs[1],macs=macs,addresses=addresses,online=#obj(d.connections)>0,discovered=true,controller=controller,parent=pc==1 and parent or nil,wireless=pc==1 and wireless[parent]or false,backhaul_evidence=pc==1 and '领势当前节点连接记录中的唯一 parentDeviceID'or nil,source=out.source}
    ids[id]=n;out.nodes[#out.nodes+1]=n
   end
  end
