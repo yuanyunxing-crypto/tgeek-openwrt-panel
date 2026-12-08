@@ -4,6 +4,18 @@
 
 领势 Mesh 子节点最多探测两个控制器本轮返回的私有管理地址。可在无线识别设置关闭账号复用。认证成功、仅收到 HTTP 响应、无响应会分别显示；HTTPS 认证校验失败后只进行不携带账号的可达性探测。
 
+## 已安装 1.9.66-r1 的临时恢复方法
+
+1.9.66-r1 的 RPC 执行权限有误。升级到 r2 前，可用 SSH 登录路由器执行：
+
+```sh
+chmod 755 /usr/libexec/rpcd/tgeek.wireless
+/etc/init.d/rpcd restart
+ubus -S list | grep -F tgeek.wireless
+```
+
+若最后一条命令能看到 `tgeek.wireless`，重新登录或刷新 LuCI 后，无线接入设置入口即可恢复。
+
 ## 下载与校验
 
 在 [TGEEK Panel 1.9.66-r2 Release](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r2) 下载对应包和 SHA256SUMS：
