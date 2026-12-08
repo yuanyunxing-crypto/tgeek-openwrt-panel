@@ -10,7 +10,6 @@
 
 
 const readSensors = '/usr/libexec/tgeek-panel-sensors';
-const readRates = readSensors;
 const readCpu = '/usr/libexec/tgeek-panel-cpu';
 const readPve = '/usr/libexec/tgeek-panel-pve';
 
@@ -18,20 +17,23 @@ const readPve = '/usr/libexec/tgeek-panel-pve';
 
 // Keep CPU, ACPI, SoC and disk identities separate. Raw hwmon wins per driver.
 function mergeFastRates(snapshot, fastOutput) {
-    if (typeof snapshot !== 'string' || typeof fastOutput !== 'string') return snapshot || '';
+    if (typeof snapshot !== 'string') return '';
     const counters = new Map();
     let sampleTime = '';
-    for (const line of fastOutput.split('\n')) {
-        if (line.startsWith('TGEEK_TIME\t')) sampleTime = line.slice(11);
+    for (const line of (typeof fastOutput === 'string' ? fastOutput : '').split('\n')) {
+        if (line.startsWith('TGEEK_RATE_TIME\t')) sampleTime = line.slice(15);
         else if (line.startsWith('TGEEK_FAST_IF\t')) {
             const fields = line.split('\t');
             if (fields.length >= 4 && /^\\d+$/.test(fields[2]) && /^\\d+$/.test(fields[3]))
                 counters.set(fields[1], [fields[2], fields[3]]);
         }
     }
-    if (!sampleTime || !counters.size) return snapshot;
-    return snapshot.split('\n').map(line => {
-        if (line.startsWith('TGEEK_TIME\t')) return 'TGEEK_TIME\t' + sampleTime;
+    return snapshot.split('\n').filter(line =>
+        !line.startsWith('TGEEK_FAST_IF\t') &&
+        !line.startsWith('TGEEK_RATE_TIME\t') &&
+        !line.startsWith('TGEEK_CACHE_AGE\t')
+    ).map(line => {
+        if (sampleTime && line.startsWith('TGEEK_TIME\t')) return 'TGEEK_TIME\t' + sampleTime;
         if (!line.startsWith('TGEEK_IF\t')) return line;
         const fields = line.split('\t');
         const current = counters.get(fields[3]) || counters.get(fields[2]) || counters.get(fields[1]);
@@ -996,34 +998,22 @@ return baseclass.extend({
 
 
 
-    lastFullAt: 0,
-    fullLoad: null,
-
     load() {
-        const fast = () => fs.exec(readRates, ['--rates']).then(result => {
-            if (!result || result.code !== 0) return { output: this.lastGoodOutput || '', stale: !this.lastGoodOutput };
-            const output = mergeFastRates(this.lastGoodOutput, result.stdout || '');
-            return { output: output || '', stale: !this.lastGoodOutput };
-        }).catch(() => ({ output: this.lastGoodOutput || '', stale: !this.lastGoodOutput }));
-
-        // Full LAN/interface discovery is bounded to one run per 30 seconds.
-        // Between snapshots, only sysfs byte counters are read for live rates.
-        if (this.lastGoodOutput && Date.now() - this.lastFullAt < 30000)
-            return fast();
-        if (this.fullLoad) return this.fullLoad;
-        this.fullLoad = fs.exec(readSensors, []).then(result => {
-            const output = result && result.code === 0 ? (result.stdout || '') : '';
+        return fs.exec(readSensors, []).then(result => {
+            if (!result || result.code !== 0) throw new Error('sensor snapshot unavailable');
+            const raw = result.stdout || '';
+            const output = mergeFastRates(raw, raw);
+            const ageLine = raw.match(/^TGEEK_CACHE_AGE\t(\d+)$/m);
+            const age = ageLine ? Number(ageLine[1]) : Infinity;
             if (output.includes('TGEEK_TIME\t') && output.includes('TGEEK_IF\t')) {
                 this.lastGoodOutput = output;
-                this.lastFullAt = Date.now();
-                return { output, stale: false };
+                return { output, stale: !Number.isFinite(age) || age > 90 };
             }
-            return fast().then(frame => ({ ...frame, stale: true }));
-        }).catch(() => fast().then(frame => ({ ...frame, stale: true })))
-          .finally(() => { this.fullLoad = null; });
-        return this.fullLoad;
+            if (this.lastGoodOutput)
+                return { output: mergeFastRates(this.lastGoodOutput, raw), stale: false };
+            return { output, stale: true };
+        }).catch(() => ({ output: this.lastGoodOutput || '', stale: !this.lastGoodOutput }));
     },
-
 
 
     renderExtras() {
