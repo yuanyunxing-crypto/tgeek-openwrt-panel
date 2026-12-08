@@ -6,6 +6,7 @@
 
 'require poll';
 'require tgeek.overview as overview';
+'require tgeek.scheduler as scheduler';
 
 
 
@@ -1085,7 +1086,7 @@ return baseclass.extend({
                 if (document.visibilityState === 'hidden' || this.pveCpuBusy)
                     return Promise.resolve();
                 this.pveCpuBusy = true;
-                return fs.exec(readPve, []).then(response => {
+                return scheduler.run('cpu', () => fs.exec(readPve, []), 15).then(response => {
                     const latest = response && response.code === 0 ? (response.stdout || '') : '';
                     const line = latest.split('\n').find(row => row.startsWith('TGEEK_PVE\t'));
                     if (!line) return;
@@ -1113,7 +1114,7 @@ return baseclass.extend({
                 }
                 if (document.visibilityState === 'hidden' || this.localCpuBusy) return Promise.resolve();
                 this.localCpuBusy = true;
-                return fs.exec(readCpu, []).then(response => {
+                return scheduler.run('cpu', () => fs.exec(readCpu, []), 15).then(response => {
                     const latest = response && response.code === 0 ? (response.stdout || '') : '';
                     const parsed = parseLocalCpu(latest);
                     // Only accept coherent CPU frames; a transient zero-byte/partial
