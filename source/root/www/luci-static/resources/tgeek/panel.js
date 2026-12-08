@@ -21,7 +21,7 @@ function mergeFastRates(snapshot, fastOutput) {
     const counters = new Map();
     let sampleTime = '';
     for (const line of (typeof fastOutput === 'string' ? fastOutput : '').split('\n')) {
-        if (line.startsWith('TGEEK_RATE_TIME\t')) sampleTime = line.slice(15);
+        if (line.startsWith('TGEEK_RATE_TIME\t')) sampleTime = line.slice(16);
         else if (line.startsWith('TGEEK_FAST_IF\t')) {
             const fields = line.split('\t');
             if (fields.length >= 4 && /^\\d+$/.test(fields[2]) && /^\\d+$/.test(fields[3]))
