@@ -3,6 +3,7 @@
 'require request';
 'require fs';
 'require poll';
+'require tgeek.scheduler as scheduler';
 
 // Independent addon: never reads/modifies another include's counters or DOM.
 const label = v => typeof v === 'string' ? v.slice(0, 240) : '';
@@ -289,7 +290,7 @@ return baseclass.extend({
                         if(this.root.isConnected && this.details.open && !this.paused && !document.hidden)this.refresh();
                     },3000);
                 });
-            },1500);
+            },3500);
         }
         return this.root;
     },
@@ -308,7 +309,10 @@ return baseclass.extend({
         if(!data||typeof data!=='object')throw new Error('OAF response');
         return data;
     },
-    async refresh() {
+    refresh() {
+        return scheduler.run('overview', () => this.refreshNow(), 30);
+    },
+    async refreshNow() {
         if(this.busy)return;
         this.busy=true;
         try {
