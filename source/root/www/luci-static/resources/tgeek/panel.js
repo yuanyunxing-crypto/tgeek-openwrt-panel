@@ -28,7 +28,7 @@ function mergeFastRates(snapshot, fastOutput) {
     }
     if (!counters.size) return snapshot;
     return snapshot.split('\n').map(line => {
-        if (line.startsWith('TGEEK_FAST_IF\t') || line.startsWith('TGEEK_RATE_TIME\t')) return '';
+        if (line.startsWith('TGEEK_FAST_IF\t')) return '';
         if (!line.startsWith('TGEEK_IF\t')) return line;
         const fields = line.split('\t');
         const current = counters.get(fields[3]) || counters.get(fields[2]) || counters.get(fields[1]);
@@ -256,7 +256,7 @@ function formatBytes(bytes) {
 function networkSample(output, previous) {
     const wanNames = new Set(output.split('\n').filter(line => line.startsWith('TGEEK_WAN\t')).map(line => line.split('\t')[1]));
 
-    const timeLine = output.match(/^TGEEK_TIME\t(\d+(?:\.\d+)?)$/m);
+    const timeLine = output.match(/^TGEEK_RATE_TIME\t(\d+(?:\.\d+)?)$/m) || output.match(/^TGEEK_TIME\t(\d+(?:\.\d+)?)$/m);
 
     const time = timeLine ? Number(timeLine[1]) : null;
 
