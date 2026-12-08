@@ -746,7 +746,7 @@ return baseclass.extend({
   try{
    const config=await L.require('tgeek.switches');
    if(this.fullscreenShell)this.exitFullscreen();
-   await config.open(()=>{this.lastAttempt=0;return this.refresh();});
+   await config.open(()=>{this.lastAttempt=0;return this.refresh(true);});
   }catch(e){this.message.textContent='交换机识别设置无法打开 · '+text(e.message);}
   finally{this.switchLoading=false;}
  },
@@ -802,7 +802,7 @@ return baseclass.extend({
    const wireless=await L.require('tgeek.wireless');
    if(!wireless||typeof wireless.open!=='function')throw Error('无线模块接口无效');
    if(this.fullscreenShell)this.exitFullscreen();
-   await wireless.open(this.data,()=>{this.lastAttempt=0;return this.refresh();});
+   await wireless.open(this.data,()=>{this.lastAttempt=0;return this.refresh(true);});
   }catch(e){
    this.message.textContent='无线设置暂时无法加载；基础拓扑继续显示。请重新登录 LuCI 并强制刷新。'+text(e&&e.message);
   }finally{this.wirelessLoading=false;this.wirelessButton.disabled=false;}
@@ -851,15 +851,16 @@ return baseclass.extend({
   }catch(e){this.internetError='本轮联网检测不可用，不等于线路断网；检查 curl、证书或等待下一轮。';}
   finally{this.internetBusy=false;this.internetButton.disabled=false;this.internetButton.textContent=this.internetEnabled?'停止联网检测':'联网检测';this.draw(false);}
  },
- async readSnapshot(){
+ async readSnapshot(force=false){
+  const args=force?['refresh']:[];
   // cgi-io is LuCI's supported path for larger command output and enforces
   // the same executable ACL. Older installations retain the RPC fallback.
   let directFailed=false;
   if(typeof fs.exec_direct==='function'){
-   try{const data=await fs.exec_direct('/usr/libexec/tgeek-panel-topology',[],'json');this.transport='LuCI cgi-io';return data;}
+   try{const data=await fs.exec_direct('/usr/libexec/tgeek-panel-topology',args,'json');this.transport='LuCI cgi-io';return data;}
    catch(e){directFailed=true;}
   }
-  const r=await fs.exec('/usr/libexec/tgeek-panel-topology',[]);
+  const r=await fs.exec('/usr/libexec/tgeek-panel-topology',args);
   if(!r||Number(r.code)!==0||typeof r.stdout!=='string'||!r.stdout.trim())throw Error(directFailed?'页面直读及 RPC 读取均失败':'页面 RPC 未返回有效结果');
   let data;try{data=JSON.parse(r.stdout);}catch(e){throw Error('页面收到的拓扑 JSON 不完整或格式无效');}
   this.transport='LuCI RPC';return data;
@@ -893,6 +894,17 @@ return baseclass.extend({
    return changed;
   }catch(e){/* Keep the last successful read if the settings RPC is unavailable. */}
  },
+ refreshLabels(data,force=false){
+  if(!data||this.labelsPending||this.cameraEditing)return;
+  const sampleAt=Number(data.sampled_at);
+  if(!force&&Number.isFinite(sampleAt)&&this.labelsSampleAt===sampleAt)return;
+  this.labelsPending=true;
+  this.loadCameraLabels(data).then(changed=>{
+   if(changed===undefined)return;
+   if(Number.isFinite(sampleAt))this.labelsSampleAt=sampleAt;
+   if(changed)this.draw(false);
+  }).finally(()=>{this.labelsPending=false;});
+ },
  async setCamera(mac,enabled){
   if(this.cameraEditing)return;
   this.cameraEditing=true;this.cameraGeneration={};this.cameraError='';this.showDetail();
@@ -913,7 +925,7 @@ return baseclass.extend({
   let readTimeout;
   try{
    const timeout=new Promise((_,reject)=>{readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已释放刷新状态')),20000);});
-   const data=await Promise.race([this.readSnapshot(),timeout]);
+   const data=await Promise.race([this.readSnapshot(force),timeout]);
    if(data?.status==='busy'||data?.status==='ok'&&(data.collecting===true||data.refreshing===true)){
     this.collectionStarted??=Date.now();
     if(Date.now()-this.collectionStarted>=36000)throw Error('等待拓扑结果超时');
@@ -923,6 +935,7 @@ return baseclass.extend({
      if(!this.data||Number.isFinite(incoming)&&incoming>current)this.data=data;
      else drawAfter=false;
     }else drawAfter=false;
+    if(this.data)this.refreshLabels(this.data,force);
     this.message.textContent=this.data?'显示最近一次拓扑 · 正在刷新':'正在采集网络拓扑';
     this.collectionRetry=setTimeout(()=>{
      if(this.root.isConnected&&this.details.open&&!this.paused&&!document.hidden)this.refresh();
@@ -931,10 +944,7 @@ return baseclass.extend({
    }
    if(!data||data.status!=='ok')throw Error(data&&typeof data.reason==='string'?data.reason.slice(0,160):'采集接口未返回有效拓扑');
    this.collecting=false;this.collectionStarted=null;this.data=data;this.error='';
-   if(!this.labelsPending){
-    this.labelsPending=true;
-    this.loadCameraLabels(data).then(changed=>{if(changed)this.draw(false);}).finally(()=>{this.labelsPending=false;});
-   }
+   this.refreshLabels(data,false);
   }catch(e){
    if(String(e&&e.message||'').includes('已释放刷新状态'))this.lastAttempt=0;
    this.collecting=false;this.collectionStarted=null;

@@ -2,10 +2,10 @@
 
 本仓库当前配套版本：
 
-- OpenWrt 面板：**TGEEK Panel 1.9.66-r8**（OpenWrt 24.10 用 IPK，OpenWrt 25.x 用 APK）。
+- OpenWrt 面板：**TGEEK Panel 1.9.66-r9**（OpenWrt 24.10 用 IPK，OpenWrt 25.x 用 APK）。
 - PVE 宿主采集器：**TGEEK PVE Exporter 1.4.2**（在 PVE 宿主机安装，不是在 OpenWrt 虚拟机里安装）。
 
-面板包、校验和及在线安装命令见 [Panel 1.9.66-r8 安装说明](TGEEK-Panel-1.9.66-Install.md)。PVE 1.4.2 的完整安全说明、故障排查、回滚与卸载步骤见 [PVE Exporter 1.4.2 安装说明](TGEEK-PVE-1.4.2-Install.md)。
+面板包、校验和及在线安装命令见 [Panel 1.9.66-r9 安装说明](TGEEK-Panel-1.9.66-Install.md)。PVE 1.4.2 的完整安全说明、故障排查、回滚与卸载步骤见 [PVE Exporter 1.4.2 安装说明](TGEEK-PVE-1.4.2-Install.md)。
 
 ## 安装前确认
 
@@ -52,7 +52,7 @@ systemctl status tgeek-pve-network-snapshot.timer --no-pager
 
 ## 二、在 OpenWrt 安装面板并配置 PVE 地址
 
-先按 [Panel 1.9.66-r8 安装说明](TGEEK-Panel-1.9.66-Install.md) 安装与系统版本对应的包。PVE 的 `.tar.gz` 是宿主采集器安装包，不能交给 OpenWrt 的 opkg/apk 安装。
+先按 [Panel 1.9.66-r9 安装说明](TGEEK-Panel-1.9.66-Install.md) 安装与系统版本对应的包。PVE 的 `.tar.gz` 是宿主采集器安装包，不能交给 OpenWrt 的 opkg/apk 安装。
 
 OpenWrt 上设置的 PVE 地址必须是路由实际可达的地址；源地址应与 PVE 安装时设置的允许来源地址一致：
 
