@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.82
+name: Build and publish TGEEK Panel 1.9.83
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.82-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.83-1_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -41,24 +41,24 @@ jobs:
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.82-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.83-r1.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.82-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.83-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.82-1_all.ipk luci-app-tgeek-panel-1.9.82-r1.apk TGEEK-Panel-1.9.82-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.83-1_all.ipk luci-app-tgeek-panel-1.9.83-r1.apk TGEEK-Panel-1.9.83-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.82 \
+          gh release create v1.9.83 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.82" \
-            --notes "Topology stability fix: while a refresh is running, the page now keeps the last complete topology visible instead of replacing it with an incomplete local preview. It swaps to the new topology after the full bounded collector finishes. Automatic flow sampling remains unchanged. Each scan is capped at 8 seconds, 100,000 entries, 8 MiB state, and 48 KiB report. Snapshots publish only after complete scans; the previous snapshot remains available on failure. No permanent daemon or conntrack event listener is enabled. Event listening remains deferred until target-router support, memory limits, and event-loss reconciliation are verified." \
-            dist/luci-app-tgeek-panel_1.9.82-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.82-r1.apk \
-            dist/TGEEK-Panel-1.9.82-Source.tar.gz \
+            --title "TGEEK Panel 1.9.83" \
+            --notes "Volatile cache policy: topology and traffic samples remain under /var/run and are cleared at reboot. Runtime housekeeping runs every 10 minutes, expires topology snapshots older than 24 hours, removes optional wireless cache files and abandoned work directories older than 120 seconds, and keeps traffic state within the existing 24-hour stale-device retention and 8 MiB bound. Saved labels and access credentials remain in /etc/tgeek-panel. The previous full-topology display behavior remains." \\
+            dist/luci-app-tgeek-panel_1.9.83-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.83-r1.apk \
+            dist/TGEEK-Panel-1.9.83-Source.tar.gz \
             dist/SHA256SUMS
           if gh release view v1.9.20 >/dev/null 2>&1; then
             gh release delete v1.9.20 --yes --cleanup-tag
