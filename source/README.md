@@ -1,4 +1,4 @@
-TGEEK Panel 1.9.66-r7 热修复源码。修复 tgeek.wireless RPC 执行权限，并增强 AP/Mesh 多接口 MAC 关联。包含并发终端的共享接入识别、端口下历史终端区分、AP/Mesh 证据匹配与领势 Mesh 子节点在线探测。安装包由仓库 Release 工作流生成并附 SHA256SUMS。
+TGEEK Panel 1.9.66-r8 热修复源码。修复手动刷新被 30 秒冷却拦截、点击后无反馈的问题；保持拓扑采集 60 秒缓存、单实例后台执行和 30 秒总超时。沿用 r7 的终端在线证据修正。安装包由仓库 Release 工作流生成并附 SHA256SUMS。
 
 # TGEEK Panel 1.9.66 source
 

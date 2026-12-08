@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r7
+name: Build and publish TGEEK Panel 1.9.66-r8
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-7_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-8_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -41,22 +41,22 @@ jobs:
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r7.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.66-r8.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r7-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r8-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-7_all.ipk luci-app-tgeek-panel-1.9.66-r7.apk TGEEK-Panel-1.9.66-r7-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-8_all.ipk luci-app-tgeek-panel-1.9.66-r8.apk TGEEK-Panel-1.9.66-r8-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.66-r7 \
+          gh release create v1.9.66-r8 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.66-r7" \
-            --notes "Hotfix: separate online evidence from DHCP leases and learned MAC tables. Remove expired, inactive non-static clients and their empty auto-groups; retain valid leases only as offline without current liveness evidence. Keep static bindings unchanged and create shared-access inference only from multiple currently live clients. Retain Linksys AP, dark theme, and low-load collection fixes." \
-            dist/luci-app-tgeek-panel_1.9.66-7_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.66-r7.apk \
-            dist/TGEEK-Panel-1.9.66-r7-Source.tar.gz \
+            --title "TGEEK Panel 1.9.66-r8" \
+            --notes "Hotfix: separate online evidence from DHCP leases and learned MAC tables. Remove expired, inactive non-static clients and their empty auto-groups; retain valid leases only as offline without current liveness evidence. Keep static bindings unchanged and create shared-access inference only from multiple currently live clients. Retain Linksys AP, dark theme, and low-load collection fixes. Manual refresh bypasses the 30-second automatic-refresh throttle and shows immediate activity feedback." \
+            dist/luci-app-tgeek-panel_1.9.66-8_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.66-r8.apk \
+            dist/TGEEK-Panel-1.9.66-r8-Source.tar.gz \
             dist/SHA256SUMS
