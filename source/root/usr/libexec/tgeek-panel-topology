@@ -13,7 +13,7 @@ recent() {
     case "$stamp" in ''|*[!0-9]*) return 1 ;; esac
     [ "$now" -ge "$stamp" ] && [ "$((now-stamp))" -lt "$2" ]
 }
-if recent time 30 && [ -s "$state/sample" ]; then cat "$state/sample"; exit 0; fi
+if recent time 60 && [ -s "$state/sample" ]; then cat "$state/sample"; exit 0; fi
 if recent failed 10; then
     echo '{"status":"unavailable","reason":"本轮采集失败或超时，可重新刷新"}'
     exit 0
@@ -24,7 +24,7 @@ if ! command -v lua >/dev/null || ! command -v timeout >/dev/null; then echo '{"
 # web descriptors, so an optional device timeout cannot hold that request open.
 if mkdir "$state/lock" 2>/dev/null; then
     # A result may have been published just before this request took the lock.
-    if recent time 30 && [ -s "$state/sample" ]; then
+    if recent time 60 && [ -s "$state/sample" ]; then
         rmdir "$state/lock"
         cat "$state/sample"
         exit 0

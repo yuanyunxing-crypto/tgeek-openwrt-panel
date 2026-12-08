@@ -4,6 +4,8 @@ local function obj(v)return type(v)=='table'and v or {}end
 local function text(v)return type(v)=='string'and(v:gsub('[%z\1-\31\127]',' ')):sub(1,120)or ''end
 local function keys(t)local a={};for k in pairs(obj(t))do a[#a+1]=k end;table.sort(a);return a end
 local function has(a,v)for _,x in ipairs(obj(a))do if x==v then return true end end;return false end
+local onlineStates={sampled=true,recent=true,neighbor=true,['local']=true,up=true,associated=true,associated_unverified=true,web_online=true}
+local function onlineNow(n)return n and onlineStates[n.state]==true end
 local function bytes(ip)
  if type(ip)~='string'then return nil end;ip=ip:match('^([^/%%]+)')or ''
  if not ip:find(':',1,true)then local a={};for x in ip:gmatch('[^.]+')do if not x:match('^%d+$')or tonumber(x)>255 then return nil end;a[#a+1]=tonumber(x)end;return #a==4 and a or nil end
@@ -97,7 +99,7 @@ function M.enrich(out,s,switches)
   local clients,known={},false
   for _,n in ipairs(out.nodes)do
    if n.parent==p.id and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')or n.kind=='switch'and n.info.management_access==p.id then known=true end
-   if n.kind=='client'and n.link~='wireless'and not n.info.switch_port and not n.info.ap_association then
+   if n.kind=='client'and onlineNow(n)and n.link~='wireless'and not n.info.switch_port and not n.info.ap_association then
     local parent=map[n.parent]
     if n.parent==p.id and n.link=='learned'or parent and parent.kind=='group'and parent.parent==p.id and #obj(n.info.interfaces)==1 and n.info.interfaces[1]==p.device then clients[#clients+1]=n end
    end

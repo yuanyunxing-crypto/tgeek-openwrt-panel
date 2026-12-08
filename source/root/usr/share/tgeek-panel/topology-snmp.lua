@@ -8,6 +8,8 @@ local function mac(v)
 end
 local function num(v)return type(v)=='number'and v or nil end
 local function keys(t)local r={};for k in pairs(t)do r[#r+1]=k end;table.sort(r);return r end
+local onlineStates={sampled=true,recent=true,neighbor=true,['local']=true,up=true,associated=true,associated_unverified=true,web_online=true}
+local function onlineNow(n)return n and onlineStates[n.state]==true end
 function M.parse(body)
  local values={};if type(body)~='string'or #body>131072 then return values end
  local oid,typ,value
@@ -308,6 +310,7 @@ function M.merge(out,switches)
    end
   end
  end
+ local learnedPorts={}
  for _,n in ipairs(out.nodes)do if n.kind=='client'and n.link~='wireless'then
   local candidates={}
   for _,s in ipairs(switches)do local ps=keys(s.fdb[n.info.mac]or {});if #ps==1 and s.portids[ps[1]]then candidates[#candidates+1]={s=s,p=s.portids[ps[1]]}end end
@@ -320,8 +323,61 @@ function M.merge(out,switches)
    if valid then best[#best+1]=c end
   end
   if #best==1 then
-   local c=best[1];local g=add({id='group:'..c.p..':learned',parent=c.p,kind='group',label='端口下游 · 直连未确认',state='unknown',link='learned',evidence=c.s.web and 'Web MAC 表快照；端口下游路径待核实'or 'BRIDGE/Q-BRIDGE 动态 MAC 学习；不代表终端直接插在此端口'})
-   if g then n.parent=g.id;n.link='learned';n.evidence='动态 FDB 端口唯一，跨交换机候选在同一已定位 LLDP 分支；仍不证明终端直连';n.info.sources=n.info.sources or {};n.info.sources[#n.info.sources+1]=c.s.web and 'Web MAC 表快照'or 'SNMP FDB';if c.s.web then n.evidence='Web MAC 表快照中的端口关联；终端接入方式未知';n.info.connection_medium='unresolved';n.info.web_fdb_at=c.s.sampled_at;n.info.switch_vlans=keys(c.s.fdb_vlans[n.info.mac]or {}) end;n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_ifindex=c.p:match(':port:(%d+)$');n.info.switch_port_key=c.p:match(':port:([^:]+)$');n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port end
+   local c=best[1]
+   n.parent=c.p;n.link='learned';n.evidence='当前动态 FDB 唯一定位到此交换机端口；终端在线状态按本轮可达证据显示'
+   n.info.sources=n.info.sources or {};n.info.sources[#n.info.sources+1]=c.s.web and 'Web MAC 表快照'or 'SNMP FDB'
+   if c.s.web then n.info.connection_medium='unresolved';n.info.web_fdb_at=c.s.sampled_at;n.info.switch_vlans=keys(c.s.fdb_vlans[n.info.mac]or {}) end
+   n.info.switch_id=c.s.id;n.info.switch_port=c.p
+   n.info.switch_ifindex=c.p:match(':port:(%d+)$')
+   n.info.switch_port_key=c.p:match(':port:([^:]+)$')
+   n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port
+   learnedPorts[c.p]=learnedPorts[c.p]or {};learnedPorts[c.p][#learnedPorts[c.p]+1]=n
+  elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
+ end end
+ -- Infer a shared downstream device only when this round has at least two
+ -- currently online terminals on the same port and no known AP/switch there.
+ for p,clients in pairs(learnedPorts)do
+  local active={};for _,n in ipairs(clients)do if onlineNow(n)then active[#active+1]=n end end
+  local known=false;for _,n in ipairs(out.nodes)do if n.parent==p and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')then known=true end end
+  if #active>=2 and not known then
+   local g=add({id='group:'..p..':shared-fdb',parent=p,kind='group',label='下游设备 · 类型待识别',state='unknown',link='inference',evidence='本轮动态 FDB 在同一端口学习到 '..#active..' 台当前在线终端；可能连接交换机、AP 或 Mesh，类型尚未确认',info={shared_downstream=true,learned_clients=#active}})
+   if g then for _,n in ipairs(active)do n.parent=g.id;n.info.shared_downstream_id=g.id end end
+  end
+ end
+ local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
+ out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
+ out.counts.vlans=vlanCount;out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
+ local readable=0;for _,s in ipairs(switches)do if s.available then readable=readable+1 end end
+ out.counts.readable_switches=readable;out.capabilities.remote_snmp=false;for _,s in ipairs(switches)do if s.available and not s.web then out.capabilities.remote_snmp=true end end
+ out.warnings[2]='默认采集本机信息；配置交换机后增强读取远端接口、LLDP 与 MAC 表，缺失关系仍保留未知。不进行网络扫描或手动层级配置。'
+ out.warnings[#out.warnings+1]='上联的 MAC/邻居交叉判断仅为虚线推断；多交换机候选不唯一时不推断层级。交换机使用只读 SNMP 或手动导入的 Web MAC 表快照。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
+ return out
+end
+return M
+);n.info.switch_port_key=c.p:match(':port:([^:]+)
+ end end
+ -- Several terminal MACs on one managed-switch port establish shared L2
+ -- downstream reachability, not a particular unmanaged switch or brand.
+ for _,g in ipairs(out.nodes)do if g.kind=='group'and g.link=='learned'and map[g.parent]and map[g.parent].kind=='switch_port'then
+  local clients,known={},false
+  for _,n in ipairs(out.nodes)do
+   if n.parent==g.id and n.kind=='client'then clients[#clients+1]=n end
+   if n.parent==g.parent and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')then known=true end
+  end
+  if #clients>=2 and not known then g.label='下游设备 · 类型待确认';g.link='inference';g.info.shared_downstream=true;g.info.learned_clients=#clients;g.evidence='同一交换机端口动态学习 '..#clients..' 个已关联终端 MAC；可能是无管理交换机、AP 或虚拟化主机，不推测品牌、型号或级联数量';for _,n in ipairs(clients)do n.info.shared_downstream_id=g.id end end
+ end end
+ local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
+ out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
+ out.counts.vlans=vlanCount;out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
+ local readable=0;for _,s in ipairs(switches)do if s.available then readable=readable+1 end end
+ out.counts.readable_switches=readable;out.capabilities.remote_snmp=false;for _,s in ipairs(switches)do if s.available and not s.web then out.capabilities.remote_snmp=true end end
+ out.warnings[2]='默认采集本机信息；配置交换机后增强读取远端接口、LLDP 与 MAC 表，缺失关系仍保留未知。不进行网络扫描或手动层级配置。'
+ out.warnings[#out.warnings+1]='上联的 MAC/邻居交叉判断仅为虚线推断；多交换机候选不唯一时不推断层级。交换机使用只读 SNMP 或手动导入的 Web MAC 表快照。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
+ return out
+end
+return M
+);n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port
+   learnedPorts[c.p]=learnedPorts[c.p]or {};learnedPorts[c.p][#learnedPorts[c.p]+1]=n
   elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
  end end
  -- Several terminal MACs on one managed-switch port establish shared L2

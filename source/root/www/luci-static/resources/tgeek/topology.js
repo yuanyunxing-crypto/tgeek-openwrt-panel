@@ -656,7 +656,7 @@ return baseclass.extend({
   this.root.appendChild(E('style',{},'.tgeek-nettop-fullscreen-bar,.tgeek-nettop-fullscreen .tgeek-nettop-enter,.tgeek-nettop-node-popup[hidden]{display:none}.tgeek-nettop-fullscreen .tgeek-nettop-fullscreen-bar{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-content:not(.tgeek-nettop-tools-open) > :is(.tgeek-nettop-toolbar,.tgeek-nettop-status,.tgeek-nettop-legend,.tgeek-nettop-pve,.tgeek-nettop-notes),.tgeek-nettop-content > .tgeek-nettop-detail{display:none}.tgeek-nettop-fullscreen .tgeek-nettop > details > summary{display:none}.tgeek-nettop-node-popup:not([hidden]){position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42)}.tgeek-nettop-node-panel{box-sizing:border-box;width:min(100%,42rem);min-width:0;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;padding:12px;border:1px solid #d4dce7;border-radius:10px;background:#fff;color:#334155;box-shadow:0 12px 36px rgba(15,23,42,.2)}.tgeek-nettop-node-header{display:flex;align-items:center;justify-content:space-between;gap:10px}.tgeek-nettop .tgeek-nettop-node-panel .tgeek-nettop-detail{display:flex;flex-direction:column;align-items:flex-start;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overflow-wrap:anywhere}.tgeek-nettop-node-panel{overflow:auto;overscroll-behavior:contain}.tgeek-nettop-node-header,.tgeek-nettop-device-editor,.tgeek-nettop .tgeek-nettop-node-panel .tgeek-nettop-detail{flex-shrink:0}.tgeek-nettop-device-editor :is(input,select){max-width:100%}'));
   this.observeSize();
   this.details.addEventListener('toggle',()=>{if(this.details.open&&!document.hidden)this.refresh();});
-  poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh().then(()=>this.internetEnabled?this.checkInternet():undefined);},30);
+  poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh().then(()=>this.internetEnabled?this.checkInternet():undefined);},60);
   this.message.textContent='正在读取本机网络…';this.viewport.replaceChildren(E('p',{},'正在读取本机网络…'));
   if(!document.hidden)this.startup=this.refresh();
   return this.root;
@@ -885,9 +885,12 @@ return baseclass.extend({
     const parent=text(row.parent);
     if(label||icon||parent)labels[mac]={label,icon,parent};
    }
-   this.cameraLabels=cameras;
-   this.deviceLabels=labels;
-   this.cameraReady=true;
+   const cameraSignature=[...cameras].sort().join(',');
+   const labelSignature=JSON.stringify(labels);
+   const changed=!this.cameraReady||cameraSignature!==this.cameraSignature||labelSignature!==this.deviceLabelSignature;
+   this.cameraLabels=cameras;this.deviceLabels=labels;this.cameraReady=true;
+   this.cameraSignature=cameraSignature;this.deviceLabelSignature=labelSignature;
+   return changed;
   }catch(e){/* Keep the last successful read if the settings RPC is unavailable. */}
  },
  async setCamera(mac,enabled){
@@ -902,8 +905,9 @@ return baseclass.extend({
   finally{this.cameraEditing=false;this.draw(false);}
  },
  async refresh(){
-  if(this.busy||Date.now()-this.lastAttempt<(this.collecting?1800:30000))return;
+  if(this.busy||Date.now()-this.lastAttempt<(this.collecting?3500:30000))return;
   this.busy=true;this.lastAttempt=Date.now();
+  let drawAfter=true;
   clearTimeout(this.collectionRetry);
   try{
    const timeout=new Promise((_,reject)=>{this.readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已释放刷新状态')),20000);});
@@ -912,28 +916,33 @@ return baseclass.extend({
     this.collectionStarted??=Date.now();
     if(Date.now()-this.collectionStarted>=36000)throw Error('等待拓扑结果超时');
     this.collecting=true;this.error='';
-    if(data.status==='ok')this.data=data;
+    if(data.status==='ok'){
+     const incoming=Number(data.sampled_at),current=Number(this.data?.sampled_at);
+     if(!this.data||Number.isFinite(incoming)&&incoming>current)this.data=data;
+     else drawAfter=false;
+    }else drawAfter=false;
+    this.message.textContent=this.data?'显示最近一次拓扑 · 正在刷新':'正在采集网络拓扑';
     this.collectionRetry=setTimeout(()=>{
      if(this.root.isConnected&&this.details.open&&!this.paused&&!document.hidden)this.refresh();
-    },2000);
+    },4000);
     return;
    }
    if(!data||data.status!=='ok')throw Error(data&&typeof data.reason==='string'?data.reason.slice(0,160):'采集接口未返回有效拓扑');
    this.collecting=false;this.collectionStarted=null;this.data=data;this.error='';
    if(!this.labelsPending){
     this.labelsPending=true;
-    this.loadCameraLabels(data).finally(()=>{this.labelsPending=false;this.draw(false);});
+    this.loadCameraLabels(data).then(changed=>{if(changed)this.draw(false);}).finally(()=>{this.labelsPending=false;});
    }
   }catch(e){
    if(String(e&&e.message||'').includes('已释放刷新状态'))this.lastAttempt=0;
    this.collecting=false;this.collectionStarted=null;
    this.error=(this.data?'本轮拓扑读取失败，显示最近一次资料。 ':'拓扑读取失败。 ')+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);
   }
-  finally{this.busy=false;this.draw(!this.layout);}
+  finally{this.busy=false;if(drawAfter)this.draw(!this.layout);}
  },
  draw(autoFit){
   const age=this.data&&Number.isFinite(this.data.sampled_at)?Date.now()/1000-this.data.sampled_at:Infinity;
-  const stale=!!this.error||!this.collecting&&(age<0||age>60),expired=age<0||age>120;
+  const stale=!!this.error||!this.collecting&&(age<0||age>120),expired=age<0||age>300;
   this.message.textContent=(stale?'过期／不可用 · ':'')+(this.error||(this.collecting?(this.data?.collecting?'已显示本机拓扑 · 正在补充可选来源':this.data?'显示最近一次拓扑 · 正在刷新':'正在采集网络拓扑'):'自动发现 · 支持手动标注层级'))+' · 采样：'+(this.data&&Number.isFinite(this.data.sampled_at)?new Date(this.data.sampled_at*1000).toLocaleString():'未提供');
   if(this.data&&this.data.pve&&text(this.data.pve.reason))this.message.textContent+=' · PVE：'+text(this.data.pve.reason);
   if(expired){this.closeNodePopup();this.pveSummary.replaceChildren();this.viewport.replaceChildren(E('p',{},this.busy||this.collecting?'正在读取本机网络关系…':'暂无有效拓扑，请等待采集或刷新。'));this.detail.replaceChildren();return;}
