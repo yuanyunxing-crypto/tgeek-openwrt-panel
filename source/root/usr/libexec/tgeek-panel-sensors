@@ -49,14 +49,14 @@ case "${1:-}" in
         fi
 
         due=0
-        if [ ! -s "$sensor_snapshot" ]; then
-            due=1
-        elif [ -r "$last_request" ]; then
+        if [ -r "$last_request" ]; then
             read -r last < "$last_request"
             case "$last" in
                 ''|*[!0-9.]* ) due=1 ;;
                 *) if awk -v n="$now" -v l="$last" 'BEGIN { exit !(n>=l && n-l>=30) }'; then due=1; fi ;;
             esac
+        elif [ ! -s "$sensor_snapshot" ]; then
+            due=1
         else
             due=1
         fi
@@ -68,7 +68,6 @@ case "${1:-}" in
             (
                 if timeout -s TERM 25 "$0" --collect > "$tmp" 2>/dev/null &&
                     grep -q '^TGEEK_TIME[[:space:]]' "$tmp" &&
-                    grep -q '^TGEEK_IF[[:space:]]' "$tmp" &&
                     [ "$(wc -c < "$tmp")" -le 262144 ]; then
                     mv -f "$tmp" "$sensor_snapshot"
                 fi
