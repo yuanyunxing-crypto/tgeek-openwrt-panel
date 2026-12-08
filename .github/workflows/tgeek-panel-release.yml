@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r5
+name: Build and publish TGEEK Panel 1.9.66-r6
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-5_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-6_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -41,22 +41,22 @@ jobs:
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r5.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.66-r6.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r5-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r6-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-5_all.ipk luci-app-tgeek-panel-1.9.66-r5.apk TGEEK-Panel-1.9.66-r5-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-6_all.ipk luci-app-tgeek-panel-1.9.66-r6.apk TGEEK-Panel-1.9.66-r6-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.66-r5 \
+          gh release create v1.9.66-r6 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.66-r5" \
-            --notes "Hotfix: improve Linksys wireless client-to-AP association with normalized interface types and safe controller fallback; match Mesh AP address aliases and allow manual selection of offline APs. Adapt disk hardware and topology cards to LuCI dark theme. Retain r4 port attachment and low-refresh-load fixes." \
-            dist/luci-app-tgeek-panel_1.9.66-5_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.66-r5.apk \
-            dist/TGEEK-Panel-1.9.66-r5-Source.tar.gz \
+            --title "TGEEK Panel 1.9.66-r6" \
+            --notes "Hotfix: pass the configured Linksys AP address into JNAP parsing; mark the AP online only after its authenticated device-list request succeeds, create or reuse its topology node, and attach current wireless clients. Retain Mesh matching, dark theme, manual AP selection, and r4 port/refresh performance fixes." \
+            dist/luci-app-tgeek-panel_1.9.66-6_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.66-r6.apk \
+            dist/TGEEK-Panel-1.9.66-r6-Source.tar.gz \
             dist/SHA256SUMS

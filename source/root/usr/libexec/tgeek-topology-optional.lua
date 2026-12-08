@@ -29,7 +29,7 @@ if mode=='ap'then
   if attempted<2 and localIP and user and password and (vendor=='linksys'or vendor=='asus')then
    attempted=attempted+1;local cache='/var/run/tgeek-topology/ap-'..address..'-'..vendor..'.json';local old=read(cache,131072)
    local sample
-   if old and type(old.at)=='number'and at>=old.at and at-old.at<60 then sample=old
+   if old and type(old.at)=='number'and at>=old.at and at-old.at<60 and (vendor~='linksys'or old.controller_probe==true and old.address==address) then sample=old
    else
     local port=tonumber(c.port)or(c.https==true and 443 or 80)
     if port>=1 and port<=65535 and port%1==0 then
@@ -38,7 +38,7 @@ if mode=='ap'then
       local auth='X-JNAP-Authorization: Basic '..base64(user..':'..password)
       local devices=request(base..'/JNAP/',{auth,'X-JNAP-Action: http://linksys.com/jnap/devicelist/GetDevices3','Content-Type: application/json'},'{}')
       local backhaul={};if devices.result=='OK'then backhaul=request(base..'/JNAP/',{auth,'X-JNAP-Action: http://linksys.com/jnap/nodes/diagnostics/GetBackhaulInfo','Content-Type: application/json'},'{}')end
-      sample=ap.linksys(devices,backhaul,at)
+      sample=ap.linksys(devices,backhaul,at,address);if sample then sample.controller_probe=devices.result=='OK'end
      else
       local ua='User-Agent: asusrouter-Android-DUTUtil-1.0.0.201'
       local encoded=base64(user..':'..password):gsub('+','%%2B'):gsub('/','%%2F'):gsub('=','%%3D')

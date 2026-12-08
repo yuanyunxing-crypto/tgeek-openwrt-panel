@@ -85,6 +85,11 @@ end
 function M.merge(out,snapshots,diagnostics,contains)
  local map,macs,infrastructure,clientCount={},{},{},0;for _,n in ipairs(out.nodes)do map[n.id]=n;local m=mac(n.info.mac);if n.kind=='client'then clientCount=clientCount+1 end;if m and n.kind=='client'then macs[m]=macs[m]or {};macs[m][#macs[m]+1]=n elseif m then infrastructure[m]=true end end
  local observations,valid={},0
+ local function insert(n)
+  if map[n.id]then return map[n.id]end
+  if #out.nodes>=192 then out.partial=true;return end
+  n.info=n.info or {};out.nodes[#out.nodes+1]=n;map[n.id]=n;return n
+ end
  local function observe(m,wireless,source,at,parent,band,address,label)
   if not m or type(wireless)~='boolean'then return end
   observations[m]=observations[m]or {};observations[m][#observations[m]+1]={wireless=wireless,source=text(source),at=at,parent=parent,band=text(band),address=type(address)=='string'and #address<=45 and address:match('^[%x.:]+$')and address or nil,label=text(label)}
@@ -95,17 +100,30 @@ function M.merge(out,snapshots,diagnostics,contains)
  end end
  for _,s in ipairs(list(snapshots))do s=list(s);if type(s.at)=='number'and s.at<=out.sampled_at and out.sampled_at-s.at<=90 and(s.valid==true or #list(s.clients)>0)then
   valid=valid+1;local parents={}
-  for _,a in ipairs(list(s.nodes))do if a.online and mac(a.mac)then
+  for _,a in ipairs(list(s.nodes))do if a.online and (mac(a.mac)or a.controller==true)then
    local aliases={};for _,m in ipairs(list(a.macs))do if mac(m)then aliases[mac(m)]=true end end;if mac(a.mac)then aliases[mac(a.mac)]=true end
    local addressAliases={};for _,address in ipairs(list(a.addresses))do if type(address)=='string'and #address<=45 then addressAliases[address]=true end end
-   local matches={};for _,n in ipairs(out.nodes)do if n.kind=='wifi'then
+   if a.controller and type(s.address)=='string'then addressAliases[s.address]=true end
+   local matches={};for _,n in ipairs(out.nodes)do if n.kind=='wifi'or a.controller and (n.kind=='network_device'or n.kind=='client')then
     local found=aliases[mac(n.info.mac)]or aliases[mac(n.id)]or false
     if not found then for _,address in ipairs(list(n.info.addresses))do if addressAliases[address]then found=true;break end end end
     if found then matches[#matches+1]=n end
    end end
-   if #matches==1 then
-    parents[a.id]=matches[1].id
-    if a.online then matches[1].state='associated';matches[1].evidence='领势当前 Mesh 节点连接记录或客户端关联证明在线' end
+   if #matches==0 and a.controller and type(s.address)=='string' then
+    local group=insert({id='group:ap-uplink-unlocated',parent='router',kind='group',label='无线 AP · 上联待定位',state='sampled',link='reachability',evidence='已配置 AP 管理接口认证成功；物理上联尚无唯一证据',info={medium_group=true,configured_ap_group=true}})
+    if group then
+     local id='wifi:linksys:'..s.address:gsub('[^%w:.-]','')
+     local target=insert({id=id,parent=group.id,kind='wifi',label='Linksys AP · '..s.address,state='associated',link='reachability',evidence='本轮 Linksys 管理接口认证成功并返回当前设备表',info={addresses={s.address},vendor='linksys',role='access_point',configured_access_point=true}})
+     if target then parents[a.id]=target.id end
+    end
+   elseif #matches==1 then
+    local target=matches[1]
+    if a.controller then
+     if target.kind=='client'then clientCount=math.max(0,clientCount-1);if out.counts then out.counts.clients=math.max(0,(tonumber(out.counts.clients)or 0)-1)end end
+     target.kind='wifi';target.info.configured_access_point=true;target.info.vendor='linksys';target.info.role='access_point'
+     target.state='associated';target.evidence='Linksys 管理地址认证成功并返回当前设备表；控制器在线'
+    elseif a.online then target.state='associated';target.evidence='领势当前 Mesh 节点连接记录或客户端关联证明在线' end
+    parents[a.id]=target.id
     if a.management_probe_result then matches[1].info.mesh_probe_result=a.management_probe_result;matches[1].info.mesh_probe_evidence=text(a.management_evidence) end
    end
   end end
@@ -197,6 +215,7 @@ function M.merge(out,snapshots,diagnostics,contains)
   while p and not seen[p.id]do seen[p.id]=true;if p.info.backhaul and p.link=='wireless'then backhaul=true end;p=map[p.parent]end
   n.info.wireless_path=medium=='wireless'and 'terminal'or backhaul and 'backhaul'or nil
  end end
+ out.counts.nodes=#out.nodes;out.counts.clients=0;for _,n in ipairs(out.nodes)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
  out.wireless={valid_sources=valid,targets=list(diagnostics),state=valid>0 and 'readable'or 'unavailable'}
  return out
 end

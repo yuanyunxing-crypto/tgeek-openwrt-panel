@@ -13,7 +13,7 @@ local function medium(v)
 end
 function M.linksys(devices,backhaul,at,address)
  devices=obj(devices);backhaul=obj(backhaul)
- local out={nodes={},clients={},at=at,source='Linksys 本机 JNAP',experimental=true};local ids,controllerNode,controllerCount={},nil,0
+ local out={nodes={},clients={},at=at,source='Linksys 本机 JNAP',experimental=true,address=address};local ids,controllerNode,controllerCount={},nil,0
  if devices.result~='OK'then return out end;out.valid=true;out.controller_online=true
  for _,d in ipairs(obj(obj(devices.output).devices))do
   if #out.nodes<16 and type(d)=='table'and type(d.nodeType)=='string'and type(d.deviceID)=='string'and #d.deviceID<=80 then
@@ -31,7 +31,13 @@ function M.linksys(devices,backhaul,at,address)
    ids[id]=n;if controller then controllerNode=id;controllerCount=controllerCount+1 end;out.nodes[#out.nodes+1]=n
   end
  end
- if controllerCount~=1 then controllerNode=nil end
+ if controllerCount==1 then
+  local root=ids[controllerNode];root.online=true;root.controller=true
+ else
+  controllerNode='linksys-controller:'..(address or 'configured')
+  local root={id=controllerNode,name='Linksys 控制器',addresses=address and {address}or {},online=true,controller=true,discovered=true,source=out.source}
+  ids[controllerNode]=root;out.nodes[#out.nodes+1]=root
+ end
  if backhaul.result=='OK'then for _,b in ipairs(obj(obj(backhaul.output).backhaulDevices))do
   b=obj(b);local n=ids[txt(b.deviceUUID or b.deviceID)];local parent
   if n then
