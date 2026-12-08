@@ -68,7 +68,6 @@ case "${1:-}" in
             (
                 if timeout -s TERM 25 "$0" --collect > "$tmp" 2>/dev/null &&
                     grep -q '^TGEEK_TIME[[:space:]]' "$tmp" &&
-                    grep -q '^TGEEK_IF[[:space:]]' "$tmp" &&
                     [ "$(wc -c < "$tmp")" -le 262144 ]; then
                     mv -f "$tmp" "$sensor_snapshot"
                 fi
