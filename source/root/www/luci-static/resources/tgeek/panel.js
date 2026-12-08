@@ -398,7 +398,7 @@ function deviceRates(output, state) {
         if (rx === null || tx === null) continue;
         counters.set(mac, [rx, tx]);
         const old = state.counters.get(mac);
-        if (elapsed > 0 && elapsed <= 30 && old && rx >= old[0] && tx >= old[1])
+        if (elapsed > 0 && elapsed <= 90 && old && rx >= old[0] && tx >= old[1])
             rates.set(mac, [rx - old[0], tx - old[1]]);
     }
     state.epoch = epoch;
@@ -427,7 +427,7 @@ function lanDevices(output, flowState, stale) {
         const recentTraffic = delta && delta[0] + delta[1] > 0n;
         const status = stale ? '数据过期' :
             device.evidence || recentTraffic ? '在线' : device.failed ? '离线' : '未确认';
-        const speed = ready && elapsed > 0 && elapsed <= 30 && delta ?
+        const speed = ready && elapsed > 0 && elapsed <= 90 && delta ?
             delta.map(x => formatRate(Number(x) / elapsed)) : ['—', '—'];
         const total = ready ? counters.get(device.mac) : flowState.counters.get(device.mac);
         return { name: names.get(device.mac) || '—', ip: [...device.ips].filter(x => x.indexOf(':') < 0).concat([...device.ips].filter(x => x.indexOf(':') >= 0)).join(', '),
