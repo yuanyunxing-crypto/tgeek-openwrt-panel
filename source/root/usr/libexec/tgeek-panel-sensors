@@ -77,7 +77,8 @@ case "${1:-}" in
         fi
 
         if [ -r "$sensor_snapshot" ]; then
-            cat "$sensor_snapshot"
+            # Older snapshots may embed stale flow rows; the live report below is authoritative.
+            sed '/^TGEEK_DEVICE_/d' "$sensor_snapshot"
             snapshot_time=$(sed -n 's/^TGEEK_TIME[[:space:]]*//p' "$sensor_snapshot" | head -n 1)
             if [ -n "$snapshot_time" ]; then
                 cache_age=$(awk -v n="$now" -v s="$snapshot_time" 'BEGIN {
