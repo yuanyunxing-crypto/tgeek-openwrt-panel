@@ -282,12 +282,25 @@ return baseclass.extend({
         if(this.busy)return;
         this.busy=true;
         try {
-            const results=await Promise.allSettled([
-                this.capabilities&&this.capabilities.oaf===false&&!(this.frames.oaf&&this.frames.oaf.seen)?Promise.resolve(null):this.oaf('dashboard/get_active_users',{count:64}),
-                this.capabilities&&this.capabilities.oaf===false&&!(this.frames.oaf&&this.frames.oaf.seen)?Promise.resolve(null):this.oaf('app_record/get_active_app_records',{page:1,page_size:64}),
+            // Resolve local OAF compatibility before issuing HTTP API calls. OAF 6.1.x
+            // exposes appfilter/dev_list rather than the OAF 7 dashboard controllers.
+            // Independent proxy/status reads still run together; the page itself renders
+            // before this async refresh completes.
+            const localResults=await Promise.allSettled([
                 this.capabilities&&this.capabilities.nikki===false&&!(this.frames.proxy&&this.frames.proxy.seen)?Promise.resolve(null):fs.exec('/usr/libexec/tgeek-overview-proxy',[]),
                 fs.exec('/usr/libexec/tgeek-overview-status',[])
             ]);
+            let discovery=null;
+            const discoveryResult=localResults[1];
+            if(discoveryResult.status==='fulfilled'&&discoveryResult.value&&discoveryResult.value.code===0)
+                try{discovery=JSON.parse(discoveryResult.value.stdout);}catch(e){}
+            if(discovery&&typeof discovery==='object')this.capabilities=discovery;
+            const skipOaf=this.capabilities&&this.capabilities.oaf===false&&!(this.frames.oaf&&this.frames.oaf.seen);
+            const oafResults=await Promise.allSettled([
+                skipOaf?Promise.resolve(null):this.oaf('dashboard/get_active_users',{count:64}),
+                skipOaf?Promise.resolve(null):this.oaf('app_record/get_active_app_records',{page:1,page_size:64})
+            ]);
+            const results=[oafResults[0],oafResults[1],localResults[0],localResults[1]];
             const now=Date.now();
             // Skipped/missing OAF returns null; never dereference value.users unguarded.
             const users = results[0].status==='fulfilled' && results[0].value;
@@ -295,9 +308,6 @@ return baseclass.extend({
             const oaf=results[1].status==='fulfilled'?results[1].value:null;
             let proxy=null;
             if(results[2].status==='fulfilled'&&results[2].value&&results[2].value.code===0)try{proxy=JSON.parse(results[2].value.stdout);}catch(e){}
-            let discovery=null;
-            if(results[3].status==='fulfilled'&&results[3].value&&results[3].value.code===0)try{discovery=JSON.parse(results[3].value.stdout);}catch(e){}
-            if(discovery&&typeof discovery==='object')this.capabilities=discovery;
             // MosDNS is independent: keep one recent valid snapshot only on RPC failure.
             if (discovery && typeof discovery === 'object') {
                 const latestDns=dnsState(discovery);
