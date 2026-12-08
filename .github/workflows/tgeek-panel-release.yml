@@ -2,7 +2,7 @@ name: Build and publish TGEEK Panel 1.9.91
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/panel-sampler-1.9.91]
     paths:
       - 'source/**'
       - 'README.md'
