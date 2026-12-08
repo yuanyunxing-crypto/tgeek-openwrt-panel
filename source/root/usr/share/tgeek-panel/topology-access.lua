@@ -136,17 +136,15 @@ function M.finalizeClients(out,contains)
    n.link~='remembered' and (type(i.medium_at)=='number'and i.medium_at<=out.sampled_at and out.sampled_at-i.medium_at<=90 or
    i.ap_association and type(i.association_at)=='number'and i.association_at<=out.sampled_at and out.sampled_at-i.association_at<=90)
   local lease=i.lease_until==0 or type(i.lease_until)=='number'and i.lease_until>out.sampled_at
-  local web=i.switch_port and type(i.web_fdb_at)=='number' and i.web_fdb_at<=out.sampled_at and out.sampled_at-i.web_fdb_at<86400
   if duplicate then remove[n.id]='router'
   elseif not active then
-   if n.link=='remembered'then n.state='history_only'
-   elseif n.state=='asus_unverified' then n.state='asus_unverified'
+   if n.link=='remembered' then
+    if lease or i.static_binding then n.state='history_only'
+    else remove[n.id]=n.parent or 'router' end
    elseif lease or i.static_binding then
     n.state=lease and 'lease_only'or 'static_only'
     local parent=map[n.parent]
     if parent and parent.kind=='group'then parent.info.lease_group=true end
-   elseif web then n.state='web_fdb_only'
-   elseif n.link=='learned'and map[n.parent] and not i.medium_conflict then n.state='fdb_observed'
    else remove[n.id]=n.parent or 'router' end
   end
  end end
@@ -166,6 +164,18 @@ function M.finalizeClients(out,contains)
    if n.info.forwarding_parent then counts.forwarding_clients=counts.forwarding_clients+1 end
   end
  end end
+ -- Remove empty automatic groups left after inactive clients are dropped.
+ local changed=true
+ while changed do
+  changed=false;local children={}
+  for _,n in ipairs(kept)do if n.parent then children[n.parent]=true end end
+  local compact={}
+  for _,n in ipairs(kept)do
+   if n.kind=='group'and not children[n.id]then changed=true
+   else compact[#compact+1]=n end
+  end
+  kept=compact
+ end
  out.nodes=kept;counts.nodes=#kept
  return out
 end
