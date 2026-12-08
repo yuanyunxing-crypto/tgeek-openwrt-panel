@@ -1,56 +1,86 @@
-# TGEEK Panel 1.9.66 修复版源码与安装说明
+# TGEEK Panel 1.9.66 最终版安装说明
 
-本分支基于已发布的 1.9.65，提供 1.9.66 修复源码。1.9.66 的安装包尚未构建或发布；本说明先给出从源码构建和安装的方法。发布正式安装包后，再补充 GitHub Release 在线下载地址与 SHA256SUMS。
+本版基于 TGEEK Panel 1.9.65。1.9.66 在同一物理端口本轮检测到至少两台近期在线终端时，显示“共享接入设备 · 类型待识别”节点，并把在线与历史终端分别保留。仅凭 MAC 数量不能区分交换机、AP 或 Mesh；识别到交换机 SNMP/端口记录、LLDP 邻居能力，或 AP/Mesh 控制器当前节点与关联记录时，才按实际证据显示具体设备。若当前只有一台在线、其他设备是历史记录，则不生成共享设备节点。
 
-## 本版修复
+领势 Mesh 子节点最多探测两个控制器本轮返回的私有管理地址。可在无线识别设置关闭账号复用。认证成功、仅收到 HTTP 响应、无响应会分别显示；HTTPS 认证校验失败后只进行不携带账号的可达性探测。
 
-- 已知交换机物理端口下的多个终端直接显示在端口下，旧版“端口下游 · 直连未确认”分组会被展开；每台终端保留自己的在线状态。
-- 同一物理端口本轮有多台终端在线时，端口详情标记“存在共享接入迹象”；若多台设备是在不同时段出现、当前只有一台在线，则显示“终端曾切换/其他终端离线”。两种情况都保留每台终端直接挂在端口下，不凭 MAC 数量生成交换机、无线路由器、AP 或 Mesh 节点。
-- 领势 Mesh AP 映射匹配节点公布的所有接口 MAC，减少无线终端挂到错误 AP 或 AP 在线状态未更新的情况。
-- 对领势控制器本轮返回的最多两个私有节点管理地址，复用已保存账号进行只读 JNAP GetDeviceInfo 查询。可以在“无线终端识别”中关闭“Mesh 子节点认证”。认证成功、仅有 HTTP 响应和无响应会分别记录。HTTPS 证书校验失败时，只进行不携带账号的可达性探测。
+## 下载与校验
+
+在 [TGEEK Panel 1.9.66 Release](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66) 下载对应包和 SHA256SUMS：
+
+- OpenWrt 24.10：`luci-app-tgeek-panel_1.9.66-1_all.ipk`
+- OpenWrt 25.x：`luci-app-tgeek-panel-1.9.66-r1.apk`
+
+## 电脑下载后上传
+
+LuCI 中打开“系统 → 软件包 → 上传软件包”，选择安装包并安装。也可以上传至路由器 `/tmp` 后执行：
+
+```sh
+# OpenWrt 24.10
+opkg install /tmp/luci-app-tgeek-panel_1.9.66-1_all.ipk
+/etc/init.d/rpcd restart
+```
+
+```sh
+# OpenWrt 25.x
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.66-r1.apk
+/etc/init.d/rpcd restart
+```
+
+## 路由器在线下载并校验安装
+
+路由器需能访问 GitHub，并已安装 curl、sha256sum。
+
+### OpenWrt 24.10
+
+```sh
+(
+  set -eu
+  cd /tmp
+  pkg='luci-app-tgeek-panel_1.9.66-1_all.ipk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66'
+  curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+  curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  opkg install "/tmp/$pkg"
+  /etc/init.d/rpcd restart
+  cat /usr/share/tgeek-panel/version
+)
+```
+
+### OpenWrt 25.x
+
+```sh
+(
+  set -eu
+  cd /tmp
+  pkg='luci-app-tgeek-panel-1.9.66-r1.apk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66'
+  curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+  curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  apk add --allow-untrusted "/tmp/$pkg"
+  /etc/init.d/rpcd restart
+  cat /usr/share/tgeek-panel/version
+)
+```
 
 ## 从源码构建
 
-将仓库切换到分支 `codex/1.9.66-topology-mesh-fix`，然后在仓库根目录执行：
+源码包和构建文件随 Release 一同发布。OpenWrt 24.10 使用 IPK：
 
 ```sh
+tar -xzf TGEEK-Panel-1.9.66-Source.tar.gz
 cd source
-```
-
-OpenWrt 24.10 / IPK：
-
-```sh
 sh build-ipk.sh /tmp
 ```
 
-生成文件名为 `luci-app-tgeek-panel_1.9.66-1_all.ipk`。
-
-OpenWrt 25.x / APK（需安装 apk-tools v3）：
+OpenWrt 25.x 使用 APK（需 apk-tools v3）：
 
 ```sh
+tar -xzf TGEEK-Panel-1.9.66-Source.tar.gz
+cd source
 sh build.sh
 ```
 
-生成文件名为 `luci-app-tgeek-panel-1.9.66-r1.apk`。
-
-## 安装
-
-将生成的包上传至路由器 `/tmp`。
-
-OpenWrt 24.10：
-
-```sh
-opkg install /tmp/luci-app-tgeek-panel_1.9.66-1_all.ipk
-/etc/init.d/rpcd restart
-cat /usr/share/tgeek-panel/version
-```
-
-OpenWrt 25.x：
-
-```sh
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.66-r1.apk
-/etc/init.d/rpcd restart
-cat /usr/share/tgeek-panel/version
-```
-
-安装后重新登录 LuCI，再刷新拓扑采集。领势 Mesh 节点认证默认启用，可在无线接入设置中关闭；探测只访问控制器本轮返回的私有节点管理地址，最多两个地址，不扫描网段。
+生成包名分别为 `luci-app-tgeek-panel_1.9.66-1_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r1.apk`。

@@ -107,25 +107,6 @@ function M.enrich(out,s,switches)
    if g then for _,n in ipairs(clients)do n.parent=g.id;n.info.shared_downstream_id=g.id end end
   end
  end end
- -- Distinguish simultaneous online endpoints from different-time observations.
- -- Neither case invents an intermediate switch/AP/Mesh node.
- local live={['local']=true,up=true,associated=true,associated_unverified=true,sampled=true,web_online=true,recent=true,neighbor=true}
- for _,port in ipairs(out.nodes)do if port.device and port.info.physical then
-  local total,active=0,0
-  for _,client in ipairs(out.nodes)do if client.kind=='client'and client.parent==port.id then
-   total=total+1
-   if live[client.state]and client.link~='remembered'then active=active+1 end
-  end end
-  port.info.downstream_terminal_count=total
-  port.info.downstream_active_count=active
-  if active>1 then
-   port.info.downstream_observation='concurrent'
-   port.info.downstream_observation_evidence='本轮同一物理端口下有 '..active..' 台在线终端；提示存在共享接入，不识别交换机、无线路由器、AP 或 Mesh 型号'
-  elseif total>1 then
-   port.info.downstream_observation='alternating'
-   port.info.downstream_observation_evidence='共观察到 '..total..' 台终端，当前在线 '..active..' 台；其余终端可能离线或曾切换接入，不据此推断中间网络设备'
-  end
- end end
  local rolePorts={}
  for _,n in ipairs(out.nodes)do if n.device and n.info.role then for _,p in ipairs(obj(n.info.physical_ports))do rolePorts[p]=rolePorts[p]or {};rolePorts[p][n.info.role]=true end end end
  local summary={};for p,r in pairs(rolePorts)do local n=map['if:'..p];if n then n.info.port_roles=keys(r);if #n.info.port_roles==1 and not n.info.role then n.info.role=n.info.port_roles[1];n.info.carrier_role=true end;summary[#summary+1]=p..' · '..(r.uplink and r.access and 'WAN/LAN 复用'or r.uplink and 'WAN'or 'LAN')end end;table.sort(summary);map.router.info.physical_summary=summary
@@ -156,6 +137,52 @@ function M.enrich(out,s,switches)
  out.counts.nodes=#out.nodes;out.capabilities.physical_nics=false;for _,present in pairs(physical)do if present then out.capabilities.physical_nics=true;break end end
  out.warnings[1]='实线：已读取的本机接口归属、LLDP 或动态端口下游关系（不一概代表物理直连）；点线：无线关联；虚线：同网段/管理接入推测。'
  out.warnings[2]='VLAN 按 FDB ID→VID→bridgePort→ifIndex 关联，不把 FDB ID 当 VLAN，也不默认所有终端属于 VLAN 1。无法确定端口的同网段终端归总到 LAN；其他未定位节点默认收起。'
+ return out
+end
+function M.classify_shared(out)
+ local map={};for _,n in ipairs(out.nodes)do map[n.id]=n end
+ local function fresh(at)
+  return type(at)=='number'and at<=out.sampled_at and out.sampled_at-at<=90
+ end
+ local function active(n)
+  local i=n.info or {}
+  if n.link=='remembered'or n.state=='history_only'or n.state=='static_only'or n.state=='lease_only'or n.state=='web_fdb_only'or n.state=='fdb_observed'or n.state=='asus_unverified'then return false end
+  if n.state=='recent'or n.state=='associated'or n.state=='associated_unverified'then return true end
+  if n.link~='remembered'and (fresh(i.medium_at)or i.ap_association and fresh(i.association_at))then return true end
+  return false
+ end
+ local remove={}
+ for _,port in ipairs(out.nodes)do if port.device and port.info.physical and port.info.role~='uplink'and not port.info.docker_carrier then
+  local total,online,known=0,0,false
+  for _,n in ipairs(out.nodes)do
+   if n.parent==port.id and n.kind=='client'then total=total+1;if active(n)then online=online+1 end
+   elseif n.parent==port.id and (n.kind=='switch'or n.kind=='wifi'or n.kind=='network_device')then known=true end
+   if n.kind~='client'and (n.info.management_access==port.id or n.info.local_port==port.device or n.info.downstream_port==port.id)then known=true end
+  end
+  local id='group:shared:'..port.id;local existing=map[id]
+  if existing then
+   for _,n in ipairs(out.nodes)do if n.parent==id then n.parent=port.id;n.info.shared_downstream_id=nil end end
+   remove[id]=true;map[id]=nil
+  end
+  if online>1 and total>1 and not known then
+   remove[id]=nil
+   local group={id=id,parent=port.id,kind='group',label='共享接入设备 · 类型待识别',state='sampled',link='inference',
+    evidence='本轮同一物理端口下有 '..online..' 台近期在线终端 MAC，确认存在共享二层接入。MAC 数量不能区分交换机、AP 或 Mesh；设备类型需 LLDP/SNMP 或 AP/Mesh 管理记录确认',
+    info={shared_downstream=true,concurrent_inference=true,learned_clients=total,active_clients=online,candidate_types={'交换机','AP','Mesh'},sources={'本轮终端 MAC 与端口关系'}}}
+   out.nodes[#out.nodes+1]=group;map[id]=group
+   for _,n in ipairs(out.nodes)do if n.kind=='client'and n.parent==port.id then n.parent=id;n.info.shared_downstream_id=id end end
+   port.info.downstream_observation='concurrent';port.info.downstream_terminal_count=total;port.info.downstream_active_count=online
+   port.info.downstream_observation_evidence='同一端口本轮有 '..online..' 台近期在线终端；已生成共享接入节点，具体类型待 LLDP/SNMP 或 AP/Mesh 当前记录确认'
+  else
+   port.info.downstream_terminal_count=total;port.info.downstream_active_count=online
+   if total>1 then
+    port.info.downstream_observation=online>1 and 'identified' or 'alternating'
+    port.info.downstream_observation_evidence=online>1 and '同一端口下发现已识别的网络设备；终端按当前设备关系显示' or ('共观察到 '..total..' 台终端，当前近期在线 '..online..' 台；其他终端可能离线或曾切换接入，不生成交换机/AP/Mesh 节点')
+   end
+  end
+ end end
+ local kept={};for _,n in ipairs(out.nodes)do if not remove[n.id]then kept[#kept+1]=n end end;out.nodes=kept
+ out.counts.nodes=#out.nodes;out.capabilities.shared_access_inference=true
  return out
 end
 return M

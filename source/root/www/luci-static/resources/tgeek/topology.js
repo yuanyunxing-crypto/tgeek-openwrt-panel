@@ -233,6 +233,10 @@ function mergeLocatedAddresses(nodes){
 }
 function projectNodes(input,logicalView){
  let nodes=mergeLocatedAddresses(input.map(n=>({...n,info:{...n.info}})));
+ // Keep current concurrent shared-access groups; expand stale/legacy groups.
+ const legacyShared=nodes.filter(n=>n.info?.shared_downstream&&!(n.info?.concurrent_inference&&Number(n.info.active_clients)>1));
+ for(const group of legacyShared){for(const child of nodes)if(child.parent===group.id){child.parent=group.parent;child.info.shared_downstream_id=null;} }
+ nodes=nodes.filter(n=>!legacyShared.some(g=>g.id===n.id));
  const map=new Map(nodes.map(n=>[n.id,n]));
  const add=n=>{if(!map.has(n.id)){nodes.push(n);map.set(n.id,n);}return map.get(n.id);};
  const carriers=new Set(),children=id=>nodes.filter(n=>n.parent===id),ownerRoot=map.get('router')?.info.openwrt_node||'router';
@@ -301,7 +305,6 @@ function projectNodes(input,logicalView){
   n.info.internet_links=arr(map.get(n.parent).info.internet_links);n.info.operator=n.info.operator||map.get(n.parent).info.operator;
   n.label='互联网 / 上联网络';n.evidence+='；上联连接状态来自本机接口与当前路由；外网可访问性另看 HTTPS 检测，地址库匹配仅为运营商参考';
  }
- for(const n of nodes)if(n.info.shared_downstream){const count=nodes.filter(c=>c.parent===n.id&&c.kind==='client'&&!c.info.ap_association).length;n.info.learned_clients=count;if(count<2){n.label='端口下游 · 直连未确认';n.link='learned';n.info.shared_downstream=false;}}
  // The logical tree belongs to OpenWrt. Show each confirmed carrier on
  // its interface card; the physical view keeps observed bridge links.
  for(const row of pveNicLinks(nodes)){
@@ -999,7 +1002,7 @@ return baseclass.extend({
    const g=svg('g',{transform:'translate('+(n.x-cardWidth/2)+' '+(n.y-cardTop)+')','data-node':n.id,tabindex:0,role:'button','aria-label':n.label});
    g.appendChild(svg('rect',{x:0,y:0,width:cardWidth,height:cardHeight,rx:8,fill:'#fff',stroke:this.selected===n.id?'#2f5496':'#e0e7f0','stroke-width':this.selected===n.id?2:1}));
    const net=(n.kind==='upstream'||n.info.role==='uplink'&&n.parent==='view:wan-group')&&arr(n.info.internet_links).length?internetSummary(n.info):null;
-   const icon=svg('g',{transform:net?'translate(48 2) scale(.5)':'translate(43 4) scale(.8)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?'bridge':n.kind));g.appendChild(icon);
+   const icon=svg('g',{transform:net?'translate(48 2) scale(.5)':'translate(43 4) scale(.8)'});icon.appendChild(makeIcon(n.kind==='client'?(n.info.manual_icon||(n.info.manual_camera?'camera':n.info.device_type||'device')):n.info.shared_downstream?(n.info.concurrent_inference?'group':'bridge'):n.kind));g.appendChild(icon);
    if(n.kind==='client'){const medium=mediumInfo(n);g.appendChild(svg('text',{x:7,y:17,'font-size':8,fill:medium.color},[medium.badge]));}
    const color=net?net.color:['local','up','associated','associated_unverified','sampled','web_online','recent','neighbor'].includes(n.state)?'#4fa77b':'#aeb7c3';
    g.appendChild(svg('circle',{cx:cardWidth-14,cy:11,r:4,fill:color}));
