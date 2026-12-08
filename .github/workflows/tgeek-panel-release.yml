@@ -2,13 +2,12 @@ name: Build and publish TGEEK Panel 1.9.91
 
 on:
   push:
-    branches: [main, codex/panel-sampler-1.9.91]
+    branches: [main]
     paths:
       - 'source/**'
       - 'README.md'
       - 'TGEEK-Panel-*-Install.md'
       - '.github/workflows/tgeek-panel-release.yml'
-  workflow_dispatch:
 
 permissions:
   contents: write
