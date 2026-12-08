@@ -646,7 +646,7 @@ return baseclass.extend({
   ]);
   this.content=E('div',{class:'tgeek-nettop-content'},[
    E('div',{class:'tgeek-nettop-fullscreen-bar'},[this.fullscreenTools,this.fullscreenExit]),
-   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,E('button',{class:'cbi-button',click:()=>this.refresh()},'刷新'),this.internetButton,this.wirelessButton,this.switchButton]),
+   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,this.refreshButton=E('button',{class:'cbi-button',type:'button',click:()=>this.refresh(true)},'刷新'),this.internetButton,this.wirelessButton,this.switchButton]),
    this.message,this.mediumSummary,this.pveSummary,this.viewport,this.detail,this.nodePopup,
    E('small',{class:'tgeek-nettop-legend'},'实线：本机接口归属、LLDP 或动态端口下游；点线：无线关联；虚线：网段/管理接入推测。加深线条表示该接口采样有流量；端口下游不等于终端物理直连。'),
    E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.33-Install.md#交换机识别',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
@@ -904,13 +904,15 @@ return baseclass.extend({
   }catch(e){this.cameraError='摄像头标记保存失败 · '+text(e.message);}
   finally{this.cameraEditing=false;this.draw(false);}
  },
- async refresh(){
-  if(this.busy||Date.now()-this.lastAttempt<(this.collecting?3500:30000))return;
+ async refresh(force=false){
+  if(this.busy||(!force&&Date.now()-this.lastAttempt<(this.collecting?3500:30000)))return;
   this.busy=true;this.lastAttempt=Date.now();
+  if(this.refreshButton){this.refreshButton.disabled=true;this.refreshButton.textContent='正在刷新…';}
   let drawAfter=true;
   clearTimeout(this.collectionRetry);
   try{
-   const timeout=new Promise((_,reject)=>{this.readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已释放刷新状态')),20000);});
+   let readTimeout;
+   const timeout=new Promise((_,reject)=>{readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已释放刷新状态')),20000);});
    const data=await Promise.race([this.readSnapshot(),timeout]);
    if(data?.status==='busy'||data?.status==='ok'&&(data.collecting===true||data.refreshing===true)){
     this.collectionStarted??=Date.now();
@@ -938,7 +940,7 @@ return baseclass.extend({
    this.collecting=false;this.collectionStarted=null;
    this.error=(this.data?'本轮拓扑读取失败，显示最近一次资料。 ':'拓扑读取失败。 ')+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);
   }
-  finally{this.busy=false;if(drawAfter)this.draw(!this.layout);}
+  finally{clearTimeout(readTimeout);this.busy=false;if(this.refreshButton){this.refreshButton.disabled=false;this.refreshButton.textContent='刷新';}if(drawAfter)this.draw(!this.layout);}
  },
  draw(autoFit){
   const age=this.data&&Number.isFinite(this.data.sampled_at)?Date.now()/1000-this.data.sampled_at:Infinity;
