@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.86
+name: Build and publish TGEEK Panel 1.9.87
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.86-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.87-1_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -41,24 +41,24 @@ jobs:
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.86-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.87-r1.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.86-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.87-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.86-1_all.ipk luci-app-tgeek-panel-1.9.86-r1.apk TGEEK-Panel-1.9.86-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.87-1_all.ipk luci-app-tgeek-panel-1.9.87-r1.apk TGEEK-Panel-1.9.87-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.86 \
+          gh release create v1.9.87 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.86" \
-            --notes "Fix the 850–900px LuCI layout collapse. Read interface byte counters from sysfs every 5 seconds; run the broader sensor and LAN-neighbor snapshot no more often than every 30 seconds, while topology remains on its existing 60-second refresh. Bound network.interface ubus reads to 1 second. Correct OAF 6 controller detection so OAF 6 uses the local read-only adapter instead of unsupported OAF 7 API routes. Show a bounded OAF snapshot from the current browser tab for up to 90 seconds while refreshing. No new daemon or persistent router-side cache." \
-            dist/luci-app-tgeek-panel_1.9.86-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.86-r1.apk \
-            dist/TGEEK-Panel-1.9.86-Source.tar.gz \
+            --title "TGEEK Panel 1.9.87" \
+            --notes "Fix the 850–900px LuCI layout collapse. Read the last complete sensor/LAN snapshot immediately from volatile /var/run storage; refresh it in a detached worker at most every 30 seconds with a 25-second hard timeout, so page reloads do not restart or cancel full collection. Read interface byte counters from sysfs every 5 seconds. Keep the topology refresh at 60 seconds and bound network.interface ubus calls to 1 second. Preserve per-device rate deltas across repeated reads of the same cached flow report and allow up to a 90-second conntrack diff window. Detect OAF 7 from modern controller markers before falling back to the OAF 6 adapter. Runtime snapshots disappear on reboot; no persistent history database or permanent sampler daemon." \
+            dist/luci-app-tgeek-panel_1.9.87-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.87-r1.apk \
+            dist/TGEEK-Panel-1.9.87-Source.tar.gz \
             dist/SHA256SUMS
           if gh release view v1.9.20 >/dev/null 2>&1; then
             gh release delete v1.9.20 --yes --cleanup-tag
