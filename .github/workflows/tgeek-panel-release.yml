@@ -55,7 +55,7 @@ jobs:
           gh release create v1.9.91 \
             --target "$GITHUB_SHA" \
             --title "TGEEK Panel 1.9.91" \
-            --notes "基于 1.9.89：面板页面内采集任务增加并发上限与错峰启动，减少连续刷新时的瞬时负担。OAF 数据逻辑、LuCI 原版菜单/全局翻译接口及其他插件均未修改。面板中文文案仍随面板资源提供；LuCI 全局 zh-cn 翻译接口不在本版修改范围。局域网终端 conntrack 流量仍是运行期间的可观测估算，短连接、硬件卸载和重启可能影响完整性。" \\
+            --notes "基于 1.9.89：面板页面内采集任务增加并发上限与错峰启动，减少连续刷新时的瞬时负担。OAF 数据逻辑、LuCI 原版菜单/全局翻译接口及其他插件均未修改。面板中文文案仍随面板资源提供；LuCI 全局 zh-cn 翻译接口不在本版修改范围。局域网终端 conntrack 流量仍是运行期间的可观测估算，短连接、硬件卸载和重启可能影响完整性。" \
             dist/luci-app-tgeek-panel_1.9.91-1_all.ipk \
             dist/luci-app-tgeek-panel-1.9.91-r1.apk \
             dist/TGEEK-Panel-1.9.91-Source.tar.gz \
