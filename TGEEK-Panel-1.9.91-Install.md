@@ -1,8 +1,13 @@
-# TGEEK Panel 1.9.91 安装说明
+# TGEEK Panel 1.9.92 安装说明
 
-> 基于 1.9.89。面板页采集任务增加并发限制并错峰启动，减轻反复刷新时的瞬时负载。OAF API/数据逻辑、LuCI 系统菜单、全局翻译和其他插件均未修改。面板中文由面板资源本身提供；本版本不改 LuCI 全局 zh-cn 翻译接口，因此不会修复该全局接口本身的 30 秒等待。
+> 基于 1.9.89。修复 1.9.91 的 LuCI scheduler 模块构造器错误，并保留面板页采集任务并发限制与错峰启动，减轻反复刷新时的瞬时负载。OAF API/数据逻辑、LuCI 系统菜单、全局翻译和其他插件均未修改。面板中文由面板资源本身提供；本版本不改 LuCI 全局 zh-cn 翻译接口，因此不会修复该全局接口本身的 30 秒等待。
 
-## 1.9.91 面板采集调度
+## 1.9.92 修复内容
+- 调度器模块改为 LuCI 要求的合法构造器形式，修复 `tgeek.scheduler factory yields invalid constructor` 页面初始化错误。
+- 调度任务、最大并发数 2 和错峰启动策略保留。
+- 仅更新 TGEEK Panel；OAF API、LuCI 系统菜单及全局翻译均未改。
+
+## 面板采集调度
 - 面板内传感器、CPU、拓扑和监控采集通过共享队列调度，最多同时运行 2 项，重复触发的同类任务合并。
 - 传感器先启动；拓扑与监控延后启动，降低页面刚打开时的并发压力。
 - OAF 行为沿用原版实现，没有改接口、解析或请求时序。
@@ -30,22 +35,22 @@
 
 ## 下载与校验
 
-Release：[TGEEK Panel 1.9.91](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.91)
+Release：[TGEEK Panel 1.9.92](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.92)
 
-- OpenWrt 24.10：`luci-app-tgeek-panel_1.9.91-1_all.ipk`
-- OpenWrt 25.x：`luci-app-tgeek-panel-1.9.91-r1.apk`
+- OpenWrt 24.10：`luci-app-tgeek-panel_1.9.92-1_all.ipk`
+- OpenWrt 25.x：`luci-app-tgeek-panel-1.9.92-r1.apk`
 
 ```sh
-grep -F '  luci-app-tgeek-panel_1.9.91-1_all.ipk' SHA256SUMS | sha256sum -c -
-grep -F '  luci-app-tgeek-panel-1.9.91-r1.apk' SHA256SUMS | sha256sum -c -
+grep -F '  luci-app-tgeek-panel_1.9.92-1_all.ipk' SHA256SUMS | sha256sum -c -
+grep -F '  luci-app-tgeek-panel-1.9.92-r1.apk' SHA256SUMS | sha256sum -c -
 ```
 
 ## OpenWrt 24.10（IPK）
 
 ```sh
 cd /tmp
-pkg='luci-app-tgeek-panel_1.9.91-1_all.ipk'
-base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.91'
+pkg='luci-app-tgeek-panel_1.9.92-1_all.ipk'
+base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.92'
 curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
 curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
 grep -F "  $pkg" SHA256SUMS | sha256sum -c -
@@ -58,8 +63,8 @@ cat /usr/share/tgeek-panel/version
 
 ```sh
 cd /tmp
-pkg='luci-app-tgeek-panel-1.9.91-r1.apk'
-base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.91'
+pkg='luci-app-tgeek-panel-1.9.92-r1.apk'
+base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.92'
 curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
 curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
 grep -F "  $pkg" SHA256SUMS | sha256sum -c -
