@@ -910,8 +910,8 @@ return baseclass.extend({
   if(this.refreshButton){this.refreshButton.disabled=true;this.refreshButton.textContent='正在刷新…';}
   let drawAfter=true;
   clearTimeout(this.collectionRetry);
+  let readTimeout;
   try{
-   let readTimeout;
    const timeout=new Promise((_,reject)=>{readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已释放刷新状态')),20000);});
    const data=await Promise.race([this.readSnapshot(),timeout]);
    if(data?.status==='busy'||data?.status==='ok'&&(data.collecting===true||data.refreshing===true)){
