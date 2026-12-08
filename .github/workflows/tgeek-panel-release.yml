@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.88
+name: Build and publish TGEEK Panel 1.9.89
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.88-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.89-1_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -41,24 +41,24 @@ jobs:
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.88-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.89-r1.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.88-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.89-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.88-1_all.ipk luci-app-tgeek-panel-1.9.88-r1.apk TGEEK-Panel-1.9.88-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.89-1_all.ipk luci-app-tgeek-panel-1.9.89-r1.apk TGEEK-Panel-1.9.89-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.88 \
+          gh release create v1.9.89 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.88" \
+            --title "TGEEK Panel 1.9.89" \
             --notes "Optimize 24.x physical-router collection: serve the last complete volatile /var/run snapshot immediately and throttle retries to 30 seconds even if no snapshot exists; full collection is detached and limited to 25 seconds. Validate a snapshot independently of whether a WAN/LAN interface was discovered, so missing interface data does not discard CPU/temperature data. Read interface byte counters from sysfs every 5 seconds and use their own monotonic timestamp. Include per-device rate deltas in the bounded conntrack report so rates survive browser reloads; retain a 90-second maximum diff window. CPU usage and hwmon temperatures continue through the independent lightweight CPU/sysfs path. Topology remains on its 60-second cadence. OAF code is unchanged from 1.9.87." \
-            dist/luci-app-tgeek-panel_1.9.88-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.88-r1.apk \
-            dist/TGEEK-Panel-1.9.88-Source.tar.gz \
+            dist/luci-app-tgeek-panel_1.9.89-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.89-r1.apk \
+            dist/TGEEK-Panel-1.9.89-Source.tar.gz \
             dist/SHA256SUMS
           if gh release view v1.9.20 >/dev/null 2>&1; then
             gh release delete v1.9.20 --yes --cleanup-tag
