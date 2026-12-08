@@ -52,8 +52,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.9.90 >/dev/null 2>&1; then
+          # Replace the incomplete first publication only for its exact rebuild commit.
+          if [ "$GITHUB_SHA" = "8e669b02e777cd032ccadad7f283911232f89220" ] && gh release view v1.9.90 >/dev/null 2>&1; then
             gh release delete v1.9.90 --yes --cleanup-tag
+          fi
+          if gh release view v1.9.90 >/dev/null 2>&1; then
+            echo "TGEEK Panel 1.9.90 already published; leaving the existing release untouched."
+            exit 0
           fi
           gh release create v1.9.90 \
             --target "$GITHUB_SHA" \
