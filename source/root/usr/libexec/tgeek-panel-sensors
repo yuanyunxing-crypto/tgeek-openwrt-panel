@@ -88,7 +88,7 @@ case "${1:-}" in
             fi
             # Refresh terminal flow counters independently of the slower sensor snapshot.
             if [ -x /usr/libexec/tgeek-panel-flows ]; then
-                local_addresses=$(ip -o addr show 2>/dev/null | awk '$3 == "inet" || $3 == "inet6" {sub(/\\/.*/, "", $4); print $4}')
+                local_addresses=$(ip -o addr show 2>/dev/null | awk '$3 == "inet" || $3 == "inet6" {sub(/\/.*/, "", $4); print $4}')
                 lan_neighbors=$(awk -F '\t' '$1=="TGEEK_NEIGH" {print}' "$sensor_snapshot")
                 /usr/libexec/tgeek-panel-flows "$local_addresses" "$lan_neighbors"
             fi
