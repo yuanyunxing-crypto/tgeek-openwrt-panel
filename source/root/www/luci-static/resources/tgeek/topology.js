@@ -932,7 +932,7 @@ return baseclass.extend({
     this.collecting=true;this.error='';
     if(data.status==='ok'){
      const incoming=Number(data.sampled_at),current=Number(this.data?.sampled_at);
-     if(!this.data||Number.isFinite(incoming)&&incoming>current)this.data=data;
+     if(!this.data)this.data=data;
      else drawAfter=false;
     }else drawAfter=false;
     if(this.data)this.refreshLabels(this.data,force);
