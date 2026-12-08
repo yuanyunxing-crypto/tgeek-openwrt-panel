@@ -334,8 +334,8 @@ function M.merge(out,switches)
    learnedPorts[c.p]=learnedPorts[c.p]or {};learnedPorts[c.p][#learnedPorts[c.p]+1]=n
   elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
  end end
- -- Infer a shared downstream device only when this round has at least two
- -- currently online terminals on the same port and no known AP/switch there.
+ -- Create a shared downstream group only from at least two current online
+ -- terminal MACs learned on this same managed switch port.
  for p,clients in pairs(learnedPorts)do
   local active={};for _,n in ipairs(clients)do if onlineNow(n)then active[#active+1]=n end end
   local known=false;for _,n in ipairs(out.nodes)do if n.parent==p and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')then known=true end end
@@ -344,52 +344,6 @@ function M.merge(out,switches)
    if g then for _,n in ipairs(active)do n.parent=g.id;n.info.shared_downstream_id=g.id end end
   end
  end
- local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
- out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
- out.counts.vlans=vlanCount;out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
- local readable=0;for _,s in ipairs(switches)do if s.available then readable=readable+1 end end
- out.counts.readable_switches=readable;out.capabilities.remote_snmp=false;for _,s in ipairs(switches)do if s.available and not s.web then out.capabilities.remote_snmp=true end end
- out.warnings[2]='默认采集本机信息；配置交换机后增强读取远端接口、LLDP 与 MAC 表，缺失关系仍保留未知。不进行网络扫描或手动层级配置。'
- out.warnings[#out.warnings+1]='上联的 MAC/邻居交叉判断仅为虚线推断；多交换机候选不唯一时不推断层级。交换机使用只读 SNMP 或手动导入的 Web MAC 表快照。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
- return out
-end
-return M
-);n.info.switch_port_key=c.p:match(':port:([^:]+)
- end end
- -- Several terminal MACs on one managed-switch port establish shared L2
- -- downstream reachability, not a particular unmanaged switch or brand.
- for _,g in ipairs(out.nodes)do if g.kind=='group'and g.link=='learned'and map[g.parent]and map[g.parent].kind=='switch_port'then
-  local clients,known={},false
-  for _,n in ipairs(out.nodes)do
-   if n.parent==g.id and n.kind=='client'then clients[#clients+1]=n end
-   if n.parent==g.parent and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')then known=true end
-  end
-  if #clients>=2 and not known then g.label='下游设备 · 类型待确认';g.link='inference';g.info.shared_downstream=true;g.info.learned_clients=#clients;g.evidence='同一交换机端口动态学习 '..#clients..' 个已关联终端 MAC；可能是无管理交换机、AP 或虚拟化主机，不推测品牌、型号或级联数量';for _,n in ipairs(clients)do n.info.shared_downstream_id=g.id end end
- end end
- local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
- out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
- out.counts.vlans=vlanCount;out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
- local readable=0;for _,s in ipairs(switches)do if s.available then readable=readable+1 end end
- out.counts.readable_switches=readable;out.capabilities.remote_snmp=false;for _,s in ipairs(switches)do if s.available and not s.web then out.capabilities.remote_snmp=true end end
- out.warnings[2]='默认采集本机信息；配置交换机后增强读取远端接口、LLDP 与 MAC 表，缺失关系仍保留未知。不进行网络扫描或手动层级配置。'
- out.warnings[#out.warnings+1]='上联的 MAC/邻居交叉判断仅为虚线推断；多交换机候选不唯一时不推断层级。交换机使用只读 SNMP 或手动导入的 Web MAC 表快照。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
- return out
-end
-return M
-);n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port
-   learnedPorts[c.p]=learnedPorts[c.p]or {};learnedPorts[c.p][#learnedPorts[c.p]+1]=n
-  elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
- end end
- -- Several terminal MACs on one managed-switch port establish shared L2
- -- downstream reachability, not a particular unmanaged switch or brand.
- for _,g in ipairs(out.nodes)do if g.kind=='group'and g.link=='learned'and map[g.parent]and map[g.parent].kind=='switch_port'then
-  local clients,known={},false
-  for _,n in ipairs(out.nodes)do
-   if n.parent==g.id and n.kind=='client'then clients[#clients+1]=n end
-   if n.parent==g.parent and(n.kind=='switch'or n.kind=='network_device'or n.kind=='wifi')then known=true end
-  end
-  if #clients>=2 and not known then g.label='下游设备 · 类型待确认';g.link='inference';g.info.shared_downstream=true;g.info.learned_clients=#clients;g.evidence='同一交换机端口动态学习 '..#clients..' 个已关联终端 MAC；可能是无管理交换机、AP 或虚拟化主机，不推测品牌、型号或级联数量';for _,n in ipairs(clients)do n.info.shared_downstream_id=g.id end end
- end end
  local kept={};for _,n in ipairs(out.nodes)do if not drop[n.id]then kept[#kept+1]=n end end;out.nodes=kept
  out.counts.clients=0;for _,n in ipairs(kept)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
  out.counts.vlans=vlanCount;out.counts.nodes=#kept;out.counts.switches=#switches;out.counts.switch_ports=totalPorts
