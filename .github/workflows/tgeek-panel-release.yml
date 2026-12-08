@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66
+name: Build and publish TGEEK Panel 1.9.66-r2-r2
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-2_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -35,28 +35,28 @@ jobs:
             tar -xOf "$ipk" ./data.tar.gz | gzip -t
             data=/tmp/tgeek-panel-data.tar.gz
             tar -xOf "$ipk" ./data.tar.gz > "$data"
-            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect; do
+            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect ./usr/libexec/rpcd/tgeek.wireless; do
               entry=$(tar -tvzf "$data" "$f")
               case "$entry" in -rwxr-xr-x*) ;; *) echo "Missing executable mode on $f"; exit 1 ;; esac
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.66-r2.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r2-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-1_all.ipk luci-app-tgeek-panel-1.9.66-r1.apk TGEEK-Panel-1.9.66-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-2_all.ipk luci-app-tgeek-panel-1.9.66-r2.apk TGEEK-Panel-1.9.66-r2-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.66 \
+          gh release create v1.9.66-r2 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.66" \
-            --notes "Classifies same-port concurrent live terminals as shared L2 access only; the concrete type is confirmed by LLDP/SNMP or AP/Mesh current management/association data. Historical endpoints do not create devices. Adds Linksys Mesh child read-only authenticated reachability probes and multi-MAC AP association matching." \
-            dist/luci-app-tgeek-panel_1.9.66-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.66-r1.apk \
-            dist/TGEEK-Panel-1.9.66-Source.tar.gz \
+            --title "TGEEK Panel 1.9.66-r2" \
+            --notes "Hotfix: restore executable mode for the tgeek.wireless rpcd handler so wireless settings register correctly. Also match AP/Mesh nodes using all discovered interface MACs to prevent duplicate AP nodes and misplaced wireless clients." \
+            dist/luci-app-tgeek-panel_1.9.66-2_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.66-r2.apk \
+            dist/TGEEK-Panel-1.9.66-r2-Source.tar.gz \
             dist/SHA256SUMS

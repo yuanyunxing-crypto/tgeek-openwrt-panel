@@ -1,4 +1,6 @@
-TGEEK Panel 1.9.66 最终版源码。包含并发终端的共享接入识别、端口下历史终端区分、AP/Mesh 证据匹配与领势 Mesh 子节点在线探测。安装包由仓库 Release 工作流生成并附 SHA256SUMS。\n\n# TGEEK Panel 1.9.66 source
+TGEEK Panel 1.9.66-r2 热修复源码。修复 tgeek.wireless RPC 执行权限，并增强 AP/Mesh 多接口 MAC 关联。包含并发终端的共享接入识别、端口下历史终端区分、AP/Mesh 证据匹配与领势 Mesh 子节点在线探测。安装包由仓库 Release 工作流生成并附 SHA256SUMS。
+
+# TGEEK Panel 1.9.66 source
 
 读取 OpenWrt 的 DHCP 静态绑定。没有动态租约时仍可按配置显示终端，缺少在线证据时标为「静态绑定 · 在线未确认」。无线状态仍由关联证据决定。补齐独立运行的 OAF 6 回归测试依赖。
 

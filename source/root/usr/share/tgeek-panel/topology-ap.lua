@@ -119,8 +119,11 @@ function M.merge(out,snapshots,contains)
     if not r then for _,candidate in ipairs(out.nodes)do if candidate.kind=='router'then r=candidate;break end end end
     if r then matches[r.id]=r end
    end
+   local aliases={};for _,value in ipairs(obj(a.macs))do local m=mac(value);if m then aliases[m]=true end end
+   if mac(a.mac)then aliases[mac(a.mac)]=true end
    for _,n in ipairs(out.nodes)do if n.kind=='client'or n.kind=='network_device'or n.kind=='wifi'then
-    local found=mac(a.mac)and n.info.mac==mac(a.mac)or false
+    local nodeMac=mac(n.info.mac or n.info.chassis_id)
+    local found=nodeMac and aliases[nodeMac]or aliases[mac(n.id)]or false
     for _,x in ipairs(obj(n.info.addresses))do for _,y in ipairs(obj(a.addresses))do if x==y then found=true end end end
     if found then matches[n.id]=n end
    end end
