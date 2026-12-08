@@ -1,8 +1,29 @@
 #!/bin/sh
 # TGEEK OpenWrt Panel full installation backend v1.3.7
-[ "$#" -eq 0 ] || exit 2
 export LC_ALL=C
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+# Fast interface counters for the 5-second rate display. No ubus, UCI,
+# neighbor, lease, sensor, or conntrack work runs in this mode.
+if [ "${1:-}" = "--rates" ]; then
+    [ "$#" -eq 1 ] || exit 2
+    read -r sample_time _ < /proc/uptime || exit 1
+    printf 'TGEEK_TIME\t%s\n' "$sample_time"
+    count=0
+    for path in /sys/class/net/*; do
+        [ -r "$path/statistics/rx_bytes" ] && [ -r "$path/statistics/tx_bytes" ] || continue
+        name=${path##*/}
+        case "$name" in *[!a-zA-Z0-9_.:-]*) continue ;; esac
+        read -r rx < "$path/statistics/rx_bytes" || continue
+        read -r tx < "$path/statistics/tx_bytes" || continue
+        case "$rx:$tx" in *[!0-9:]*|:*) continue ;; esac
+        printf 'TGEEK_FAST_IF\t%s\t%s\t%s\n' "$name" "$rx" "$tx"
+        count=$((count + 1))
+        [ "$count" -lt 64 ] || break
+    done
+    exit 0
+fi
+[ "$#" -eq 0 ] || exit 2
 
 if command -v sensors >/dev/null 2>&1; then
     sensors 2>/dev/null
@@ -92,19 +113,19 @@ while :; do
 done
 # A network can be missing from firewall configuration on older installs.
 for tgeek_net in wan lan; do
-    if ubus call "network.interface.$tgeek_net" status >/dev/null 2>&1; then
+    if ubus -t 1 call "network.interface.$tgeek_net" status >/dev/null 2>&1; then
         tgeek_add_role "$tgeek_net" "$tgeek_net"
     fi
 done
 # Additional logical WAN interfaces with conventional names, even without a zone.
-for obj in $(ubus list 'network.interface.*' 2>/dev/null); do
+for obj in $(ubus -t 1 list 'network.interface.*' 2>/dev/null); do
     tgeek_net=${obj#network.interface.}
     case "$tgeek_net" in wan[0-9]*|wan_*) tgeek_add_role wan "$tgeek_net" ;; esac
 done
 
 lan_neighbors=
 for iface in $tgeek_all; do
-    data=$(ubus call "network.interface.$iface" status 2>/dev/null) || continue
+    data=$(ubus -t 1 call "network.interface.$iface" status 2>/dev/null) || continue
     device=$(printf '%s' "$data" | jsonfilter -e '@.device')
     l3=$(printf '%s' "$data" | jsonfilter -e '@.l3_device')
     up=$(printf '%s' "$data" | jsonfilter -e '@.up')

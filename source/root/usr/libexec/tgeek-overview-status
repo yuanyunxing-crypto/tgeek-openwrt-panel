@@ -9,7 +9,7 @@ nikki=false oaf=false mosdns=false oaf_legacy=false stats=null top=null
 for path in /usr/lib/lua/luci/controller/appfilter.lua /usr/lib/lua/luci/controller/oaf_dashboard.lua /usr/lib/lua/luci/controller/oaf.lua /etc/init.d/appfilter /usr/bin/oafd /usr/share/luci/menu.d/luci-app-oaf.json; do
     [ ! -f "$path" ] || oaf=true
 done
-[ ! -f /usr/lib/lua/luci/controller/appfilter.lua ] || [ -f /usr/lib/lua/luci/controller/oaf_app_record.lua ] || oaf_legacy=true
+[ -f /usr/lib/lua/luci/controller/appfilter.lua ] && [ ! -f /usr/lib/lua/luci/controller/oaf_app_record.lua ] && oaf_legacy=true
 if [ "$(ubus -t 1 list luci.mosdns 2>/dev/null)" = luci.mosdns ]; then
     mosdns=true
     value=$(ubus -t 2 call luci.mosdns get_stats '{}' 2>/dev/null) || value=
