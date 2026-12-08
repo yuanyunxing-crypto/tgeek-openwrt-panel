@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.89
+name: Build and publish TGEEK Panel 1.9.90
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.89-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.90-1_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -41,24 +41,24 @@ jobs:
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.89-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.90-r1.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.89-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.90-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.89-1_all.ipk luci-app-tgeek-panel-1.9.89-r1.apk TGEEK-Panel-1.9.89-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.90-1_all.ipk luci-app-tgeek-panel-1.9.90-r1.apk TGEEK-Panel-1.9.90-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.89 \
+          gh release create v1.9.90 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.89" \
-            --notes "Fix LAN terminal traffic collection: sample the cached neighbor/MAC map independently of the 30-second sensor snapshot, return the last bounded flow report immediately, and start a conntrack scan at a load-adaptive 5–30 second interval with an 8-second timeout. Seed cumulative device totals from flows first observed by the sampler and use monotonic conntrack counter deltas for continuing flows. Per-device totals remain approximate and volatile; very short flows, hardware flow offload, and reboot can affect completeness. Keep interface counters at 5-second sysfs sampling, CPU/temperature and OAF unchanged from 1.9.88." \
-            dist/luci-app-tgeek-panel_1.9.89-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.89-r1.apk \
-            dist/TGEEK-Panel-1.9.89-Source.tar.gz \
+            --title "TGEEK Panel 1.9.90" \
+            --notes "Fix LuCI zh-cn translation loading stalls by applying a guarded install-time optimization to the standard OpenWrt 24.10/25.x ucode controller: assemble translation entries into one object and serialize/write once instead of issuing per-entry HTTP writes. The installer backs up the original controller, skips unknown variants safely, and provides marker-based rollback on uninstall. Preserve all 1.9.89 behavior, including LAN flow fixes; CPU/temperature, network collection and OAF are unchanged." \
+            dist/luci-app-tgeek-panel_1.9.90-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.90-r1.apk \
+            dist/TGEEK-Panel-1.9.90-Source.tar.gz \
             dist/SHA256SUMS
           if gh release view v1.9.20 >/dev/null 2>&1; then
             gh release delete v1.9.20 --yes --cleanup-tag

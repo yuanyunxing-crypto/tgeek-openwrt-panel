@@ -1,9 +1,16 @@
 #!/bin/sh
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
 rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*.json
-echo 'TGEEK Panel 1.9.89 installed.'
+if [ -x /usr/libexec/tgeek-panel-translation-optimize ]; then
+    if /usr/libexec/tgeek-panel-translation-optimize install; then
+        echo 'LuCI translation output optimization applied (if the installed controller matched a supported version).'
+    else
+        echo 'LuCI translation optimization was skipped; the controller did not match the supported signature.'
+    fi
+fi
+echo 'TGEEK Panel 1.9.90 installed.'
 echo 'Automatic topology is integrated into the main panel; optional SNMP targets stay local.'
 echo 'Open Wireless identification in the topology card to connect a local Mesh/AC read-only source.'
-echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.' 
+echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.'
 echo 'Then run /etc/init.d/rpcd restart and re-login to LuCI.'
 exit 0

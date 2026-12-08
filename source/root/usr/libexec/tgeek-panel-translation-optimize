@@ -1,0 +1,87 @@
+#!/bin/sh
+set -eu
+
+mode=${1:-install}
+case "$mode" in install|remove) ;; *) echo "Usage: $0 install|remove" >&2; exit 2 ;; esac
+
+controller=''
+for candidate in /usr/share/ucode/luci/controller/admin/index.uc /usr/lib/ucode/luci/controller/admin/index.uc; do
+    if [ -f "$candidate" ]; then controller=$candidate; break; fi
+done
+[ -n "$controller" ] || { echo 'LuCI ucode admin controller not found; skipping.' >&2; exit 1; }
+
+backup=/etc/tgeek-panel/luci-admin-index.uc.1.9.90.orig
+marker='/* TGEEK-PANEL-1.9.90-TRANSLATION-FAST */'
+tmp="${controller}.tgeek-tmp.$$"
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+umask 022
+
+if [ "$mode" = install ]; then
+    if grep -Fq "$marker" "$controller"; then
+        echo 'Translation optimization is already present.'
+        exit 0
+    fi
+    mkdir -p /etc/tgeek-panel
+    [ -f "$backup" ] || cp -p "$controller" "$backup"
+    if ! awk -v marker="$marker" '
+        BEGIN { state=0; count=0 }
+        {
+            if (state == 0 && index($0, "http.write('''window.TR={''');")) {
+                print "\t\t" marker
+                print "\t\tconst tgeek_translations = {};"
+                state=1; count++; next
+            }
+            if (state == 1 && index($0, "get_translations((key, val) => http.write(sprintf(")) {
+                print "\t\tget_translations((key, val) => { tgeek_translations[sprintf(\"%08x\", key)] = val; });"
+                state=2; count++; next
+            }
+            if (state == 2 && index($0, "http.write('''};''');")) {
+                print "\t\thttp.write('''window.TR=''' + json(tgeek_translations) + ''';''');"
+                state=0; count++; next
+            }
+            print
+        }
+        END { if (state != 0 || count != 3) exit 2 }
+    ' "$controller" > "$tmp"; then
+        echo 'Unsupported LuCI translation handler; left controller unchanged.' >&2
+        exit 1
+    fi
+else
+    if ! grep -Fq "$marker" "$controller"; then
+        echo 'No TGEEK translation patch found.'
+        exit 0
+    fi
+    if ! awk -v marker="$marker" '
+        BEGIN { state=0; count=0 }
+        {
+            if (state == 0 && index($0, marker)) {
+                print "\t\thttp.write('''window.TR={''');"
+                state=1; count++; next
+            }
+            if (state == 1 && index($0, "const tgeek_translations = {};")) {
+                state=0; next
+            }
+            if (index($0, "get_translations((key, val) => { tgeek_translations[sprintf(")) {
+                print "\t\tget_translations((key, val) => http.write(sprintf('''\"%08x\":%J,''', key, val)));"
+                count++; next
+            }
+            if (index($0, "http.write('''window.TR=''' + json(tgeek_translations) + ''';''');")) {
+                print "\t\thttp.write('''};''');"
+                count++; next
+            }
+            print
+        }
+        END { if (state != 0 || count != 3) exit 2 }
+    ' "$controller" > "$tmp"; then
+        echo 'Patched controller changed; refusing an unsafe rollback. Original backup retained.' >&2
+        exit 1
+    fi
+fi
+
+chmod 644 "$tmp"
+mv "$tmp" "$controller"
+if [ -x /etc/init.d/uhttpd ]; then
+    /etc/init.d/uhttpd reload >/dev/null 2>&1 || echo 'uhttpd reload failed; refresh/restart uhttpd manually.' >&2
+fi
+if [ "$mode" = remove ]; then rm -f "$backup"; fi
+echo "LuCI translation optimization $mode complete."
