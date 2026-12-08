@@ -41,9 +41,9 @@ return view.extend({
     handleSave: null,
     handleReset: null,
     load: function() {
-        return Promise.all([panel.load(), fs.exec('/usr/libexec/tgeek-panel-hardware', []).then(r => {
-            try {return r.code === 0 ? JSON.parse(r.stdout) : {};} catch (_) {return {};}
-        }).catch(() => ({}))]);
+        // Return the view immediately. Sensor/flow sampling can take seconds on
+        // OpenWrt 24 and must not hold LuCI's first render or other RPC calls.
+        return Promise.resolve([{ output: '', stale: true }, {}]);
     },
     render: function(data) {
         document.body.classList.add('tgeek-dashboard-page');
@@ -309,21 +309,24 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 }
 
 `;
-        const slot = E('div', {}, [panel.render(data[0], data[1], true)]);
+        let hardware = data[1] || {};
+        const slot = E('div', {}, [panel.render(data[0], hardware, true)]);
         // Keep independently refreshed modules mounted across hardware updates.
         const extras = E('div', {class:'tgeek-panel tgeek-persistent-modules'}, [topology.render(), ...panel.renderExtras()]);
         const temperatures = E('div', {class:'tgeek-inventory-temperatures'}, [panel.diskDetails(data[0])]);
-        const uptimeNode = E('span', {class:'tgeek-system-uptime'}, formatUptime(uptimeValue(data[0], (data[1] || {}).uptime_seconds)));
-        const root = E('div', {class:'tgeek-dashboard tgeek-layout-compact'}, [E('style', {}, css), inventory(data[1] || {}, temperatures, uptimeNode), slot, extras]);
+        const uptimeNode = E('span', {class:'tgeek-system-uptime'}, formatUptime(uptimeValue(data[0], hardware.uptime_seconds)));
+        let inventoryNode = inventory(hardware, temperatures, uptimeNode);
+        const root = E('div', {class:'tgeek-dashboard tgeek-layout-compact'}, [E('style', {}, css), inventoryNode, slot, extras]);
         let busy = false;
-        poll.add(function() {
+        const refreshDashboard = function() {
             if (busy || document.hidden || !root.isConnected) return Promise.resolve();
             busy = true;
             return panel.load().then(result => {
+                if (!root.isConnected) return;
                 const oldList=slot.querySelector('.tgeek-lan-list');
                 const listScroll=oldList?oldList.scrollTop:0;
                 const pageScroll=window.scrollY;
-                const child = panel.render(result, data[1], true);
+                const child = panel.render(result, hardware, true);
                 slot.replaceChildren(child);
                 const newList=slot.querySelector('.tgeek-lan-list');
                 if(newList)newList.scrollTop=listScroll;
@@ -331,8 +334,18 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
                 temperatures.replaceChildren(panel.diskDetails(result));
                 const uptime = uptimeValue(result, null);
                 if (uptime !== null) uptimeNode.textContent = formatUptime(uptime) + (result.stale ? '（上次采样）' : '');
-            }).finally(() => {busy = false;});
-        }, 5);
+            }).catch(() => {}).finally(() => {busy = false;});
+        };
+        // Paint the dashboard shell first, then start the bounded sampler.
+        setTimeout(refreshDashboard, 250);
+        fs.exec('/usr/libexec/tgeek-panel-hardware', []).then(r => {
+            try { hardware = r.code === 0 ? JSON.parse(r.stdout) : hardware; } catch (_) {}
+            if (!root.isConnected) return;
+            const nextInventory = inventory(hardware, temperatures, uptimeNode);
+            inventoryNode.replaceWith(nextInventory);
+            inventoryNode = nextInventory;
+        }).catch(() => {});
+        poll.add(refreshDashboard, 5);
         return root;
     }
 });

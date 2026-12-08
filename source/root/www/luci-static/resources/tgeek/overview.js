@@ -254,12 +254,17 @@ return baseclass.extend({
         // Show data immediately. One short warmup obtains the second rate baseline;
         // normal polling remains 15 seconds and stops while hidden/collapsed.
         if (!document.hidden) {
-            this.startup=this.refresh();
-            this.startup.then(()=>{
-                this.warmup=setTimeout(()=>{
-                    if(this.root.isConnected && this.details.open && !this.paused && !document.hidden)this.refresh();
-                },3000);
-            });
+            // Let LuCI paint and finish its first system snapshot before optional
+            // proxy/OAF/MosDNS RPC reads compete for rpcd on slower OpenWrt 24 routers.
+            this.startupTimer=setTimeout(()=>{
+                if (!this.root.isConnected || document.hidden) return;
+                this.startup=this.refresh();
+                this.startup.then(()=>{
+                    this.warmup=setTimeout(()=>{
+                        if(this.root.isConnected && this.details.open && !this.paused && !document.hidden)this.refresh();
+                    },3000);
+                });
+            },1500);
         }
         return this.root;
     },
