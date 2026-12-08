@@ -389,7 +389,16 @@ function deviceRates(output, state) {
     const epoch = sample[1], time = Number(sample[2]);
     if (state.epoch === epoch && state.time === time)
         return { ready: true, elapsed: state.elapsed || 0, rates: new Map(state.rates || []), counters: state.counters };
-    const elapsed = state.epoch === epoch && state.time !== null ? time - state.time : 0;
+    let sampleElapsed = 0;
+    for (const line of output.split('\n')) {
+        if (!line.startsWith('TGEEK_DEVICE_RATE\t')) continue;
+        const [, mac, received, sent, span] = line.split('\t');
+        const rx = counterBytes(received), tx = counterBytes(sent), elapsed = Number(span);
+        if (rx === null || tx === null || !Number.isFinite(elapsed) || elapsed <= 0 || elapsed > 90) continue;
+        rates.set(mac, [rx, tx]);
+        sampleElapsed = elapsed;
+    }
+    const elapsed = sampleElapsed || (state.epoch === epoch && state.time !== null ? time - state.time : 0);
     for (const line of output.split('\n')) {
         if (!line.startsWith('TGEEK_DEVICE_BYTES\t')) continue;
         const [, mac, received, sent] = line.split('\t');
@@ -397,7 +406,7 @@ function deviceRates(output, state) {
         if (rx === null || tx === null) continue;
         counters.set(mac, [rx, tx]);
         const old = state.counters.get(mac);
-        if (elapsed > 0 && elapsed <= 90 && old && rx >= old[0] && tx >= old[1])
+        if (!rates.has(mac) && elapsed > 0 && elapsed <= 90 && old && rx >= old[0] && tx >= old[1])
             rates.set(mac, [rx - old[0], tx - old[1]]);
     }
     state.epoch = epoch;
