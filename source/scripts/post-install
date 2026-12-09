@@ -6,7 +6,7 @@ rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*.json
 ubus call service delete '{"name":"tgeek-panel-traffic"}' 2>/dev/null || true
 killall tgeek-panel-trafficd 2>/dev/null || true
 rm -rf /tmp/tgeek-panel/traffic
-echo 'TGEEK Panel 1.9.66-r20 installed.'
+echo 'TGEEK Panel 1.9.66-r21 installed.'
 echo 'Automatic topology is integrated into the main panel; optional SNMP targets stay local.'
 echo 'Open Wireless identification in the topology card to connect a local Mesh/AC read-only source.'
 echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.' 

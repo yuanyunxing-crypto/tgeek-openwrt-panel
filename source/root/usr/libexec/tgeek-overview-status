@@ -1,27 +1,14 @@
 #!/bin/sh
-# Fixed local read-only discovery and MosDNS statistics. No caller parameters.
+# Fast read-only module discovery. Slow statistics are collected separately.
 [ "$#" -eq 0 ] || exit 2
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C
-nikki=false oaf=false mosdns=false oaf_legacy=false stats=null top=null
+nikki=false oaf=false oaf_legacy=false
 [ ! -f /etc/init.d/nikki ] || nikki=true
-# OAF 6/7 and Lua/JS packaging place controllers in different locations.
+# Controller/package layouts differ across OAF generations.
 for path in /usr/lib/lua/luci/controller/appfilter.lua /usr/lib/lua/luci/controller/oaf_dashboard.lua /usr/lib/lua/luci/controller/oaf.lua /etc/init.d/appfilter /usr/bin/oafd /usr/share/luci/menu.d/luci-app-oaf.json; do
     [ ! -f "$path" ] || oaf=true
 done
 oaf_methods=$(ubus -t 1 -v list appfilter 2>/dev/null) || oaf_methods=
 case "$oaf_methods" in *dev_list*) oaf=true; oaf_legacy=true ;; esac
-if [ "$(ubus -t 1 list luci.mosdns 2>/dev/null)" = luci.mosdns ]; then
-    mosdns=true
-    value=$(ubus -t 2 call luci.mosdns get_stats '{}' 2>/dev/null) || value=
-    if [ -n "$value" ] && [ "${#value}" -le 10000 ]; then
-        stats=$(printf '%s' "$value" | jsonfilter -e '@' 2>/dev/null) || stats=null
-        [ -n "$stats" ] || stats=null
-    fi
-    value=$(ubus -t 2 call luci.mosdns get_top '{"limit":8}' 2>/dev/null) || value=
-    if [ -n "$value" ] && [ "${#value}" -le 10000 ]; then
-        top=$(printf '%s' "$value" | jsonfilter -e '@' 2>/dev/null) || top=null
-        [ -n "$top" ] || top=null
-    fi
-fi
-printf '{"nikki":%s,"oaf":%s,"mosdns":%s,"oaf_legacy":%s,"stats":%s,"top":%s}\n' "$nikki" "$oaf" "$mosdns" "$oaf_legacy" "$stats" "$top"
+printf '{"nikki":%s,"oaf":%s,"oaf_legacy":%s}\n' "$nikki" "$oaf" "$oaf_legacy"

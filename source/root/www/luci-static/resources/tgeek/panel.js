@@ -1361,39 +1361,73 @@ return baseclass.extend({
         });
     },
 
+    applyFullSnapshot(result) {
+        const root=this.rootNode;
+        const sampledAt=Number(result&&result.sampledAt)||0;
+        if(!root||!root.isConnected||!sampledAt||sampledAt<=(Number(this.dataSampledAt)||0)||result.stale)return false;
+        this.lastGoodOutput=result.output||this.lastGoodOutput;
+        this.dataSampledAt=sampledAt;
+        this.dataStale=!!result.stale;
+        this.dataError=!!result.error;
+        const output=this.lastGoodOutput||'';
+        const combined=mergeFastSample(output,this.fastRateOutput||'');
+        const status=root.querySelector('.tgeek-snapshot-status');
+        if(status)status.textContent=snapshotStatusText(result);
+        const network=networkSample(combined,this.counters);
+        if(network.interfaces.length){
+            this.counters=network.counters;
+            this.networkData=network;
+            const live=root.querySelector('.tgeek-network-live');
+            if(live)updateNetworkPanel(live,network,!!result.stale);
+        }
+        const hosts=pvePanel(output,this.pveTrend,Date.now());
+        if(hosts.length){
+            const current=(this.pveCpuNode&&this.pveCpuNode.isConnected&&this.pveCpuNode)||
+                root.querySelector('.tgeek-local-cpu')||root.querySelector('.tgeek-host-cpu');
+            if(current)current.replaceWith(hosts[0]);
+            this.pveCpuNode=hosts[0];
+            this.localCpuNode=null;
+            if(this.localCpuPoll){poll.remove(this.localCpuPoll);this.localCpuPoll=null;}
+        }else if(root.querySelector('.tgeek-local-cpu')){
+            const cpuOutput=mergeCpuSample(combined,this.localCpuLive||'');
+            updateLocalCpuPanel(root,cpuOutput,this.localCpuTrend,Date.now(),true,this.localCpuUsage);
+        }
+        const devices=combined.includes('TGEEK_DEVICE_SAMPLE\t')||combined.includes('TGEEK_WIFI_SAMPLE\t');
+        if(devices&&!updateLanDevicePanel(root,combined,this.flowState,!!result.stale)){
+            const lan=root.querySelector('.tgeek-lan-compact');
+            if(lan)lan.replaceWith(devicePanel(combined,this.flowState,!!result.stale));
+        }
+        return true;
+    },
+
     refreshSnapshot() {
-        if (this.snapshotRefreshBusy) return Promise.resolve();
-        this.snapshotRefreshBusy = true;
-        const previous = Number(this.dataSampledAt) || 0;
-        const started = Date.now();
-        const status = this.rootNode && this.rootNode.querySelector('.tgeek-snapshot-status');
-        if (status) status.textContent = '已请求全量采集；继续显示最近一次有效快照';
-        return this.load(true).then(() => new Promise(resolve => {
-            const check = () => this.load().then(result => {
-                const fresh = Number(result.sampledAt) > previous && !result.stale;
-                if (fresh) {
-                    const old = this.rootNode;
-                    const next = this.render(result, this.hardwareData || {}, false);
-                    if (old && old.isConnected) old.replaceWith(next);
-                    resolve();
-                    return;
+        if(this.snapshotRefreshBusy)return Promise.resolve();
+        this.snapshotRefreshBusy=true;
+        const previous=Number(this.dataSampledAt)||0;
+        const started=Date.now();
+        const status=this.rootNode&&this.rootNode.querySelector('.tgeek-snapshot-status');
+        if(status)status.textContent='已请求全量采集；继续显示最近一次有效快照';
+        return this.load(true).then(()=>new Promise(resolve=>{
+            const check=()=>this.load().then(result=>{
+                if(Number(result.sampledAt)>previous&&!result.stale){
+                    this.applyFullSnapshot(result);
+                    resolve();return;
                 }
-                if (Date.now() - started >= 28000) {
-                    const current = this.rootNode && this.rootNode.querySelector('.tgeek-snapshot-status');
-                    if (current) current.textContent = '全量采集仍未完成；保留上次有效快照，可查看采样时间与错误状态';
-                    resolve();
-                    return;
+                if(Date.now()-started>=28000){
+                    const current=this.rootNode&&this.rootNode.querySelector('.tgeek-snapshot-status');
+                    if(current)current.textContent='全量采集仍未完成；保留上次有效快照，可查看采样时间与错误状态';
+                    resolve();return;
                 }
-                setTimeout(check, 1000);
-                }).catch(() => {
-                    if (Date.now() - started >= 28000) {
-                        const current = this.rootNode && this.rootNode.querySelector('.tgeek-snapshot-status');
-                        if (current) current.textContent = '刷新读取失败；保留上次有效快照';
-                        resolve();
-                    } else setTimeout(check, 1000);
-                });
+                setTimeout(check,1000);
+            }).catch(()=>{
+                if(Date.now()-started>=28000){
+                    const current=this.rootNode&&this.rootNode.querySelector('.tgeek-snapshot-status');
+                    if(current)current.textContent='刷新读取失败；保留上次有效快照';
+                    resolve();
+                }else setTimeout(check,1000);
+            });
             check();
-        })).finally(() => { this.snapshotRefreshBusy = false; });
+        })).finally(()=>{this.snapshotRefreshBusy=false;});
     },
 
     updateHardware(hardware) {
@@ -1559,10 +1593,6 @@ return baseclass.extend({
         const pveNodes = pvePanel(stale ? null : output, this.pveTrend, now);
         const usePveCpu = pveNodes.length > 0;
         this.pveCpuNode = usePveCpu ? pveNodes[0] : null;
-        if (!usePveCpu && this.pveCpuPoll) {
-            poll.remove(this.pveCpuPoll);
-            this.pveCpuPoll = null;
-        }
         const initialCpuBase = this.localCpuLast || output;
         const initialCpu = mergeCpuSample(initialCpuBase, this.localCpuLive || '');
         const localCpuNode = usePveCpu ? null : localCpuPanel(initialCpu, !fullCpuValid, this.localCpuTrend, now, temperatureFresh, this.localCpuUsage);
@@ -1570,36 +1600,6 @@ return baseclass.extend({
         if (usePveCpu && this.localCpuPoll) {
             poll.remove(this.localCpuPoll);
             this.localCpuPoll = null;
-        }
-        // Poll PVE CPU through a small exporter-only request. No full LAN/conntrack
-        // scan, and no background collection after this LuCI view is detached.
-        if (usePveCpu && !this.pveCpuPoll) {
-            this.pveCpuPoll = () => {
-                if (!this.pveCpuNode || !this.pveCpuNode.isConnected) {
-                    poll.remove(this.pveCpuPoll);
-                    this.pveCpuPoll = null;
-                    return Promise.resolve();
-                }
-                if (document.visibilityState === 'hidden' || this.pveCpuBusy)
-                    return Promise.resolve();
-                this.pveCpuBusy = true;
-                return fs.exec(readPve, []).then(response => {
-                    const latest = response && response.code === 0 ? (response.stdout || '') : '';
-                    const line = latest.split('\n').find(row => row.startsWith('TGEEK_PVE\t'));
-                    if (!line) return;
-                    let data;
-                    try { data = JSON.parse(line.slice('TGEEK_PVE\t'.length)); }
-                    catch (e) { return; }
-                    if (!data || typeof data.host !== 'string') return;
-                    const updated = pvePanel(latest, this.pveTrend, Date.now());
-                    if (updated.length && this.pveCpuNode && this.pveCpuNode.isConnected) {
-                        this.pveCpuNode.replaceWith(updated[0]);
-                        this.pveCpuNode = updated[0];
-                    }
-                }).catch(() => { /* preserve the last successful PVE snapshot */ })
-                  .finally(() => { this.pveCpuBusy = false; });
-            };
-            poll.add(this.pveCpuPoll, 60);
         }
         // Local CPU/temperature values are updated later from the atomic /tmp traffic snapshot;
         // no separate LuCI RPC or panel replacement is used for them.
@@ -1695,6 +1695,49 @@ return baseclass.extend({
         this.rootNode = root;
         this.startRateHeartbeat(root);
 
+        // Probe the configured PVE exporter immediately, then refresh it independently
+        // of the full sensor snapshot. This lets OpenWrt 25 show host CPU without a
+        // manual full refresh and keeps slow PVE responses out of the network heartbeat.
+        if (!this.pveCpuPoll) {
+            this.pveCpuPoll = () => {
+                if (!root.isConnected) {
+                    poll.remove(this.pveCpuPoll);
+                    this.pveCpuPoll = null;
+                    return Promise.resolve();
+                }
+                if (document.visibilityState === 'hidden' || this.pveCpuBusy)
+                    return Promise.resolve();
+                this.pveCpuBusy = true;
+                return fs.exec(readPve, []).then(response => {
+                    const latest = response && response.code === 0 ? (response.stdout || '') : '';
+                    const line = latest.split('\\n').find(row => row.startsWith('TGEEK_PVE\\t'));
+                    if (!line) return;
+                    let data;
+                    try { data = JSON.parse(line.slice('TGEEK_PVE\\t'.length)); }
+                    catch (e) { return; }
+                    if (!data || typeof data.host !== 'string') return;
+                    const updated = pvePanel(latest, this.pveTrend, Date.now());
+                    const current = (this.pveCpuNode && this.pveCpuNode.isConnected && this.pveCpuNode) ||
+                        root.querySelector('.tgeek-local-cpu') || root.querySelector('.tgeek-host-cpu');
+                    if (updated.length && current) {
+                        current.replaceWith(updated[0]);
+                        this.pveCpuNode = updated[0];
+                        this.localCpuNode = null;
+                        if (this.localCpuPoll) {
+                            poll.remove(this.localCpuPoll);
+                            this.localCpuPoll = null;
+                        }
+                    }
+                }).catch(() => { /* keep the latest CPU panel while the exporter is unavailable */ })
+                  .finally(() => { this.pveCpuBusy = false; });
+            };
+            poll.add(this.pveCpuPoll, 30);
+            // LuCI attaches the returned root after render() completes.
+            window.setTimeout(() => {
+                if (root.isConnected && this.pveCpuPoll) this.pveCpuPoll();
+            }, 250);
+        }
+
         // This read endpoint starts a bounded server-side refresh only when its
         // 30-second snapshot has expired; rendering never waits for the scan.
         this.devicePoll = () => {
@@ -1712,13 +1755,7 @@ return baseclass.extend({
                 const status = root.querySelector('.tgeek-snapshot-status');
                 if (status) status.textContent = snapshotStatusText(result || { error:true });
                 if (!sampledAt || sampledAt <= (Number(this.dataSampledAt) || 0)) return;
-                this.lastGoodOutput = result.output || this.lastGoodOutput;
-                this.dataSampledAt = sampledAt;
-                const combined = mergeFastSample(this.lastGoodOutput || '', this.fastRateOutput || '');
-                if (!updateLanDevicePanel(root, combined, this.flowState, !!result.stale)) {
-                    const lan = root.querySelector('.tgeek-lan-compact');
-                    if (lan) lan.replaceWith(devicePanel(combined, this.flowState, !!result.stale));
-                }
+                this.applyFullSnapshot(result);
             }).catch(() => { /* retain the last valid device counters */ })
               .finally(() => { this.deviceSnapshotBusy = false; });
         };

@@ -33,6 +33,7 @@ function providerFrame(previous, outcome, rows, now) {
 }
 function providerLabel(title, frame) {
     if (!frame || frame.status === 'absent') return title+'：未安装或接口不存在';
+    if (frame.status === 'loading') return title+'：正在采集';
     if (frame.status === 'ok') return title+'：'+(frame.rows.length?frame.rows.length+' 条观测记录':'本轮无记录');
     return title+'：采集暂不可用'+(frame.status==='stale'?'，上次有效数据 '+new Date(frame.at).toLocaleTimeString():'，等待恢复');
 }
@@ -151,8 +152,9 @@ function dnsState(data) {
     return {visible:!!(metrics.length||domains.length||clients.length),metrics,domains,clients,
         qps:stats?dnsNumber(stats.qps):null};
 }
-function enabledSources(rows) {
-    return [['proxy','Nikki / Mihomo 连接'],['oaf','OAF 应用记录']].filter(([key])=>rows.some(r=>r.source===key));
+function enabledSources(rows, capabilities) {
+    return [['proxy','Nikki / Mihomo 连接'],['oaf','OAF 应用记录']].filter(([key])=>
+        rows.some(r=>r.source===key) || (capabilities && capabilities[key==='proxy'?'nikki':'oaf']===true));
 }
 function dnsRanking(title,items,color) {
     const max=Math.max(1,...items.map(i=>i.count));
@@ -240,8 +242,8 @@ return baseclass.extend({
     load() { return Promise.resolve(null); },
     render() {
         if(this.root) return this.root;
-        this.source='oaf'; this.sourcePreference=null; this.device=''; this.mode='count'; this.tab='summary'; this.showAll=false; this.busy=false; this.paused=false; this.oafFallback=false;
-        this.baseline={at:null,items:new Map()}; this.rows=[]; this.users=[]; this.dns=dnsState(null); this.dnsHistory=[]; this.capabilities=null; this.frames={}; this.lastDns=null; this.status='正在读取数据，首轮完成后约 3 秒补采样；之后每 15 秒刷新。';
+        this.source='proxy'; this.sourcePreference='proxy'; this.device=''; this.mode='count'; this.tab='summary'; this.showAll=false; this.busy=false; this.paused=false; this.oafFallback=false;
+        this.baseline={at:null,items:new Map()}; this.rows=[]; this.users=[]; this.dns=dnsState(null); this.dnsHistory=[]; this.capabilities=null; this.frames={proxy:{rows:[],at:null,seen:false,status:'loading'},oaf:{rows:[],at:null,seen:false,status:'loading'}}; this.lastDns=null; this.status='默认优先读取 Nikki / Mihomo；OAF 数据按需读取。';
         this.body=E('div',{}); this.details=E('details',{open:''},[
             E('summary',{},'访问与应用监控 · 自动识别模块'),this.body]);
         this.root=E('section',{class:'tgfm-root'},[
@@ -251,16 +253,8 @@ return baseclass.extend({
         this.tick=()=>{if(this.root.isConnected && this.details.open && !this.paused && !document.hidden)return this.refresh();};
         poll.add(this.tick,15);
         this.draw();
-        // Show data immediately. One short warmup obtains the second rate baseline;
-        // normal polling remains 15 seconds and stops while hidden/collapsed.
-        if (!document.hidden) {
-            this.startup=this.refresh();
-            this.startup.then(()=>{
-                this.warmup=setTimeout(()=>{
-                    if(this.root.isConnected && this.details.open && !this.paused && !document.hidden)this.refresh();
-                },3000);
-            });
-        }
+        // Load the fast Nikki snapshot immediately; slower optional sources run independently.
+        if (!document.hidden) this.startup=this.refresh();
         return this.root;
     },
     async oaf(api,args) {
@@ -290,83 +284,124 @@ return baseclass.extend({
         if(this.busy)return;
         this.busy=true;
         try {
-            const results=await Promise.allSettled([
-                this.capabilities&&this.capabilities.nikki===false&&!(this.frames.proxy&&this.frames.proxy.seen)?Promise.resolve(null):fs.exec('/usr/libexec/tgeek-overview-proxy',[]),
-                fs.exec('/usr/libexec/tgeek-overview-status',[])
-            ]);
+            const shouldReadProxy=!(this.capabilities&&this.capabilities.nikki===false&&!(this.frames.proxy&&this.frames.proxy.seen));
+            const result=shouldReadProxy?await fs.exec('/usr/libexec/tgeek-overview-proxy',[]):null;
             const now=Date.now();
             let proxy=null;
-            if(results[0].status==='fulfilled'&&results[0].value&&results[0].value.code===0)try{proxy=JSON.parse(results[0].value.stdout);}catch(e){}
-            let discovery=null;
-            if(results[1].status==='fulfilled'&&results[1].value&&results[1].value.code===0)try{discovery=JSON.parse(results[1].value.stdout);}catch(e){}
-            if(discovery&&typeof discovery==='object')this.capabilities=discovery;
-            // Discover legacy OAF6 before issuing controller URLs. This prevents
-            // known-missing OAF 7 routes from generating repeated browser 404s.
-            this.oafLegacyPromise=null;
-            const oafSkipped=this.capabilities&&this.capabilities.oaf===false&&this.frames.oaf&&this.frames.oaf.status==='absent';
-            let oafPromise=Promise.resolve(null);
-            if(!oafSkipped&&!this.oafBusy){
-                this.oafBusy=true;
-                oafPromise=Promise.allSettled([
-                    this.oaf('dashboard/get_active_users',{count:64}),
-                    this.oaf('app_record/get_active_app_records',{page:1,page_size:64})
-                ]).finally(()=>{this.oafBusy=false;});
-            }
-            // MosDNS is independent: keep one recent valid snapshot only on RPC failure.
-            if (discovery && typeof discovery === 'object') {
-                const latestDns=dnsState(discovery);
-                if (discovery.mosdns===true && !latestDns.visible && this.lastDns && now-this.lastDns.at<=90000) this.dns={...this.lastDns.data,metrics:this.lastDns.data.metrics.filter(m=>!/QPS/i.test(m[0])),qps:null,stale:true};
-                else {this.dns=latestDns;this.lastDns=this.dns.visible?{data:this.dns,at:now}:null;}
-            } else {
-                this.dns=this.lastDns && now-this.lastDns.at<=90000?{...this.lastDns.data,metrics:this.lastDns.data.metrics.filter(m=>!/QPS/i.test(m[0])),qps:null,stale:true}:dnsState(null);
-            }
-            this.dnsHistory.push({time:now,qps:this.dns.stale?null:this.dns.qps});
-            if(this.dnsHistory.length>40)this.dnsHistory.shift();
+            if(result&&result.code===0)try{proxy=JSON.parse(result.stdout);}catch(e){}
             const names=new Map();
-            for(const u of this.users) if(label(u.ip)) names.set(u.ip,label(u.nickname)||label(u.hostname));
+            for(const u of this.users)if(label(u.ip))names.set(u.ip,label(u.nickname)||label(u.hostname));
             const proxyOk=!!proxy&&proxy.status==='ok'&&Array.isArray(proxy.connections);
-            const proxyAbsent=!!proxy&&proxy.status==='not_installed' ||
-                proxy===null&&results[0].status==='fulfilled'&&results[0].value===null;
+            const proxyAbsent=!!proxy&&proxy.status==='not_installed'||(result===null&&this.capabilities&&this.capabilities.nikki===false);
             const proxyData=proxyRows(proxyOk?proxy:null,this.baseline).map(r=>({...r,name:names.get(r.ip)||''}));
             this.frames.proxy=providerFrame(this.frames.proxy,proxyOk?'ok':proxyAbsent?'absent':'error',proxyData,now);
-            if (proxyOk) this.proxy=proxy;
-            if (proxyAbsent) this.proxy=null;
+            if(proxyOk)this.proxy=proxy;
+            if(proxyAbsent)this.proxy=null;
             this.rows=this.frames.proxy.rows.concat(this.frames.oaf.rows);
             this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf)+
                 (this.dns.stale?' · MosDNS：上次有效数据':'');
             this.draw();
-            // OAF is deliberately applied after the faster network and DNS panels
-            // have rendered. An unavailable OAF API cannot hold those modules.
-            this.oafUpdate=oafPromise.then(oafResults=>{
-                if(oafResults===null)return;
-                const userResult=oafResults[0],recordResult=oafResults[1],at=Date.now();
-                const users=userResult.status==='fulfilled'?userResult.value:null;
-                if(users&&Array.isArray(users.users))this.users=users.users;
-                const oaf=recordResult.status==='fulfilled'?recordResult.value:null;
-                const oafOk=!!oaf&&Array.isArray(oaf.list);
-                const oafAbsent=(oaf===null&&recordResult.status==='fulfilled')||
-                    (recordResult.status==='rejected'&&/OAF HTTP 404/.test(String(recordResult.reason)));
-                this.frames.oaf=providerFrame(this.frames.oaf,oafOk?'ok':oafAbsent?'absent':'error',oafOk?oafRows(oaf,this.users):[],at);
-                const refreshedNames=new Map();
-                for(const u of this.users)if(label(u.ip))refreshedNames.set(u.ip,label(u.nickname)||label(u.hostname));
-                this.frames.proxy.rows=this.frames.proxy.rows.map(r=>({...r,name:refreshedNames.get(r.ip)||r.name||''}));
-                this.rows=this.frames.proxy.rows.concat(this.frames.oaf.rows);
-                this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf)+
-                    (this.dns.stale?' · MosDNS：上次有效数据':'');
-                this.draw();
-            }).catch(()=>{});
+            // Capability and DNS reads are detached from the fast Nikki render.
+            this.refreshDiscovery();
+            if(this.source==='oaf')this.refreshOaf();
         } catch(e) {
-            this.baseline.at=null; this.baseline.items=new Map();
-            const now=Date.now();
-            for (const key of ['proxy','oaf']) this.frames[key]=providerFrame(this.frames[key],'error',[],now);
+            this.baseline.at=null;this.baseline.items=new Map();
+            this.frames.proxy=providerFrame(this.frames.proxy,'error',[],Date.now());
             this.rows=this.frames.proxy.rows.concat(this.frames.oaf.rows);
-            this.status='网络或 DNS 采集异常；保留最近 90 秒内有效数据。';this.draw();
+            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf);
+            this.draw();
+            this.refreshDiscovery();
         } finally {this.busy=false;}
+    },
+    async refreshDiscovery() {
+        if(this.discoveryBusy||!this.root||!this.root.isConnected)return;
+        const now=Date.now();
+        if(this.discoveryAt&&now-this.discoveryAt<60000)return;
+        this.discoveryBusy=true;
+        this.discoveryAt=now;
+        try {
+            const results=await Promise.allSettled([
+                fs.exec('/usr/libexec/tgeek-overview-status',[]),
+                fs.exec('/usr/libexec/tgeek-overview-mosdns',[])
+            ]);
+            let capabilities=null,discovery=null;
+            if(results[0].status==='fulfilled'&&results[0].value&&results[0].value.code===0)
+                try{capabilities=JSON.parse(results[0].value.stdout);}catch(e){}
+            if(results[1].status==='fulfilled'&&results[1].value&&results[1].value.code===0)
+                try{discovery=JSON.parse(results[1].value.stdout);}catch(e){}
+            if(capabilities&&typeof capabilities==='object'){
+                this.capabilities=capabilities;
+                if(capabilities.oaf_legacy===true)this.oafFallback=true;
+                if(capabilities.oaf===false&&!this.frames.oaf.seen)
+                    this.frames.oaf=providerFrame(this.frames.oaf,'absent',[],now);
+                if(capabilities.nikki===false&&!this.frames.proxy.seen)
+                    this.frames.proxy=providerFrame(this.frames.proxy,'absent',[],now);
+            }
+            if(discovery&&typeof discovery==='object'){
+                const latest=dnsState(discovery);
+                if(discovery.mosdns===true&&!latest.visible&&this.lastDns&&now-this.lastDns.at<=90000)
+                    this.dns={...this.lastDns.data,metrics:this.lastDns.data.metrics.filter(m=>!/QPS/i.test(m[0])),qps:null,stale:true};
+                else{this.dns=latest;this.lastDns=this.dns.visible?{data:this.dns,at:now}:null;}
+            }else{
+                this.dns=this.lastDns&&now-this.lastDns.at<=90000?
+                    {...this.lastDns.data,metrics:this.lastDns.data.metrics.filter(m=>!/QPS/i.test(m[0])),qps:null,stale:true}:dnsState(null);
+            }
+            this.dnsHistory.push({time:now,qps:this.dns.stale?null:this.dns.qps});
+            if(this.dnsHistory.length>40)this.dnsHistory.shift();
+            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf)+
+                (this.dns.stale?' · MosDNS：上次有效数据':'');
+            this.draw();
+            if(this.source==='oaf')this.refreshOaf();
+        } catch(e) {
+            this.dns=this.lastDns&&Date.now()-this.lastDns.at<=90000?
+                {...this.lastDns.data,metrics:this.lastDns.data.metrics.filter(m=>!/QPS/i.test(m[0])),qps:null,stale:true}:dnsState(null);
+        } finally {this.discoveryBusy=false;}
+    },
+    async refreshOaf() {
+        if(this.oafBusy||this.source!=='oaf')return;
+        if(this.capabilities&&this.capabilities.oaf===false){
+            this.frames.oaf=providerFrame(this.frames.oaf,'absent',[],Date.now());
+            this.rows=this.frames.proxy.rows.concat(this.frames.oaf.rows);
+            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf);
+            this.draw();return;
+        }
+        this.oafBusy=true;
+        const previous=this.frames.oaf||{rows:[],at:null,seen:false,status:'loading'};
+        if(!previous.seen)this.frames.oaf={...previous,status:'loading'};
+        this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf);
+        this.draw();
+        try{
+            this.oafLegacyPromise=null;
+            const results=await Promise.allSettled([
+                this.oaf('dashboard/get_active_users',{count:64}),
+                this.oaf('app_record/get_active_app_records',{page:1,page_size:64})
+            ]);
+            const userResult=results[0],recordResult=results[1],at=Date.now();
+            const users=userResult.status==='fulfilled'?userResult.value:null;
+            if(users&&Array.isArray(users.users))this.users=users.users;
+            const oaf=recordResult.status==='fulfilled'?recordResult.value:null;
+            const oafOk=!!oaf&&Array.isArray(oaf.list);
+            const oafAbsent=(oaf===null&&recordResult.status==='fulfilled')||
+                (recordResult.status==='rejected'&&/OAF HTTP 404/.test(String(recordResult.reason)));
+            this.frames.oaf=providerFrame(this.frames.oaf,oafOk?'ok':oafAbsent?'absent':'error',
+                oafOk?oafRows(oaf,this.users):[],at);
+            const names=new Map();
+            for(const u of this.users)if(label(u.ip))names.set(u.ip,label(u.nickname)||label(u.hostname));
+            this.frames.proxy.rows=this.frames.proxy.rows.map(r=>({...r,name:names.get(r.ip)||r.name||''}));
+            this.rows=this.frames.proxy.rows.concat(this.frames.oaf.rows);
+            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf)+
+                (this.dns.stale?' · MosDNS：上次有效数据':'');
+            this.draw();
+        } catch(e) {
+            this.frames.oaf=providerFrame(this.frames.oaf,'error',[],Date.now());
+            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf);
+            this.draw();
+        } finally {this.oafBusy=false;}
     },
     draw() {
         const change=()=>this.draw();
-        const sources=enabledSources(this.rows);
-        const preferred = this.sourcePreference || 'oaf';
+        const sources=enabledSources(this.rows,this.capabilities);
+        const preferred = this.sourcePreference || 'proxy';
         const nextSource = sources.some(([key])=>key===preferred) ? preferred : sources.some(([key])=>key===this.source) ? this.source : sources.length ? sources[0][0] : '';
         if (nextSource !== this.source) {this.source=nextSource;this.device='';}
         const hasFlows=sources.length>0;
@@ -376,7 +411,7 @@ return baseclass.extend({
         const rows=subset.filter(r=>!this.device||(r.ip||r.mac)===this.device);
         const selectDevice=value=>{this.device=this.device===value?'':value;this.showAll=false;change();};
         const resetDevice=()=>{this.device='';this.showAll=false;change();};
-        const source=E('select',{'aria-label':'可用数据模块',change:e=>{this.sourcePreference=e.target.value;this.source=e.target.value;this.device='';this.showAll=false;change();}},
+        const source=E('select',{'aria-label':'可用数据模块',change:e=>{this.sourcePreference=e.target.value;this.source=e.target.value;this.device='';this.showAll=false;change();if(this.source==='oaf')this.refreshOaf();else this.refresh();}},
             sources.map(([key,name])=>E('option',{value:key,selected:this.source===key?'':null},name)));
         const device=E('select',{'aria-label':'设备筛选',change:e=>selectDevice(e.target.value)},[
             E('option',{value:'',selected:!this.device?'':null},'所有观测设备'),...devices.map(ip=>E('option',{value:ip,selected:ip===this.device?'':null},ip))]);
