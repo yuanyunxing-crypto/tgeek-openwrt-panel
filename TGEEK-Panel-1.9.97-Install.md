@@ -15,22 +15,42 @@
 - OAF 请求明确禁用 HTTP 缓存，两个 OAF API 与 Nikki 采集并行运行。
 - 安装时移除导致 `zh-cn` HTTP 500 的旧 LuCI 翻译控制器补丁。
 
-## 安装
+## 在线安装修复版 1.9.98
 
-从 GitHub Release 下载与系统匹配的包，上传到路由器 `/tmp`。OpenWrt 24.10 使用 `luci-app-tgeek-panel_1.9.97-1_all.ipk`：
+1.9.97 的 OAF HTTP 路由在部分 OpenWrt 24 环境返回 404。以下命令会直接下载当前修复版 1.9.98、校验 SHA256 并安装；24 与 25 使用同一源码版本。
+
+### OpenWrt 24.10（IPK）
 
 ```sh
-opkg install /tmp/luci-app-tgeek-panel_1.9.97-1_all.ipk
+cd /tmp
+base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.98'
+pkg='luci-app-tgeek-panel_1.9.98-1_all.ipk'
+curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+opkg install "/tmp/$pkg"
 /etc/init.d/rpcd restart
 cat /usr/share/tgeek-panel/version
 ```
 
-版本应显示 `1.9.97`。然后关闭旧 LuCI 标签页，重新登录并强制刷新浏览器缓存。安装会保留现有面板配置。
+### OpenWrt 25（APK）
 
-OpenWrt 25 使用 Release 中的 `luci-app-tgeek-panel-1.9.97-r1.apk`，执行 `apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.97-r1.apk`，再执行 `/etc/init.d/rpcd restart`。如果通过 LuCI 软件包页面安装，安装完成后单独执行 `rpcd restart`，再重新登录。
+```sh
+cd /tmp
+base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.98'
+pkg='luci-app-tgeek-panel-1.9.98-r1.apk'
+curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+apk add --allow-untrusted "/tmp/$pkg"
+/etc/init.d/rpcd restart
+cat /usr/share/tgeek-panel/version
+```
+
+安装后版本应显示 `1.9.98`。安装会保留现有面板配置。旧版 1.9.97 安装包仍保留在原 Release，但不建议在遇到 OAF 404 的 OpenWrt 24 设备上继续安装。
 
 ## 预期表现
 
 页面导航不等面板采集完成。网卡和 CPU 数据会先显示最近一次有效值；没有缓存时会显示采集中，采集完成后自动替换。CPU 温度仍显示实际传感器读数，不做人为平滑；若温度仍快速波动，可再对照 CPU 负载和传感器原始值判断是否为真实热变化。
 
-安装包在 GitHub Release 发布后可直接下载；安装命令需要在对应路由器上执行。
+1.9.98 已发布；上述命令可直接在路由器 SSH 中执行。
