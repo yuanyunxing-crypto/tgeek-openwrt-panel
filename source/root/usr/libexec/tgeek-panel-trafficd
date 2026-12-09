@@ -17,6 +17,10 @@ while :; do
     touched=$(cat "$dir/reader-at" 2>/dev/null || echo 0)
     case "$touched" in *[!0-9]*|'') touched=0;; esac
     [ $((now - touched)) -le 15 ] || exit 0
+    started=$(date +%s)
     /usr/libexec/tgeek-panel-rates-update >/dev/null 2>&1 || true
-    sleep 5
+    finished=$(date +%s)
+    elapsed=$((finished - started))
+    delay=$((5 - elapsed))
+    [ "$delay" -gt 0 ] && sleep "$delay"
 done

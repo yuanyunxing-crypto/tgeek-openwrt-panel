@@ -2,8 +2,11 @@
 # TGEEK Panel V1.3.7 RC3: independent CPU sampler, no external packages.
 # Output is tab-separated. Never guess per-core temperature or package identity.
 usage_only=false
+live_only=false
 if [ "$#" -eq 1 ] && [ "$1" = '--usage-only' ]; then
     usage_only=true
+elif [ "$#" -eq 1 ] && [ "$1" = '--live' ]; then
+    live_only=true
 elif [ "$#" -ne 0 ]; then
     exit 2
 fi
@@ -14,8 +17,8 @@ f=$(mktemp /tmp/tgeek-cpu.XXXXXXXX 2>/dev/null) || { echo TGEEK_CPU_UNAVAILABLE;
 g=$(mktemp /tmp/tgeek-cpu.XXXXXXXX 2>/dev/null) || { rm -f "$f"; echo TGEEK_CPU_UNAVAILABLE; exit 0; }
 trap 'rm -f "$f" "$g"' EXIT HUP INT TERM
 awk '$1 == "cpu" || $1 ~ /^cpu[0-9]+$/ {print}' /proc/stat > "$f" || { echo TGEEK_CPU_UNAVAILABLE; exit 0; }
-# Keep the periodic usage sample short; full snapshots retain the more stable 1s window.
-if [ "$usage_only" = true ]; then sleep 0.35; else sleep 1; fi
+# Use a full one-second delta for both modes; the short 350ms window caused per-core jitter and zero-tick gaps.
+sleep 1
 awk '$1 == "cpu" || $1 ~ /^cpu[0-9]+$/ {print}' /proc/stat > "$g" || { echo TGEEK_CPU_UNAVAILABLE; exit 0; }
 awk '
  NR==FNR {
@@ -66,11 +69,9 @@ awk '
    else print "TGEEK_MEM_UNAVAILABLE"
  }
 ' /proc/meminfo
-# The 3-second live usage poll intentionally excludes temperature and disk scans.
-# Those readings are refreshed by the cached full snapshot every 30 seconds.
+# Legacy usage-only mode exits here. Live mode continues to the fast hwmon scan.
 [ "$usage_only" != true ] || exit 0
-# Fast hwmon scan (no sensors or SMART subprocess), so core/NVMe temps refresh
-# alongside CPU usage without rescanning conntrack/WAN/PVE.
+# Read raw CPU/SoC/NVMe temperatures without sensors or SMART subprocesses.
 for hwmon in /sys/class/hwmon/hwmon*; do
     [ -r "$hwmon/name" ] || continue
     read -r driver < "$hwmon/name" || continue
@@ -100,5 +101,7 @@ for hwmon in /sys/class/hwmon/hwmon*; do
     done
 done
 
+# Live mode reads temperatures from hwmon but skips disk/SMART collection.
+[ "$live_only" != true ] || exit 0
 # Drive temperatures are collected separately and cached; never scan SMART in CPU RPC.
 if [ -x /usr/libexec/tgeek-panel-disks ]; then /usr/libexec/tgeek-panel-disks; fi

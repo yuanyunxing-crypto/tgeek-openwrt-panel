@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r16
+name: Build and publish TGEEK Panel 1.9.66-r17
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
         run: |
           for f in source/root/www/luci-static/resources/view/tgeek/dashboard.js source/root/www/luci-static/resources/tgeek/panel.js source/root/www/luci-static/resources/tgeek/topology.js source/root/www/luci-static/resources/tgeek/overview.js; do node --check "$f"; done
           sh -n source/build-ipk.sh source/build.sh source/install.sh
-          sh -n source/scripts/ipkg-build source/scripts/post-install source/scripts/post-deinstall source/root/usr/libexec/tgeek-panel-cpu source/root/usr/libexec/tgeek-panel-rates source/root/usr/libexec/tgeek-panel-trafficd
+          sh -n source/scripts/ipkg-build source/scripts/post-install source/scripts/post-deinstall source/root/usr/libexec/tgeek-panel-cpu source/root/usr/libexec/tgeek-panel-rates source/root/usr/libexec/tgeek-panel-trafficd source/root/usr/libexec/tgeek-panel-device-sample source/root/usr/libexec/tgeek-panel-cpu-live
       - name: Build and inspect OpenWrt 24 and 25 packages
         run: |
           mkdir -p dist
@@ -32,7 +32,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-16_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-17_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -43,41 +43,41 @@ jobs:
             tar -xOf "$ipk" ./control.tar.gz | gzip -t
             tar -xOf "$ipk" ./data.tar.gz > /tmp/tgeek-panel-data.tar.gz
             tar -tzf /tmp/tgeek-panel-data.tar.gz >/dev/null
-            for f in ./usr/libexec/tgeek-panel-rates-sample ./usr/libexec/tgeek-panel-rates-update ./usr/libexec/tgeek-panel-trafficd ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-snapshot ./usr/libexec/tgeek-panel-rates ./usr/libexec/tgeek-panel-cpu ./usr/libexec/tgeek-overview-oaf6 ./usr/libexec/tgeek-overview-status; do
+            for f in ./usr/libexec/tgeek-panel-rates-sample ./usr/libexec/tgeek-panel-rates-update ./usr/libexec/tgeek-panel-trafficd ./usr/libexec/tgeek-panel-device-sample ./usr/libexec/tgeek-panel-cpu-live ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-snapshot ./usr/libexec/tgeek-panel-rates ./usr/libexec/tgeek-panel-cpu ./usr/libexec/tgeek-overview-oaf6 ./usr/libexec/tgeek-overview-status; do
               entry=$(tar -tvzf /tmp/tgeek-panel-data.tar.gz "$f")
               case "$entry" in -rwxr-xr-x*) ;; *) echo "Missing executable mode on $f"; exit 1 ;; esac
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r16.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r16.apk
+            cp luci-app-tgeek-panel-1.9.66-r17.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r17.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r16-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r16-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r17-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r17-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-16_all.ipk luci-app-tgeek-panel-1.9.66-r16.apk TGEEK-Panel-1.9.66-r16-Source.tar.gz TGEEK-Panel-1.9.66-r16-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-17_all.ipk luci-app-tgeek-panel-1.9.66-r17.apk TGEEK-Panel-1.9.66-r17-Source.tar.gz TGEEK-Panel-1.9.66-r17-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r16
+          tag=v1.9.66-r17
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-16_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r16.apk \
-              dist/TGEEK-Panel-1.9.66-r16-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r16-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-17_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r17.apk \
+              dist/TGEEK-Panel-1.9.66-r17-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r17-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r16" \
-              --notes "Based on 1.9.66-r15: keep the 5-second router-side sampler and /tmp snapshots. LuCI updates existing interface/device text nodes without replacing cards or the device panel; it rebuilds the device list only when membership changes. Hostapd/AP MAC-level client counters are displayed as actual rates, conntrack values remain labeled estimates, and wired/external-AP clients without MAC counters remain unavailable. IPK/APK and source are built and inspected by this workflow." \
-              dist/luci-app-tgeek-panel_1.9.66-16_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r16.apk \
-              dist/TGEEK-Panel-1.9.66-r16-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r16-Install.md \
+              --title "TGEEK Panel 1.9.66-r17" \
+              --notes "Based on 1.9.66-r16: keep network, device, CPU/memory and temperature snapshots in /tmp for read-only LuCI polling. Update existing DOM nodes only. Use one-second per-core CPU deltas and retain short last-good samples with visible ages. Keep conntrack collection isolated, single-instance and time-bounded; its device rates remain labeled estimates. IPK/APK/source are built and inspected by this workflow." \
+              dist/luci-app-tgeek-panel_1.9.66-17_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r17.apk \
+              dist/TGEEK-Panel-1.9.66-r17-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r17-Install.md \
               dist/SHA256SUMS
           fi

@@ -1,0 +1,114 @@
+#!/bin/sh
+# Bounded per-device conntrack sampler. Runs beside, never inside, the fast interface sampler.
+set -u
+export LC_ALL=C
+[ "$(cat /proc/sys/net/netfilter/nf_conntrack_acct 2>/dev/null)" = 1 ] || exit 0
+[ -r /proc/net/nf_conntrack ] || exit 0
+flow_dir=/var/run/tgeek-panel-flows
+traffic_dir=/tmp/tgeek-panel/traffic
+mkdir -p "$flow_dir" "$traffic_dir" 2>/dev/null || exit 0
+chmod 700 "$flow_dir" "$traffic_dir" 2>/dev/null || true
+mkdir "$flow_dir/lock" 2>/dev/null || exit 0
+trap 'rm -f "$flow_dir/lock/state" "$flow_dir/lock/report"; rmdir "$flow_dir/lock" 2>/dev/null || true' EXIT HUP INT TERM
+local_addresses=$(ip -o addr show 2>/dev/null | awk '$3=="inet" || $3=="inet6" {sub(/\/.*/, "", $4); print $4}')
+neighbors=$(
+    { ip -4 neigh show 2>/dev/null; ip -6 neigh show 2>/dev/null; } |
+    awk '{
+        addr=$1; mac=""; state=$NF
+        for (i=2;i<NF;i++) if ($i=="lladdr") { mac=tolower($(i+1)); break }
+        if (addr!="" && mac ~ /^[[:xdigit:]][[:xdigit:]]:[[:xdigit:]][[:xdigit:]]:[[:xdigit:]][[:xdigit:]]:[[:xdigit:]][[:xdigit:]]:[[:xdigit:]][[:xdigit:]]:[[:xdigit:]][[:xdigit:]]$/ &&
+            state!="FAILED" && state!="INCOMPLETE")
+            printf "TGEEK_NEIGH\t%s\t%s\t%s\n",mac,addr,state
+    }'
+)
+read -r flow_time _ < /proc/uptime
+[ -n "$flow_time" ] || exit 0
+timeout -s TERM 8 awk -F '\t' -v addresses="$local_addresses" -v neighbors="$neighbors" \
+    -v previous="$flow_dir/state" -v next_state="$flow_dir/lock/state" -v now="$flow_time" '
+    BEGIN {
+        n=split(addresses, addr, /[[:space:]]+/)
+        for (i=1;i<=n;i++) localip[addr[i]]=1
+        n=split(neighbors, lines, /\n/)
+        for (i=1;i<=n;i++) {
+            split(lines[i], fields, /\t/)
+            ip=fields[3]; mac=tolower(fields[2])
+            if (ip=="" || mac=="") continue
+            if ((ip in owner) && owner[ip]!=mac) owner[ip]=""
+            else owner[ip]=mac
+            present[mac]=1
+        }
+        epoch=now
+        while ((getline < previous)>0) {
+            if ($1=="S") { epoch=$2; stamp=$3 }
+            if ($1=="F") { oldmac[$2]=$3; oldrx[$2]=$4; oldtx[$2]=$5 }
+            if ($1=="D" && ($2 in present || ($5 ~ /^[0-9.]+$/ && now >= $5 && now-$5 <= 86400))) {
+                rx[$2]=$3+0; tx[$2]=$4+0; last_seen[$2]=($2 in present) ? now : $5
+                old_device_rx[$2]=$3+0; old_device_tx[$2]=$4+0
+                tracked[$2]=1
+            }
+        }
+        close(previous)
+        sample_elapsed=(stamp!="" && now>stamp) ? now-stamp : 0
+        printf "S\t%s\t%s\n",epoch,now > next_state
+    }
+    {
+        n=split($0, parts, /[[:space:]]+/)
+        count=0; source=""; reply=""; key=""; first=""; second=""
+        for (i=1;i<=n;i++) {
+            field=parts[i]
+            if (field ~ /^src=/) {
+                count++
+                if (count==1) source=substr(field,5)
+                if (count==2) reply=substr(field,5)
+            }
+            if (field ~ /^(src|dst|sport|dport|id|type|code|zone)=/) key=key "|" field
+            if (field ~ /^bytes=/ && count==1) first=substr(field,7)
+            if (field ~ /^bytes=/ && count==2) second=substr(field,7)
+        }
+        flow_count++
+        if (flow_count>100000) { overflow=1; exit 12 }
+        if (count!=2 || source in localip || reply in localip ||
+            (owner[source]!="" && owner[reply]!="") ||
+            first !~ /^[0-9]+$/ || second !~ /^[0-9]+$/) next
+        mac=owner[source]!="" ? owner[source] : owner[reply]
+        if (mac=="") next
+        key=parts[3] key
+        if (key in seen) next
+        seen[key]=1
+        received=owner[source]!="" ? second : first
+        sent=owner[source]!="" ? first : second
+        if (stamp!="" && now>stamp && now-stamp<=30 && oldmac[key]==mac &&
+            received+0>=oldrx[key]+0 && sent+0>=oldtx[key]+0) {
+            rx[mac]+=received-oldrx[key]
+            tx[mac]+=sent-oldtx[key]
+        }
+        printf "F\t%s\t%s\t%s\t%s\n",key,mac,received,sent > next_state
+    }
+    END {
+        if (overflow) exit 12
+        printf "TGEEK_DEVICE_SAMPLE\t%s\t%s\n",epoch,now
+        printf "TGEEK_DEVICE_STATUS\tcomplete\t%d\n",flow_count
+        for (mac in present) { tracked[mac]=1; last_seen[mac]=now }
+        for (mac in tracked) {
+            total_devices++
+            if (total_devices>256) { overflow=1; break }
+            printf "D\t%s\t%.0f\t%.0f\t%.0f\n",mac,rx[mac],tx[mac],last_seen[mac] > next_state
+            if (mac in present) {
+                printf "TGEEK_DEVICE_BYTES\t%s\t%.0f\t%.0f\n",mac,rx[mac],tx[mac]
+                if (sample_elapsed>0 && sample_elapsed<=15 && mac in old_device_rx &&
+                    rx[mac]>=old_device_rx[mac] && tx[mac]>=old_device_tx[mac])
+                    printf "TGEEK_DEVICE_RATE\t%s\t%.2f\t%.2f\t%s\n",mac,
+                        (rx[mac]-old_device_rx[mac])/sample_elapsed,
+                        (tx[mac]-old_device_tx[mac])/sample_elapsed,now
+            }
+        }
+        if (overflow || close(next_state)!=0) exit 12
+    }
+' /proc/net/nf_conntrack > "$flow_dir/lock/report" || exit 0
+[ "$(wc -c < "$flow_dir/lock/report")" -le 49152 ] || exit 0
+[ "$(wc -c < "$flow_dir/lock/state")" -le 8388608 ] || exit 0
+mv -f "$flow_dir/lock/state" "$flow_dir/state" || exit 0
+out="$traffic_dir/devices.snapshot.$$"
+cp "$flow_dir/lock/report" "$out" || exit 0
+chmod 600 "$out"
+mv -f "$out" "$traffic_dir/devices.snapshot"

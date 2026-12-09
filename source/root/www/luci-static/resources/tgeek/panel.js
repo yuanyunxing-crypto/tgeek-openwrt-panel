@@ -352,14 +352,18 @@ function networkSample(output, previous) {
 }
 
 function mergeFastSample(base, fast) {
-    const replace = ['TGEEK_TIME\t', 'TGEEK_IF\t', 'TGEEK_IF_INFO\t', 'TGEEK_WIFI_'];
+    const replace = ['TGEEK_TIME\t', 'TGEEK_IF\t', 'TGEEK_IF_INFO\t', 'TGEEK_WIFI_', 'TGEEK_TEMP\t',
+        'TGEEK_CPU\t', 'TGEEK_CPU_COUNT\t', 'TGEEK_CPU_MISSING\t', 'TGEEK_CPU_TOPO\t',
+        'TGEEK_CPU_UNAVAILABLE', 'TGEEK_CPU_SAMPLE\t', 'TGEEK_CPU_CACHE\t', 'TGEEK_MEM\t', 'TGEEK_MEM_UNAVAILABLE',
+        'TGEEK_DEVICE_SAMPLE\t', 'TGEEK_DEVICE_STATUS\t', 'TGEEK_DEVICE_BYTES\t', 'TGEEK_DEVICE_UNAVAILABLE'];
     return String(base || '').split('\n').filter(line => !replace.some(prefix => line.startsWith(prefix)))
         .concat(String(fast || '').split('\n').filter(Boolean)).join('\n');
 }
 
 function mergeCpuSample(base, fast) {
     const replace = ['TGEEK_CPU\t', 'TGEEK_CPU_COUNT\t', 'TGEEK_CPU_MISSING\t',
-        'TGEEK_CPU_TOPO\t', 'TGEEK_CPU_UNAVAILABLE', 'TGEEK_MEM\t', 'TGEEK_MEM_UNAVAILABLE'];
+        'TGEEK_CPU_TOPO\t', 'TGEEK_CPU_UNAVAILABLE', 'TGEEK_CPU_SAMPLE\t', 'TGEEK_CPU_CACHE\t',
+        'TGEEK_MEM\t', 'TGEEK_MEM_UNAVAILABLE'];
     return String(base || '').split('\n').filter(line => !replace.some(prefix => line.startsWith(prefix)))
         .concat(String(fast || '').split('\n').filter(line => line.startsWith('TGEEK_CPU') || line.startsWith('TGEEK_MEM')))
         .join('\n');
@@ -395,18 +399,35 @@ function deviceRates(output, state) {
     const counters = new Map(state.counters || []);
     const counterSources = new Map(state.counterSources || []);
     const status = output.match(/^TGEEK_DEVICE_STATUS\t(complete|partial)\t(\d+)$/m);
-    const wifiSample = output.match(/^TGEEK_WIFI_SAMPLE\t(\d+(?:\.\d+)?)$/m);
+    const rateCache = output.match(/^TGEEK_RATE_CACHE\t\d+\t(-?\d+)$/m);
+    const fastCacheFresh = !rateCache || Number(rateCache[1]) <= 12;
+    const wifiSample = fastCacheFresh ? output.match(/^TGEEK_WIFI_SAMPLE\t(\d+(?:\.\d+)?)$/m) : null;
+    const runtime = output.match(/^TGEEK_RATE_NOW\t(\d+(?:\.\d+)?)$/m);
     const conntrackReady = !!sample && !!status && status[1] === 'complete' && !output.includes('TGEEK_DEVICE_UNAVAILABLE');
-    if (!conntrackReady && !wifiSample)
+    const hasDeviceRate = output.includes('TGEEK_DEVICE_RATE\t');
+    if (!conntrackReady && !wifiSample && !hasDeviceRate)
         return { ready: false, elapsed: 0, rates, counters: state.counters, counterSources: state.counterSources || new Map(), sources: new Map() };
     const epoch = sample ? sample[1] : null, time = sample ? Number(sample[2]) : null;
     const elapsed = conntrackReady && state.epoch === epoch && state.time !== null ? time - state.time : 0;
     const sources = new Map();
-    if (conntrackReady) {
-        if (elapsed <= 0) {
-            for (const [mac, rate] of (state.deviceRates || new Map())) rates.set(mac, rate);
-            for (const [mac, source] of (state.deviceRateSources || new Map())) sources.set(mac, source);
+    const sampleNow = wifiSample ? Number(wifiSample[1]) : runtime ? Number(runtime[1]) : (sample ? Number(sample[2]) : null);
+    const oldRates = state.deviceRates || new Map();
+    const oldSources = state.deviceRateSources || new Map();
+    const rateTimes = new Map(state.deviceRateTimes || []);
+    const keepRecentConntrack = () => {
+        if (!Number.isFinite(sampleNow)) return;
+        for (const [mac, rate] of oldRates) {
+            if (rates.has(mac)) continue;
+            const measuredAt = rateTimes.get(mac);
+            const age = Number.isFinite(measuredAt) ? sampleNow - measuredAt : Infinity;
+            if (age >= 0 && age <= 45) {
+                rates.set(mac, rate);
+                sources.set(mac, 'conntrack估算 · 最近样本 ' + Math.round(age) + ' 秒前');
+            }
         }
+    };
+    if (conntrackReady) {
+        if (elapsed <= 0) keepRecentConntrack();
         for (const line of output.split('\n')) {
             if (!line.startsWith('TGEEK_DEVICE_BYTES\t')) continue;
             const [, mac, received, sent] = line.split('\t');
@@ -417,28 +438,75 @@ function deviceRates(output, state) {
             const old = state.counters.get(mac);
             if (elapsed > 0 && elapsed <= 60 && old && rx >= old[0] && tx >= old[1]) {
                 rates.set(mac, [Number(rx - old[0]) / elapsed, Number(tx - old[1]) / elapsed]);
-                sources.set(mac, 'conntrack估算');
+                sources.set(mac, 'conntrack估算 · ' + Math.round(elapsed) + ' 秒平均');
+                rateTimes.set(mac, time);
             }
         }
+        if (elapsed > 0) keepRecentConntrack();
         state.deviceRates = new Map(rates);
         state.deviceRateSources = new Map(sources);
+        state.deviceRateTimes = rateTimes;
         state.epoch = epoch;
         state.time = time;
         state.counters = counters;
         state.counterSources = counterSources;
+    } else {
+        keepRecentConntrack();
     }
+    for (const line of output.split('\n')) {
+        if (!line.startsWith('TGEEK_DEVICE_RATE\t')) continue;
+        const [, mac, rxText, txText, sampleText] = line.split('\t');
+        const rx = Number(rxText), tx = Number(txText), measuredAt = Number(sampleText);
+        if (!mac || !Number.isFinite(rx) || !Number.isFinite(tx) || rx < 0 || tx < 0) continue;
+        const age = Number.isFinite(sampleNow) ? Math.max(0, sampleNow - measuredAt) : 0;
+        if (age > 15) continue;
+        rates.set(mac, [rx, tx]);
+        sources.set(mac, 'conntrack估算 · 后台样本 ' + Math.round(age) + ' 秒前');
+        rateTimes.set(mac, measuredAt);
+    }
+    if (conntrackReady) {
+        state.deviceRates = new Map(rates);
+        state.deviceRateSources = new Map(sources);
+        state.deviceRateTimes = rateTimes;
+    }
+
     if (wifiSample) {
-        const sampleTime=Number(wifiSample[1]),old=state.wifi||{time:null,counters:new Map()};
-        const next=new Map();
-        for(const line of output.split('\n'))if(line.startsWith('TGEEK_WIFI_BYTES\t')){
-            const [,mac,rxText,txText]=line.split('\t'),rx=counterBytes(rxText),tx=counterBytes(txText);
-            if(!mac||rx===null||tx===null)continue;
-            next.set(mac,[rx,tx]);const previous=old.counters.get(mac),dt=old.time===null?0:sampleTime-old.time;
-            if(previous&&dt>0&&dt<=10&&rx>=previous[0]&&tx>=previous[1]){
-                rates.set(mac,[Number(rx-previous[0])/dt,Number(tx-previous[1])/dt]);sources.set(mac,'hostapd AP 终端计数');
+        const sampleTime = Number(wifiSample[1]);
+        const old = state.wifi || { counters:new Map(), times:new Map(), rates:new Map() };
+        const counters = new Map(old.counters || []);
+        const times = new Map(old.times || []);
+        const recentRates = new Map(old.rates || []);
+        const present = new Set();
+        for (const line of output.split('\n')) if (line.startsWith('TGEEK_WIFI_BYTES\t')) {
+            const [, mac, rxText, txText] = line.split('\t');
+            const rx = counterBytes(rxText), tx = counterBytes(txText);
+            if (!mac || rx === null || tx === null) continue;
+            present.add(mac);
+            const previous = counters.get(mac);
+            const previousTime = times.get(mac);
+            const dt = Number.isFinite(previousTime) ? sampleTime - previousTime : 0;
+            if (previous && dt > 0 && dt <= 15 && rx >= previous[0] && tx >= previous[1]) {
+                const rate = [Number(rx - previous[0]) / dt, Number(tx - previous[1]) / dt];
+                recentRates.set(mac, { rate, time:sampleTime });
+                rates.set(mac, rate);
+                sources.set(mac, 'hostapd AP 终端计数');
+            } else if (previous && (rx < previous[0] || tx < previous[1])) {
+                // AP restarted its station counters: establish a new baseline without a spike.
+                recentRates.delete(mac);
+            }
+            counters.set(mac, [rx, tx]);
+            times.set(mac, sampleTime);
+        }
+        for (const [mac, recent] of recentRates) {
+            const age = sampleTime - recent.time;
+            if (!present.has(mac) && age >= 0 && age <= 12 && !rates.has(mac)) {
+                rates.set(mac, recent.rate);
+                sources.set(mac, 'hostapd AP 终端计数 · 最近样本 ' + Math.round(age) + ' 秒前');
+            } else if (age > 12 || age < 0) {
+                recentRates.delete(mac);
             }
         }
-        state.wifi={time:sampleTime,counters:next};
+        state.wifi = { time:sampleTime, counters, times, rates:recentRates };
     }
     for (const line of output.split('\n')) {
         if (!line.startsWith('TGEEK_WIFI_RATE\t')) continue;
@@ -499,13 +567,14 @@ function lanDevices(output, flowState, stale) {
         const recentTraffic = delta && delta[0] + delta[1] > 0;
         const status = stale ? '数据过期' :
             device.evidence || recentTraffic ? '在线' : device.failed ? '离线' : '未确认';
-        const speed = delta && ['hostapd AP 终端计数','conntrack估算'].includes(sources.get(device.mac)) ?
+        const source = sources.get(device.mac) || '';
+        const speed = delta && (source.startsWith('hostapd AP 终端计数') || source.startsWith('conntrack估算')) ?
             delta.map(x => formatRate(x)) : ready && elapsed > 0 && elapsed <= 30 && delta ?
             delta.map(x => formatRate(Number(x) / elapsed)) : ['—', '—'];
         const total = counters.get(device.mac) || flowState.counters.get(device.mac);
         return { name: names.get(device.mac) || '—', ip: [...device.ips].filter(x => x.indexOf(':') < 0).concat([...device.ips].filter(x => x.indexOf(':') >= 0)).join(', '),
             mac: device.mac, status, down: speed[0], up: speed[1], totalRx: total ? formatBytes(total[0]) : '—',
-            totalTx: total ? formatBytes(total[1]) : '—', totalSource:total?counterSources.get(device.mac)||'累计计数':'', speedSource:sources.get(device.mac)||'', activity: delta ? delta[0] + delta[1] : 0 };
+            totalTx: total ? formatBytes(total[1]) : '—', totalSource:total?counterSources.get(device.mac)||'累计计数':'', speedSource:source, activity: delta ? delta[0] + delta[1] : 0 };
     });
     ranked.sort((a,b) => a.activity === b.activity ? a.mac.localeCompare(b.mac) : (a.activity > b.activity ? -1 : 1));
     return { rows: ranked, ready, elapsed, online: ranked.filter(d => d.status === '在线').length };
@@ -591,10 +660,10 @@ function networkCards(network, stale, pveData) {
 }
 
 // Presentation-only folds retain their state across the existing poll renders.
-function compactMetric(label,value) {
+function compactMetric(label,value,key) {
     const match=/^(\d+(?:\.\d+)?)%$/.exec(value);
-    return E('section',{class:'tgeek-card'},[
-        E('small',{},label),E('strong',{},value),
+    return E('section',{class:'tgeek-card','data-cpu-metric':key||''},[
+        E('small',{},label),E('strong',{class:'tgeek-metric-value'},value),
         ...(match?[E('progress',{class:'tgeek-metric-progress',max:100,value:Math.min(100,Number(match[1])),'aria-label':label},[])]:[])
     ]);
 }
@@ -868,7 +937,7 @@ function networkDetails(output, network, history, flowState) {
 
 
 
-// Local physical OpenWrt CPU: each TGEEK_CPU row is a 350ms /proc/stat delta.
+// Local physical OpenWrt CPU: each TGEEK_CPU row is a stable 1-second /proc/stat delta.
 // Never synthesize per-core usage from package temperature or global usage.
 function nicPanel(hardware, network, stale) {
     const nics=hardware && Array.isArray(hardware.nics)?hardware.nics:[];
@@ -933,8 +1002,11 @@ function parseLocalCpu(output) {
     return result;
 }
 
-function localCpuPanel(output, stale, state, now, temperatureFresh = true) {
+function localCpuPanel(output, stale, state, now, temperatureFresh = true, coreMemory = null) {
     const cpu = parseLocalCpu(output);
+    const cpuCache = String(output || '').match(/^TGEEK_CPU_CACHE\t[^\t]+\t(-?[0-9.]+)/m);
+    const cpuSampleAge = cpuCache ? Math.max(0, Number(cpuCache[1])) : null;
+    const cpuSampleFresh = cpuSampleAge === null || cpuSampleAge <= 12;
     const readings = parseSensors(output || '');
     const primary = cpuPrimary(readings);
     const formatPercent = n => Number.isFinite(n) ? n.toFixed(1) + '%' : '不可用';
@@ -950,10 +1022,19 @@ function localCpuPanel(output, stale, state, now, temperatureFresh = true) {
     const pkgIds = new Set(cpu.cores.map(c => c.pkg).filter(id => id !== null));
     const onePackage = pkgIds.size === 1;
     const nvme = readings.drives.find(x => x.label === 'Composite') || readings.drives[0];
+    const rememberMetric = (key, value, valid, ttl) => {
+        if (!(coreMemory instanceof Map)) return value;
+        const cacheKey = 'metric:' + key, previous = coreMemory.get(cacheKey);
+        if (valid) {
+            coreMemory.set(cacheKey, { value, time:now });
+            return value;
+        }
+        return previous && now - previous.time <= ttl ? previous.value : value;
+    };
     const metricItems = [
-        ['CPU 温度', formatReading(primary)],
-        ['CPU 使用率', formatPercent(cpu.total)],
-        ['内存占用', formatPercent(cpu.memory)]
+        ['CPU 温度', rememberMetric('temperature', formatReading(primary), !!primary && temperatureFresh, 60000), 'temperature'],
+        ['CPU 使用率', rememberMetric('usage', formatPercent(cpu.total), Number.isFinite(cpu.total) && cpuSampleFresh, 15000), 'usage'],
+        ['内存占用', rememberMetric('memory', formatPercent(cpu.memory), Number.isFinite(cpu.memory) && cpuSampleFresh, 15000), 'memory']
     ];
     if (!stale && temperatureFresh && primary) {
         const key = primary.chip + '|' + primary.label;
@@ -962,35 +1043,108 @@ function localCpuPanel(output, stale, state, now, temperatureFresh = true) {
         if (state.samples.length > 24) state.samples.shift();
     }
     const coreRows = cpu.cores.map(item => {
+        const coreKey = item.pkg === null ? 'logical:' + item.id : item.pkg + ':' + item.id;
+        let usage = item.usage;
+        if (coreMemory instanceof Map) {
+            const previous = coreMemory.get(coreKey);
+            if (Number.isFinite(usage) && cpuSampleFresh) coreMemory.set(coreKey, { value:usage, time:now });
+            else if (previous && now - previous.time <= 15000) usage = previous.value;
+        }
         // A Core N reading is a physical-core sensor, not necessarily logical cpuN.
         // Only bind when the host has one package and exactly one candidate per label.
         const candidates = tempCandidates.get(item.id) || [];
         const sensor = onePackage && item.pkg !== null && candidates.length === 1 ? candidates[0] : null;
+        const tempKey = 'temperature:' + coreKey;
+        let coreTemperature = formatReading(sensor);
+        if (coreMemory instanceof Map) {
+            const previous = coreMemory.get(tempKey);
+            if (coreTemperature !== '未提供' && temperatureFresh) coreMemory.set(tempKey, { value:coreTemperature, time:now });
+            else if (previous && now - previous.time <= 60000) coreTemperature = previous.value;
+        }
         const title = item.pkg === null ? '逻辑 CPU ' + item.id :
             (onePackage ? 'Core ' + item.id : 'CPU ' + item.pkg + ' · Core ' + item.id);
         const subtitle = item.logical.length > 1 ? '（线程 ' + item.logical.join(',') + '）' : '';
-        return E('div', { class: 'tgeek-pve-core' }, [
+        return E('div', { class: 'tgeek-pve-core', 'data-cpu-key':coreKey }, [
             E('strong', {}, title + subtitle),
             E('div', { class: 'tgeek-pve-track' }, E('div', {
-                class: 'tgeek-pve-fill', style: 'width:' + (Number.isFinite(item.usage) ? item.usage.toFixed(2) : '0') + '%'
+                class: 'tgeek-pve-fill', style: 'width:' + (Number.isFinite(usage) ? usage.toFixed(2) : '0') + '%'
             })),
-            E('b', {}, formatPercent(item.usage)),
-            E('b', {}, formatReading(sensor))
+            E('b', {'data-field':'usage'}, formatPercent(usage)),
+            E('b', {'data-field':'temperature'}, coreTemperature)
         ]);
     });
     return E('section', { class: 'tgeek-box tgeek-local-cpu' }, [
         E('div', { class: 'tgeek-pve-heading' }, [
             E('h3', {}, '硬件状态'),
             E('small', {}, 'OpenWrt 本机 · ' + (stale ? 'CPU/内存采集暂不可用' : 'CPU/内存实时采样') +
-                (temperatureFresh ? ' · 温度已更新' : ' · 温度每 30 秒采集'))
+                (temperatureFresh ? ' · 温度已更新' : ' · 温度约每 5 秒后台采集'))
         ]),
-        E('div', { class: 'tgeek-pve-summary' }, metricItems.map(([label, value]) =>
-            compactMetric(label,value))),
+        E('div', { class: 'tgeek-pve-summary tgeek-local-cpu-metrics' }, metricItems.map(([label, value, key]) =>
+            compactMetric(label,value,key))),
         ...(coreRows.length ? [compactFold('cpu-local-cores','核心详情 · '+coreRows.length+' 个测点',[E('div', { class: 'tgeek-pve-cores' }, coreRows)])] :
             [E('p', { class: 'tgeek-meta' }, 'CPU 各核心使用率暂不可用；请检查 TGEEK_CPU 采集数据。')]),
         compactFold('cpu-local-trend','CPU 温度趋势',[chart(state.samples)]),
         compactFold('cpu-local-scope','测点与来源说明',[E('small',{},'核心按实际拓扑与线程均值统计，温度仅使用可靠匹配测点；不复制封装温度填充核心。')])
     ]);
+}
+
+function updateLocalCpuPanel(root, output, state, now, temperatureFresh, coreMemory) {
+    const current = root.querySelector('.tgeek-local-cpu');
+    if (!current) return false;
+    const next = localCpuPanel(output, false, state, now, temperatureFresh, coreMemory);
+    const nextMetrics = next.querySelectorAll('[data-cpu-metric]');
+    for (const metric of nextMetrics) {
+        const key = metric.getAttribute('data-cpu-metric');
+        const target = current.querySelector('[data-cpu-metric="' + key + '"]');
+        const value = metric.querySelector('.tgeek-metric-value');
+        const targetValue = target && target.querySelector('.tgeek-metric-value');
+        if (!targetValue || !value) continue;
+        const text = value.textContent;
+        if (text !== '不可用' && text !== '未提供') targetValue.textContent = text;
+        const progress = target.querySelector('.tgeek-metric-progress');
+        const nextProgress = metric.querySelector('.tgeek-metric-progress');
+        if (progress && nextProgress && text !== '不可用') progress.value = Number(nextProgress.value);
+    }
+    const oldRows = new Map(Array.from(current.querySelectorAll('.tgeek-pve-core[data-cpu-key]'))
+        .map(row => [row.getAttribute('data-cpu-key'), row]));
+    for (const row of next.querySelectorAll('.tgeek-pve-core[data-cpu-key]')) {
+        const target = oldRows.get(row.getAttribute('data-cpu-key'));
+        if (!target) continue;
+        const usage = row.querySelector('[data-field="usage"]');
+        const targetUsage = target.querySelector('[data-field="usage"]');
+        if (usage && targetUsage) {
+            targetUsage.textContent = usage.textContent;
+            const fill = target.querySelector('.tgeek-pve-fill');
+            const nextFill = row.querySelector('.tgeek-pve-fill');
+            if (fill && nextFill) fill.style.width = nextFill.style.width;
+        }
+        if (temperatureFresh) {
+            const temperature = row.querySelector('[data-field="temperature"]');
+            const targetTemperature = target.querySelector('[data-field="temperature"]');
+            if (temperature && targetTemperature) targetTemperature.textContent = temperature.textContent;
+        }
+    }
+    const heading = current.querySelector('.tgeek-pve-heading small');
+    const nextHeading = next.querySelector('.tgeek-pve-heading small');
+    if (heading && nextHeading) {
+        const cpu = parseLocalCpu(output);
+        const cache = String(output || '').match(/^TGEEK_CPU_CACHE\t[^\t]+\t(-?[0-9.]+)/m);
+        const age = cache ? Math.max(0, Number(cache[1])) : null;
+        heading.textContent = nextHeading.textContent +
+            (age !== null ? ' · CPU/内存/温度样本 ' + age.toFixed(0) + ' 秒前' : '') +
+            (cpu.missing.length || cpu.total === null ? ' · 核心数据短时缺样，保留上次有效值' : '');
+    }
+    if (temperatureFresh) {
+        const oldTrend = current.querySelector('details[data-tgeek-fold="cpu-local-trend"]');
+        const newTrend = next.querySelector('details[data-tgeek-fold="cpu-local-trend"]');
+        if (oldTrend && newTrend) {
+            const oldChildren = Array.from(oldTrend.children).slice(1);
+            for (const child of oldChildren) child.remove();
+            for (const child of Array.from(newTrend.children).slice(1))
+                oldTrend.appendChild(child.cloneNode(true));
+        }
+    }
+    return true;
 }
 
 function pvePanel(output, state, now) {
@@ -1134,6 +1288,12 @@ return baseclass.extend({
 
     localCpuLastAt: 0,
 
+    localCpuLive: '',
+
+    localCpuUsage: new Map(),
+
+    lastTemperatureSampleKey: '',
+
     localCpuBusy: false,
 
     counters: {},
@@ -1257,6 +1417,17 @@ return baseclass.extend({
                 const lan = root.querySelector('.tgeek-lan-compact');
                 if (lan) lan.replaceWith(devicePanel(combined, this.flowState, false));
             }
+            const cpuSample = response.stdout.match(/^TGEEK_CPU_SAMPLE\t([^\t\n]+)/m);
+            if (root && cpuSample && root.querySelector('.tgeek-local-cpu')) {
+                this.localCpuLive = response.stdout.split('\n')
+                    .filter(line => line.startsWith('TGEEK_CPU') || line.startsWith('TGEEK_MEM'))
+                    .join('\n');
+                const sampleKey = 'tmp:' + cpuSample[1];
+                const temperatureFresh = sampleKey !== this.lastTemperatureSampleKey;
+                if (temperatureFresh) this.lastTemperatureSampleKey = sampleKey;
+                const cpuOutput = mergeCpuSample(combined, this.localCpuLive);
+                updateLocalCpuPanel(root, cpuOutput, this.localCpuTrend, Date.now(), temperatureFresh, this.localCpuUsage);
+            }
         }).catch(() => {
             this.rateError = true;
         }).finally(() => {
@@ -1303,6 +1474,7 @@ return baseclass.extend({
         const snapshotAt = Number(result && result.sampledAt) || 0;
         const temperatureFresh = snapshotAt > 0 && snapshotAt !== this.lastTemperatureSampleAt;
         if (temperatureFresh) this.lastTemperatureSampleAt = snapshotAt;
+        if (snapshotAt > 0) this.lastTemperatureSampleKey = 'full:' + snapshotAt;
         if (fullCpuValid) {
             this.localCpuLast = output;
             this.localCpuLastAt = now;
@@ -1317,8 +1489,9 @@ return baseclass.extend({
             poll.remove(this.pveCpuPoll);
             this.pveCpuPoll = null;
         }
-        const initialCpu = this.localCpuLast || output;
-        const localCpuNode = usePveCpu ? null : localCpuPanel(initialCpu, !fullCpuValid, this.localCpuTrend, now, temperatureFresh);
+        const initialCpuBase = this.localCpuLast || output;
+        const initialCpu = mergeCpuSample(initialCpuBase, this.localCpuLive || '');
+        const localCpuNode = usePveCpu ? null : localCpuPanel(initialCpu, !fullCpuValid, this.localCpuTrend, now, temperatureFresh, this.localCpuUsage);
         this.localCpuNode = localCpuNode;
         if (usePveCpu && this.localCpuPoll) {
             poll.remove(this.localCpuPoll);
@@ -1354,8 +1527,8 @@ return baseclass.extend({
             };
             poll.add(this.pveCpuPoll, 60);
         }
-        // Local CPU and temperature data ride the 30-second cached full snapshot;
-        // do not start a second CPU-only sampler for the same sensors.
+        // Local CPU/temperature values are updated later from the atomic /tmp traffic snapshot;
+        // no separate LuCI RPC or panel replacement is used for them.
 
         const root = E('div', { class: 'tgeek-panel' }, [
 
@@ -1486,26 +1659,8 @@ return baseclass.extend({
               .finally(() => { this.deviceSnapshotBusy = false; });
         };
         poll.add(this.devicePoll, 15);
-        if (!usePveCpu) {
-            this.localCpuPoll = () => {
-                if (!root.isConnected) { poll.remove(this.localCpuPoll); this.localCpuPoll = null; return Promise.resolve(); }
-                if (document.hidden || this.localCpuBusy) return Promise.resolve();
-                this.localCpuBusy = true;
-                return fs.exec(readCpu, ['--usage-only']).then(response => {
-                    const live = response && response.code === 0 ? (response.stdout || '') : '';
-                    if (!live.includes('TGEEK_CPU\tall\t') || !live.includes('TGEEK_MEM\t')) return;
-                    const combined = mergeCpuSample(this.lastGoodOutput || output || '', live);
-                    const updated = localCpuPanel(combined, false, this.localCpuTrend, Date.now(), false);
-                    const current = root.querySelector('.tgeek-local-cpu');
-                    if (current && current.isConnected) {
-                        current.replaceWith(updated);
-                        this.localCpuNode = updated;
-                    }
-                }).catch(() => { /* retain the last valid CPU and memory readings */ })
-                  .finally(() => { this.localCpuBusy = false; });
-            };
-            poll.add(this.localCpuPoll, 3);
-        }
+        // CPU, memory, temperature and traffic are read together from atomic /tmp snapshots.
+        // The 5-second network poll updates their existing text/progress nodes in place.
         return root;
 
     }

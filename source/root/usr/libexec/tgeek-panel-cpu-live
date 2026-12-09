@@ -1,0 +1,18 @@
+#!/bin/sh
+# Publish an atomic CPU, memory and temperature sample to RAM for read-only LuCI polling.
+set -eu
+dir=/tmp/tgeek-panel/traffic
+mkdir -p "$dir"
+chmod 700 /tmp/tgeek-panel "$dir" 2>/dev/null || true
+mkdir "$dir/cpu.lock" 2>/dev/null || exit 0
+tmp="$dir/cpu.snapshot.$$"
+cleanup() { rm -f "$tmp"; rmdir "$dir/cpu.lock" 2>/dev/null || true; }
+trap cleanup EXIT HUP INT TERM
+if timeout -s TERM 4 /usr/libexec/tgeek-panel-cpu --live > "$tmp" 2>/dev/null &&
+   grep -q '^TGEEK_CPU_COUNT[[:space:]]' "$tmp" &&
+   grep -q '^TGEEK_MEM[[:space:]]' "$tmp"; then
+    read -r sample_uptime _ < /proc/uptime
+    printf 'TGEEK_CPU_SAMPLE\t%s\n' "${sample_uptime:-0}" >> "$tmp"
+    chmod 600 "$tmp"
+    mv -f "$tmp" "$dir/cpu.snapshot"
+fi

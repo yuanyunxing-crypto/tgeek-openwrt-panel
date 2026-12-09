@@ -99,3 +99,6 @@ local enriched=raw..table.concat(lines,'\n')..'\n'
 if not writeAtomic(statePath,table.concat(state,'\n')..'\n') then os.exit(1) end
 if not writeAtomic(snapshot,enriched) then os.exit(1) end
 if not writeAtomic(dir..'/sampled-at',tostring(now)..'\n') then os.exit(1) end
+-- Keep slow device flow accounting isolated from 5s interface/hostapd sampling.
+os.execute('/usr/libexec/tgeek-panel-device-sample </dev/null >/dev/null 2>&1 &')
+os.execute('/usr/libexec/tgeek-panel-cpu-live </dev/null >/dev/null 2>&1 &')

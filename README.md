@@ -1,8 +1,8 @@
-# TGEEK Panel 1.9.66-r16 安装说明
+# TGEEK Panel 1.9.66-r17 安装说明
 
-本版以 1.9.66-r15 为基线：面板只读 `/tmp` 快照，首次读取由路由器端异步启动采样进程；进程每 5 秒更新快照，15 秒无读取后退出。离开面板后前端不再触发采样。瞬时速率超过 12 秒会隐藏，接口和 hostapd 无线设备累计流量在 RAM 最多保留 30 天，重启清零。面板每 15 秒读取全量快照以更新明确标记为估算的 conntrack 设备流量。前端每 5 秒更新既有文本节点，不重建接口卡片或设备面板；终端列表只在设备新增或移除时调整。无线终端只在取得 hostapd/AP MAC 级计数时显示实际值；外接 AP 或有线终端无 MAC 级计数时明确显示暂无设备级速率数据。无需把安装包上传到路由器；下方命令会从 GitHub Release 下载、校验并安装。安装前建议备份 `/etc/config/tgeek-panel`、`/etc/tgeek-panel` 与已有 AP/交换机配置。
+本版基于 1.9.66-r16。接口、hostapd 终端、CPU/内存/温度以及设备流量快照保存在 `/tmp/tgeek-panel/traffic`，页面只读快照，后台约每 5 秒更新；15 秒没有页面读取后采样器退出，重启清空临时数据。CPU 按 1 秒计数差计算，CPU/温度/网络数据只更新现有 DOM 数字、状态和采样时间，不替换面板。conntrack 设备级速率是估算，后台独立单实例扫描，最多运行 8 秒并显示样本年龄；硬件卸载或交换机内转发无法由接口总计数准确拆到单台设备。无需上传安装包，下面命令会从 GitHub 下载、校验并安装。
 
-Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r16>
+Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r17>
 
 ## OpenWrt 24.10（opkg / IPK）
 
@@ -12,8 +12,8 @@ SSH 登录路由器，整段复制执行：
 (
   set -eu
   cd /tmp
-  pkg='luci-app-tgeek-panel_1.9.66-16_all.ipk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r16'
+  pkg='luci-app-tgeek-panel_1.9.66-17_all.ipk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r17'
   if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
     curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
@@ -38,8 +38,8 @@ SSH 登录路由器，整段复制执行：
 (
   set -eu
   cd /tmp
-  pkg='luci-app-tgeek-panel-1.9.66-r16.apk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r16'
+  pkg='luci-app-tgeek-panel-1.9.66-r17.apk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r17'
   if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
     curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
@@ -56,7 +56,7 @@ SSH 登录路由器，整段复制执行：
 )
 ```
 
-校验成功后版本文件应显示 `1.9.66-r16`。首次打开页面先显示快照或快速接口状态；后台完成采集后自动更新。CPU/内存每 3 秒单独采样，温度每 30 秒随快照更新；网卡速率和无线终端计数由后台每 5 秒更新，前端只读快照；前端通过修改既有文字节点显示变化，不重建接口卡片或终端面板；只有终端新增或移除时才重建列表。无线终端只有取得 hostapd/AP 的 MAC 级计数才显示实际速度；conntrack 有样本时明确标“估算”。外接 AP 未提供客户端计数、有线终端未接入交换机 MAC 计数时显示“暂无设备级速率数据”。打开页面不会启动网卡采集。速率值不累计历史，RAM 中的计数重启清零。“手动刷新全量数据”仍运行完整采集。
+校验成功后版本文件应显示 `1.9.66-r17`。CPU、内存、温度和网络数据由后台写入 `/tmp`，前端每 5 秒只读快照并更新原有数字、状态和进度条，不重建面板；终端列表仅在设备新增或移除时调整。CPU 使用 1 秒计数差，缺样时短时保留上次有效值并显示样本时间。接口与 hostapd MAC 计数为实际计数；conntrack 设备速率明确标为估算。没有外接 AP 客户端计数或交换机 MAC 计数时，不能提供设备级实际速率。手动刷新全量数据仍会触发全量采集。
 
 ## 从源码构建
 
