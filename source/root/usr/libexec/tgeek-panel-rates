@@ -21,7 +21,18 @@ if [ "$alive" -eq 0 ] && mkdir "$dir/start.lock" 2>/dev/null; then
 fi
 snapshot=$dir/rates.snapshot
 if [ ! -s "$snapshot" ]; then
+    # Read any CPU, device and temperature snapshots already available while
+    # the first interface sample is being prepared in the background.
     printf 'TGEEK_RATE_CACHE\t0\t-1\n'
+    [ ! -s "$dir/devices.snapshot" ] || cat "$dir/devices.snapshot"
+    uptime_now=$(awk '{print $1; exit}' /proc/uptime)
+    if [ -s "$dir/cpu.snapshot" ]; then
+        cat "$dir/cpu.snapshot"
+        cpu_sample=$(awk -F '\t' '$1=="TGEEK_CPU_SAMPLE" {print $2; exit}' "$dir/cpu.snapshot")
+        cpu_age=$(awk -v n="$uptime_now" -v s="$cpu_sample" 'BEGIN { if (n+0<s+0) print 0; else printf "%.1f",n-s }')
+        printf 'TGEEK_CPU_CACHE\t%s\t%s\n' "${cpu_sample:-0}" "${cpu_age:-999}"
+    fi
+    printf 'TGEEK_RATE_NOW\t%s\n' "${uptime_now:-0}"
     exit 0
 fi
 sampled=$(cat "$dir/sampled-at" 2>/dev/null || echo 0)

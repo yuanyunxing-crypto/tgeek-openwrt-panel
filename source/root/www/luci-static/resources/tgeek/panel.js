@@ -352,12 +352,20 @@ function networkSample(output, previous) {
 }
 
 function mergeFastSample(base, fast) {
-    const replace = ['TGEEK_TIME\t', 'TGEEK_IF\t', 'TGEEK_IF_INFO\t', 'TGEEK_WIFI_', 'TGEEK_TEMP\t',
-        'TGEEK_CPU\t', 'TGEEK_CPU_COUNT\t', 'TGEEK_CPU_MISSING\t', 'TGEEK_CPU_TOPO\t',
-        'TGEEK_CPU_UNAVAILABLE', 'TGEEK_CPU_SAMPLE\t', 'TGEEK_CPU_CACHE\t', 'TGEEK_MEM\t', 'TGEEK_MEM_UNAVAILABLE',
-        'TGEEK_DEVICE_SAMPLE\t', 'TGEEK_DEVICE_STATUS\t', 'TGEEK_DEVICE_BYTES\t', 'TGEEK_DEVICE_UNAVAILABLE'];
-    return String(base || '').split('\n').filter(line => !replace.some(prefix => line.startsWith(prefix)))
-        .concat(String(fast || '').split('\n').filter(Boolean)).join('\n');
+    const groups = [
+        ['TGEEK_TIME\t', 'TGEEK_IF\t', 'TGEEK_IF_INFO\t', 'TGEEK_IF_RATE\t', 'TGEEK_IF_TOTAL\t'],
+        ['TGEEK_WIFI_'],
+        ['TGEEK_TEMP\t'],
+        ['TGEEK_CPU\t', 'TGEEK_CPU_COUNT\t', 'TGEEK_CPU_MISSING\t', 'TGEEK_CPU_TOPO\t',
+            'TGEEK_CPU_UNAVAILABLE', 'TGEEK_CPU_SAMPLE\t', 'TGEEK_CPU_CACHE\t', 'TGEEK_MEM\t', 'TGEEK_MEM_UNAVAILABLE'],
+        ['TGEEK_DEVICE_SAMPLE\t', 'TGEEK_DEVICE_STATUS\t', 'TGEEK_DEVICE_BYTES\t', 'TGEEK_DEVICE_RATE\t', 'TGEEK_DEVICE_UNAVAILABLE']
+    ];
+    const baseLines = String(base || '').split('\n');
+    const fastLines = String(fast || '').split('\n').filter(Boolean);
+    const replace = groups.filter(group => fastLines.some(line => group.some(prefix => line.startsWith(prefix))))
+        .flat();
+    return baseLines.filter(line => !replace.some(prefix => line.startsWith(prefix)))
+        .concat(fastLines).join('\n');
 }
 
 function mergeCpuSample(base, fast) {
@@ -578,6 +586,13 @@ function lanDevices(output, flowState, stale) {
     });
     ranked.sort((a,b) => a.activity === b.activity ? a.mac.localeCompare(b.mac) : (a.activity > b.activity ? -1 : 1));
     return { rows: ranked, ready, elapsed, online: ranked.filter(d => d.status === '在线').length };
+}
+
+function formatUptime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '未提供';
+    const n = Math.floor(seconds);
+    return Math.floor(n / 86400) + ' 天 ' + Math.floor(n % 86400 / 3600) + ' 小时 ' +
+        Math.floor(n % 3600 / 60) + ' 分 ' + (n % 60) + ' 秒';
 }
 
 function formatRate(bytesPerSecond) {
@@ -1009,8 +1024,9 @@ function localCpuPanel(output, stale, state, now, temperatureFresh = true, coreM
     const cpuSampleFresh = cpuSampleAge === null || cpuSampleAge <= 12;
     const readings = parseSensors(output || '');
     const primary = cpuPrimary(readings);
-    const formatPercent = n => Number.isFinite(n) ? n.toFixed(1) + '%' : '不可用';
-    const formatReading = x => x && Number.isFinite(x.value) ? formatTemp(x.value) : '未提供';
+    const hasCpuSnapshot = !!cpuCache;
+    const formatPercent = n => Number.isFinite(n) ? n.toFixed(1) + '%' : (hasCpuSnapshot ? '不可用' : '等待后台采样');
+    const formatReading = x => x && Number.isFinite(x.value) ? formatTemp(x.value) : (hasCpuSnapshot ? '未提供' : '等待后台采样');
     const tempCandidates = new Map();
     for (const sensor of readings.cores) {
         const match = /^Core (\d+)$/.exec(sensor.label);
@@ -1076,13 +1092,16 @@ function localCpuPanel(output, stale, state, now, temperatureFresh = true, coreM
     return E('section', { class: 'tgeek-box tgeek-local-cpu' }, [
         E('div', { class: 'tgeek-pve-heading' }, [
             E('h3', {}, '硬件状态'),
-            E('small', {}, 'OpenWrt 本机 · ' + (stale ? 'CPU/内存采集暂不可用' : 'CPU/内存实时采样') +
-                (temperatureFresh ? ' · 温度已更新' : ' · 温度约每 5 秒后台采集'))
+            E('small', {}, 'OpenWrt 本机 · ' +
+                (hasCpuSnapshot ? '后台 CPU/内存快照' : (stale ? '显示上次有效值，等待后台快照' : '等待后台首个快照')) +
+                (hasCpuSnapshot && temperatureFresh ? ' · 温度样本已更新' : ' · 温度随后台快照更新'))
         ]),
         E('div', { class: 'tgeek-pve-summary tgeek-local-cpu-metrics' }, metricItems.map(([label, value, key]) =>
             compactMetric(label,value,key))),
-        ...(coreRows.length ? [compactFold('cpu-local-cores','核心详情 · '+coreRows.length+' 个测点',[E('div', { class: 'tgeek-pve-cores' }, coreRows)])] :
-            [E('p', { class: 'tgeek-meta' }, 'CPU 各核心使用率暂不可用；请检查 TGEEK_CPU 采集数据。')]),
+        compactFold('cpu-local-cores','核心详情 · '+coreRows.length+' 个测点',[
+            E('div', { class: 'tgeek-pve-cores', 'data-cpu-cores':'1' }, coreRows.length ? coreRows :
+                [E('p', { class: 'tgeek-meta' }, hasCpuSnapshot ? 'CPU 核心数据不可用；请检查后台采样状态。' : '等待后台 CPU 首个快照…')])
+        ]),
         compactFold('cpu-local-trend','CPU 温度趋势',[chart(state.samples)]),
         compactFold('cpu-local-scope','测点与来源说明',[E('small',{},'核心按实际拓扑与线程均值统计，温度仅使用可靠匹配测点；不复制封装温度填充核心。')])
     ]);
@@ -1105,6 +1124,15 @@ function updateLocalCpuPanel(root, output, state, now, temperatureFresh, coreMem
         const nextProgress = metric.querySelector('.tgeek-metric-progress');
         if (progress && nextProgress && text !== '不可用') progress.value = Number(nextProgress.value);
     }
+    const oldCoreBox = current.querySelector('[data-cpu-cores]');
+    const nextCoreBox = next.querySelector('[data-cpu-cores]');
+    const oldKeys = oldCoreBox ? Array.from(oldCoreBox.querySelectorAll('.tgeek-pve-core[data-cpu-key]')).map(row => row.getAttribute('data-cpu-key')) : [];
+    const nextKeys = nextCoreBox ? Array.from(nextCoreBox.querySelectorAll('.tgeek-pve-core[data-cpu-key]')).map(row => row.getAttribute('data-cpu-key')) : [];
+    if (oldCoreBox && nextCoreBox && (oldKeys.length !== nextKeys.length || oldKeys.some((key,index) => key !== nextKeys[index])))
+        oldCoreBox.replaceChildren(...Array.from(nextCoreBox.childNodes));
+    const oldCoreSummary = current.querySelector('details[data-tgeek-fold="cpu-local-cores"] summary');
+    const nextCoreSummary = next.querySelector('details[data-tgeek-fold="cpu-local-cores"] summary');
+    if (oldCoreSummary && nextCoreSummary) oldCoreSummary.textContent = nextCoreSummary.textContent;
     const oldRows = new Map(Array.from(current.querySelectorAll('.tgeek-pve-core[data-cpu-key]'))
         .map(row => [row.getAttribute('data-cpu-key'), row]));
     for (const row of next.querySelectorAll('.tgeek-pve-core[data-cpu-key]')) {
@@ -1318,6 +1346,21 @@ return baseclass.extend({
         }).catch(() => ({ output: this.lastGoodOutput || '', stale: true, error: true }));
     },
 
+    loadInitial() {
+        return Promise.all([
+            this.load(),
+            fs.exec(readRates, []).catch(() => null)
+        ]).then(([result, response]) => {
+            if (!response || response.code !== 0 || !response.stdout) return result;
+            this.rateOutput = response.stdout;
+            this.fastRateOutput = response.stdout;
+            const cache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
+            this.rateSampledAt = cache && Number(cache[1]) > 0 ? Number(cache[1]) * 1000 : null;
+            result.output = mergeFastSample(result.output || '', response.stdout);
+            return result;
+        });
+    },
+
     refreshSnapshot() {
         if (this.snapshotRefreshBusy) return Promise.resolve();
         this.snapshotRefreshBusy = true;
@@ -1365,8 +1408,8 @@ return baseclass.extend({
         const sampled = cache && Number(cache[1]) > 0 ? new Date(Number(cache[1]) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : null;
         const age = cache ? Number(cache[2]) : null;
         const message = this.rateError ? '后台快照读取失败；保留上次数据。' :
-            sampled ? '后台每 5 秒采样 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
-            '等待后台网卡采样器写入首个快照…';
+            sampled ? '后台约每 3 秒采样 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
+            '等待后台接口、CPU 与温度快照…';
         return E('div', {class:'tgeek-rate-controls'}, [
             E('small', {class:'tgeek-rate-status'}, message)
         ]);
@@ -1390,30 +1433,29 @@ return baseclass.extend({
             this.fastRateOutput = response.stdout;
             const cache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
             this.rateSampledAt = cache && Number(cache[1]) > 0 ? Number(cache[1]) * 1000 : null;
+            const rateAge = cache ? Number(cache[2]) : 999;
             const root = this.rootNode;
-            if (!response.stdout.includes('TGEEK_TIME\t')) {
-                this.updateRateControls();
-                const status = root && root.querySelector('.tgeek-snapshot-status');
-                if (status) status.textContent = snapshotStatusText({
-                    sampledAt:this.dataSampledAt, stale:this.dataStale, error:this.dataError
-                });
-                return;
-            }
             const combined = mergeFastSample(this.lastGoodOutput || '', response.stdout);
-            const sampled = networkSample(combined, this.counters);
-            if (!sampled.interfaces.length) throw new Error('没有可读取的接口计数');
-            this.counters = sampled.counters;
-            this.networkData = sampled;
-            this.rateOutput = combined;
-            const net = root && root.querySelector('.tgeek-network-live');
-            if (net) {
-                const status = net.querySelector('.tgeek-snapshot-status');
-                if (status) status.textContent = snapshotStatusText({
-                    sampledAt:this.dataSampledAt, stale:this.dataStale, error:this.dataError
-                });
-                updateNetworkPanel(net, sampled, false);
+            const hasInterfaces = response.stdout.includes('TGEEK_TIME\t') && response.stdout.includes('TGEEK_IF\t');
+            if (hasInterfaces) {
+                const sampled = networkSample(combined, this.counters);
+                if (sampled.interfaces.length) {
+                    this.counters = sampled.counters;
+                    this.networkData = sampled;
+                    this.rateOutput = combined;
+                    const net = root && root.querySelector('.tgeek-network-live');
+                    if (net) {
+                        const status = net.querySelector('.tgeek-snapshot-status');
+                        if (status) status.textContent = snapshotStatusText({
+                            sampledAt:this.dataSampledAt, stale:this.dataStale, error:this.dataError
+                        });
+                        updateNetworkPanel(net, sampled, rateAge > 12);
+                    }
+                }
             }
-            if (root && !updateLanDevicePanel(root, combined, this.flowState, false)) {
+            const hasDeviceSnapshot = response.stdout.includes('TGEEK_DEVICE_SAMPLE\t') ||
+                response.stdout.includes('TGEEK_WIFI_SAMPLE\t');
+            if (root && hasDeviceSnapshot && !updateLanDevicePanel(root, combined, this.flowState, false)) {
                 const lan = root.querySelector('.tgeek-lan-compact');
                 if (lan) lan.replaceWith(devicePanel(combined, this.flowState, false));
             }
@@ -1428,6 +1470,9 @@ return baseclass.extend({
                 const cpuOutput = mergeCpuSample(combined, this.localCpuLive);
                 updateLocalCpuPanel(root, cpuOutput, this.localCpuTrend, Date.now(), temperatureFresh, this.localCpuUsage);
             }
+            const uptimeNode = this.uptimeNode && this.uptimeNode.isConnected ? this.uptimeNode : root && root.querySelector('.tgeek-system-uptime');
+            const nowLine = response.stdout.match(/^TGEEK_RATE_NOW\t(\d+(?:\.\d+)?)$/m);
+            if (uptimeNode && nowLine) uptimeNode.textContent = formatUptime(Number(nowLine[1]));
         }).catch(() => {
             this.rateError = true;
         }).finally(() => {
@@ -1629,7 +1674,7 @@ return baseclass.extend({
             return this.refreshRates();
         };
         this.refreshRates();
-        poll.add(this.ratePoll, 5);
+        poll.add(this.ratePoll, 3);
 
         // This read endpoint starts a bounded server-side refresh only when its
         // 30-second snapshot has expired; rendering never waits for the scan.
@@ -1659,8 +1704,8 @@ return baseclass.extend({
               .finally(() => { this.deviceSnapshotBusy = false; });
         };
         poll.add(this.devicePoll, 15);
-        // CPU, memory, temperature and traffic are read together from atomic /tmp snapshots.
-        // The 5-second network poll updates their existing text/progress nodes in place.
+        // CPU, memory, temperature and traffic are read from atomic /tmp snapshots.
+        // The 3-second poll updates existing text/progress nodes in place.
         return root;
 
     }

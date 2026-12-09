@@ -1,7 +1,6 @@
 'use strict';
 'require view';
 'require fs';
-'require poll';
 'require tgeek.panel as panel';
 'require tgeek.topology as topology';
 
@@ -20,20 +19,46 @@ function uptimeValue(result, fallback) {
     const value = match && match[1].trim() ? Number(match[1]) : fallback;
     return Number.isFinite(value) && value >= 0 ? value : null;
 }
+function diskHardware(data) {
+    const disks = Array.isArray(data.disks) ? data.disks : [];
+    return disks.length ? E('div', {class:'tgeek-disk-inventory'}, disks.map(d =>
+        E('div', {class:'tgeek-disk-item'}, [E('strong', {}, d.model || d.name),
+            E('span', {}, '/dev/' + d.name + ' · ' + capacity(d.bytes)),
+            E('small', {}, d.bus + ' · ' + d.kind)]))) :
+        E('p', {}, '没有可读取的磁盘硬件信息');
+}
+function updateInventory(root, data) {
+    const topology = [data.cores > 0 ? data.cores + ' 核心' : '',
+        data.threads > 0 ? data.threads + ' 逻辑线程' : ''].filter(Boolean).join(' / ') || '未提供';
+    const values = {
+        firmware:data.firmware || '未提供',
+        cpu:data.cpu || '未提供',
+        topology,
+        memory:capacity(data.memory_bytes),
+        environment:data.virtual ? '虚拟机：以下为来宾系统硬件信息' : '本机系统报告',
+        platform:[data.vendor,data.product].filter(Boolean).join(' · ') || '未提供'
+    };
+    for (const [key,value] of Object.entries(values)) {
+        const node = root.querySelector('[data-inventory-field="' + key + '"]');
+        if (node) node.textContent = value;
+    }
+    const disks = root.querySelector('.tgeek-disk-hardware-list');
+    if (disks) disks.replaceChildren(diskHardware(data));
+}
+
 function inventory(data, temperatures, uptimeNode) {
-    const item = (label, value) => E('div', { class: 'tgeek-inventory-item' }, [E('span', {}, label), E('strong', {}, value)]);
+    const item = (label, value, field) => E('div', { class: 'tgeek-inventory-item' }, [E('span', {}, label), E('strong', field ? {'data-inventory-field':field} : {}, value)]);
     const topology = [data.cores > 0 ? data.cores + ' 核心' : '', data.threads > 0 ? data.threads + ' 逻辑线程' : ''].filter(Boolean).join(' / ') || '未提供';
     const disks = Array.isArray(data.disks) ? data.disks : [];
     return E('section', {class:'tgeek-inventory'}, [
         E('div', {class:'tgeek-system-inventory'}, [E('h3', {}, '系统'),E('div',{class:'tgeek-system-fields'},[
-            item('固件版本', data.firmware || '未提供'), item('系统运行时间', uptimeNode),
-            item('处理器', data.cpu || '未提供'), item('拓扑（系统报告）', topology),
-            item('系统识别内存总量', capacity(data.memory_bytes)),
-            item('运行环境', data.virtual ? '虚拟机：以下为来宾系统硬件信息' : '本机系统报告'),
-            (data.vendor || data.product) ? item('平台', [data.vendor, data.product].filter(Boolean).join(' · ')) : null])]),
-        E('div', {}, [E('h3', {}, '固态与磁盘硬件'), disks.length ? E('div', {class:'tgeek-disk-inventory'}, disks.map(d =>
-            E('div', {class:'tgeek-disk-item'}, [E('strong', {}, d.model || d.name),
-                E('span', {}, '/dev/' + d.name + ' · ' + capacity(d.bytes)), E('small', {}, d.bus + ' · ' + d.kind)]))) : E('p', {}, '没有可读取的磁盘硬件信息'), temperatures])
+            item('固件版本', data.firmware || '未提供', 'firmware'), item('系统运行时间', uptimeNode, 'uptime'),
+            item('处理器', data.cpu || '未提供', 'cpu'), item('拓扑（系统报告）', topology, 'topology'),
+            item('系统识别内存总量', capacity(data.memory_bytes), 'memory'),
+            item('运行环境', data.virtual ? '虚拟机：以下为来宾系统硬件信息' : '本机系统报告', 'environment'),
+            item('平台', [data.vendor, data.product].filter(Boolean).join(' · ') || '未提供', 'platform')])]),
+        E('div', {class:'tgeek-storage-column'}, [E('h3', {}, '固态与磁盘硬件'),
+            E('div', {class:'tgeek-disk-hardware-list'}, [diskHardware(data)]), temperatures])
     ]);
 }
 return view.extend({
@@ -41,7 +66,7 @@ return view.extend({
     handleSave: null,
     handleReset: null,
     load: function() {
-        return panel.load().then(result => [result, {}]);
+        return panel.loadInitial().then(result => [result, {}]);
     },
     render: function(data) {
         document.body.classList.add('tgeek-dashboard-page');
@@ -318,31 +343,16 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
             if (!inventoryNode.isConnected || !r || r.code !== 0) return;
             let hardware = {};
             try { hardware = JSON.parse(r.stdout); } catch (_) { return; }
-            inventoryNode.replaceWith(inventory(hardware, temperatures, uptimeNode));
+            const pageScroll = window.scrollY;
+            updateInventory(inventoryNode, hardware);
             panel.updateHardware(hardware);
+            requestAnimationFrame(() => {
+                if (root.isConnected && Math.abs(window.scrollY - pageScroll) > 2)
+                    window.scrollTo(window.scrollX, pageScroll);
+            });
         }).catch(() => {});
-        let busy = false;
-        poll.add(function() {
-            if (busy || document.hidden || !root.isConnected) return Promise.resolve();
-            busy = true;
-            return panel.load().then(result => {
-                const signature = (result.output || '') + '\nstate=' + !!result.stale + '\nerror=' + !!result.error;
-                if (slot.dataset.signature === signature) return;
-                slot.dataset.signature = signature;
-                const oldList=slot.querySelector('.tgeek-lan-list');
-                const listScroll=oldList?oldList.scrollTop:0;
-                const pageScroll=window.scrollY;
-                const child = panel.render(result, panel.hardwareData || data[1], true);
-                slot.replaceChildren(child);
-                const newList=slot.querySelector('.tgeek-lan-list');
-                if(newList)newList.scrollTop=listScroll;
-                if(window.scrollY!==pageScroll)window.scrollTo(window.scrollX,pageScroll);
-                temperatures.replaceChildren(panel.diskDetails(result));
-                const uptime = uptimeValue(result, null);
-                if (uptime !== null) uptimeNode.textContent = formatUptime(uptime) + (result.stale ? '（上次采样）' : '');
-            }).finally(() => {busy = false;});
-        }, 15);
-        slot.dataset.signature = (data[0].output || '') + '\nstate=' + !!data[0].stale + '\nerror=' + !!data[0].error;
+        // Live data is updated by the snapshot reader without re-rendering this view.
+        panel.uptimeNode = uptimeNode;
         return root;
     }
 });
