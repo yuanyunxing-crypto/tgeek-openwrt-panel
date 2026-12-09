@@ -21,7 +21,9 @@ SSH 登录路由器，整段复制执行：
     wget -O "$pkg" "$base/$pkg"
     wget -O SHA256SUMS "$base/SHA256SUMS"
   fi
-  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  grep -F "  $pkg" SHA256SUMS > /tmp/tgeek-panel.sha256
+  test -s /tmp/tgeek-panel.sha256
+  sha256sum -c /tmp/tgeek-panel.sha256
   opkg install "/tmp/$pkg"
   /etc/init.d/rpcd restart
   cat /usr/share/tgeek-panel/version
@@ -45,7 +47,9 @@ SSH 登录路由器，整段复制执行：
     wget -O "$pkg" "$base/$pkg"
     wget -O SHA256SUMS "$base/SHA256SUMS"
   fi
-  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  grep -F "  $pkg" SHA256SUMS > /tmp/tgeek-panel.sha256
+  test -s /tmp/tgeek-panel.sha256
+  sha256sum -c /tmp/tgeek-panel.sha256
   apk add --allow-untrusted "/tmp/$pkg"
   /etc/init.d/rpcd restart
   cat /usr/share/tgeek-panel/version
