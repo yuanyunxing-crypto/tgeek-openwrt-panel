@@ -744,7 +744,7 @@ return baseclass.extend({
   if(this.switchLoading)return;
   this.switchLoading=true;
   try{
-   const config=await L.require('tgeek.switches_1_9_97');
+   const config=await L.require('tgeek.switches_1_9_98');
    if(this.fullscreenShell)this.exitFullscreen();
    await config.open(()=>{this.lastAttempt=0;return this.refresh(true);});
   }catch(e){this.message.textContent='交换机识别设置无法打开 · '+text(e.message);}
@@ -799,7 +799,7 @@ return baseclass.extend({
   if(this.wirelessLoading)return;
   this.wirelessLoading=true;this.wirelessButton.disabled=true;
   try{
-   const wireless=await L.require('tgeek.wireless_1_9_97');
+   const wireless=await L.require('tgeek.wireless_1_9_98');
    if(!wireless||typeof wireless.open!=='function')throw Error('无线模块接口无效');
    if(this.fullscreenShell)this.exitFullscreen();
    await wireless.open(this.data,()=>{this.lastAttempt=0;return this.refresh(true);});

@@ -317,36 +317,18 @@ return baseclass.extend({
         }
         return this.root;
     },
-    async oaf(api,args) {
-        if(this.capabilities && this.capabilities.oaf_legacy===true) {
-            if(api==='dashboard/get_active_users')return {users:[]};
-            const result=await fs.exec('/usr/libexec/tgeek-overview-oaf6',[]);
-            if(!result || result.code!==0)throw new Error('OAF6 read failed');
-            const data=JSON.parse(result.stdout);
-            if(data.status!=='ok'||!Array.isArray(data.list))throw new Error('OAF6 unavailable');
-            return data;
-        }
-        const response=await request.get(L.url('admin/services/oaf/api/'+api),{query:args||{},timeout:6000,cache:false});
-        if(!response.ok) throw new Error('OAF HTTP '+response.status);
-        const data=response.json();
-        if(!data||typeof data!=='object')throw new Error('OAF response');
-        return data;
-    },
     async refresh() {
         if(this.busy)return;
         this.busy=true;
         try {
-            // Start the local Nikki/API probe, capability discovery and OAF HTTP
-            // requests together. OpenWrt 24 may spend several seconds in the two
-            // MosDNS ubus calls; those must not delay the first OAF/Nikki request.
+            // OAF uses its fixed local ubus adapter; no browser request depends
+            // on optional legacy LuCI controller registration.
             const localPromise=Promise.allSettled([
                 fs.exec('/usr/libexec/tgeek-overview-proxy',[]),
                 fs.exec('/usr/libexec/tgeek-overview-status',[])
             ]);
-            const oafPromise=Promise.allSettled([
-                this.oaf('dashboard/get_active_users',{count:64}),
-                this.oaf('app_record/get_active_app_records',{page:1,page_size:64})
-            ]);
+            const oafPromise=fs.exec('/usr/libexec/tgeek-overview-oaf',[])
+                .then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}));
             const localResults=await localPromise;
             const now=Date.now();
             let discovery=null;
@@ -364,8 +346,7 @@ return baseclass.extend({
             this.dnsHistory.push({time:now,qps:this.dns.stale?null:this.dns.qps});
             if(this.dnsHistory.length>40)this.dnsHistory.shift();
 
-            // Update Nikki as soon as its local probe finishes; a slow OAF response
-            // no longer hides valid Mihomo data behind the shared refresh promise.
+            // Render local Nikki results without waiting for the independent OAF ubus read.
             let proxy=null;
             if(localResults[0].status==='fulfilled'&&localResults[0].value&&localResults[0].value.code===0)
                 try{proxy=JSON.parse(localResults[0].value.stdout);}catch(e){}
@@ -391,26 +372,15 @@ return baseclass.extend({
                 (this.dns.stale?' · MosDNS：上次有效数据':'');
             this.draw();
 
-            let oafResults=await oafPromise;
-            // OAF 6.1 exposes appfilter/dev_list instead of the OAF 7 dashboard
-            // controllers. Probe OAF 7 immediately, then use the local reader only
-            // when discovery confirms the legacy API generation.
-            if(discovery&&discovery.oaf_legacy===true&&
-                (oafResults[1].status!=='fulfilled'||!oafResults[1].value||!Array.isArray(oafResults[1].value.list))) {
-                try {
-                    const legacy=await this.oaf('app_record/get_active_app_records',{});
-                    oafResults=[{status:'fulfilled',value:{users:[]}},{status:'fulfilled',value:legacy}];
-                } catch(e) {
-                    oafResults=[{status:'fulfilled',value:{users:[]}},{status:'rejected',reason:e}];
-                }
-            }
-            const users=oafResults[0].status==='fulfilled'&&oafResults[0].value;
-            if(users&&Array.isArray(users.users))this.users=users.users;
-            const oaf=oafResults[1].status==='fulfilled'?oafResults[1].value:null;
-            const oafOk=!!oaf&&Array.isArray(oaf.list);
-            const oafAbsent=(oaf===null&&oafResults[1].status==='fulfilled') ||
-                (discovery&&discovery.oaf===false&&oafResults[1].status==='rejected'&&/OAF HTTP 404/.test(String(oafResults[1].reason)));
-            this.frames.oaf=providerFrame(this.frames.oaf,oafOk?'ok':oafAbsent?'absent':'error',oafOk?oafRows(oaf,this.users):[],Date.now(),oafResults[1].status==='rejected'?String(oafResults[1].reason):'');
+            const oafResult=await oafPromise;
+            let oafData=null;
+            if(oafResult.status==='fulfilled'&&oafResult.value&&oafResult.value.code===0)
+                try{oafData=JSON.parse(oafResult.value.stdout);}catch(e){}
+            const oafOk=!!oafData&&oafData.status==='ok'&&Array.isArray(oafData.list);
+            const oafAbsent=!!discovery&&discovery.oaf===false&&!!oafData&&oafData.status==='unavailable';
+            if(oafOk&&Array.isArray(oafData.users))this.users=oafData.users;
+            this.frames.oaf=providerFrame(this.frames.oaf,oafOk?'ok':oafAbsent?'absent':'error',oafOk?oafRows(oafData,this.users):[],Date.now(),
+                oafData&&!oafOk?oafData.status:oafResult.status==='rejected'?String(oafResult.reason):'');
             saveOafSessionCache(this.frames.oaf,this.users);
             const namesLatest=new Map();
             for(const u of this.users)if(label(u.ip))namesLatest.set(u.ip,label(u.nickname)||label(u.hostname));

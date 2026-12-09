@@ -1,5 +1,7 @@
 # TGEEK Panel 1.9.97 · OpenWrt 24.10 安装说明
 
+> **升级提示：** 1.9.97 在部分 OpenWrt 24 环境中访问 OAF LuCI API 返回 HTTP 404。请改用 [1.9.98 安装包与说明](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.98-Install.md)；1.9.98 改为本机只读 ubus 调用，并兼容 OAF 6。
+
 此版本同时提供 OpenWrt 24.10 的 IPK 和 OpenWrt 25 的 APK，两个包使用相同 1.9.97 源码。请按设备包管理器选择安装包。
 
 ## 本版调整

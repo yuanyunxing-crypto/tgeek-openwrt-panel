@@ -2,8 +2,8 @@
 'require view';
 'require fs';
 'require poll';
-'require tgeek.panel_1_9_97 as panel';
-'require tgeek.topology_1_9_97 as topology';
+'require tgeek.panel_1_9_98 as panel';
+'require tgeek.topology_1_9_98 as topology';
 
 function capacity(bytes) {
     if (!(bytes > 0)) return '未提供';
