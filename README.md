@@ -1,28 +1,101 @@
-# TGEEK Panel 1.9.102
+# TGEEK Panel 1.9.66-r10 热修复安装说明
 
-同一源码版本目标覆盖 OpenWrt 24.10（IPK）和 OpenWrt 25（APK）。GitHub Release 工作流会同时构建并发布两种包。
+本版调整终端在线与历史记录规则：当前 AP/hostapd 关联或本机邻居表近期应答才作为在线证据；DHCP 租约只用于设备识别，FDB/Web MAC 表或旧链路单独出现不再证明在线。租约过期、没有当前在线证据且无静态绑定的终端从活动拓扑移除，并清理因此空掉的自动分组。租约仍有效但没有当前在线证据的设备显示为离线/待在线确认；同端口新设备上线不会让旧设备继续显示在线。静态绑定的保留方式不变。多台终端仅在本轮都有当前在线证据时，才保留并生成共享下游判断。延续 r6 的 Linksys AP 归属、深色主题和低负载采集修复。
 
-主要调整：
-- 首轮流量/设备采集缺报时立即启动后台扫描，页面最多以 1/2/3 秒间隔补读 30 秒；扫描仍使用并发锁与超时限制。
-- PVE 模式读取 OpenWrt 来宾系统自身的 `/proc/meminfo`，不依赖宿主导出器；新版脚本路径独立，日常可保持浏览器缓存开启。
-- 首次采集期间，温度读取命令单独限制 2 秒；无有效快照时采集失败 5 秒后即可重试，避免失败后空等 30 秒。
-- 首屏 pending 检查改为 1、2、3 秒递增，快照生成后立即自动填充温度、WAN 和设备数据；正常快照周期仍为 30 秒。
-- 移除安装时清空全部 LuCI 路由索引缓存的操作，避免升级后触发全量菜单重扫；LuCI 会按菜单和控制器文件变化自行生成新索引。
-- 修复拓扑模块 SyntaxError：仓库中的 1.9.98/1.9.99 版本化脚本实际是 90,058 字节非文本响应；新增独立的 1.9.102 拓扑、交换机和无线脚本，基于正常通用源码构建，并由 CI 执行 JavaScript 语法检查。
 
-- 首屏外壳先显示；数据采集在后台继续，最近 90 秒有效数据在刷新期间保留。
-- LuCI 入口、面板、拓扑、交换机和无线模块统一使用新的 1.9.102 版本化路径，避免继续读取设备上损坏的旧拓扑文件。
-- 网卡计数每 2 秒独立读取，只更新网络区；CPU 使用率保持 15 秒采样，CPU/磁盘温度放入 30 秒快照。
-- Nikki 和 OAF 并行、独立采集，不因一次能力探测误判而停止后续 API 请求。临时失败按 3、6、12 秒递增重试，最长间隔 30 秒。
-- Nikki 错误显示安全的状态类别；不把令牌放入浏览器或日志。接口列表继续从本机网络状态读取。
-- OAF 改为从路由器本机只读调用 `fwx.common` ubus，绕过 1.9.97 在 OpenWrt 24 上遇到的 LuCI API 路由 404；旧版 OAF 自动回退 `appfilter.dev_list`。
-- 安装时恢复原生 LuCI 翻译控制器，避免旧补丁再次触发 `zh-cn` 500。
+## 已安装 1.9.66-r1 的临时恢复方法
 
-| 内容 | 说明 |
-|---|---|
-| OpenWrt 24.10 | [下载 1.9.102 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.102/luci-app-tgeek-panel_1.9.102-1_all.ipk) |
-| OpenWrt 25 | [下载 1.9.102 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.102/luci-app-tgeek-panel-1.9.102-r1.apk) |
-| 安装说明 | [TGEEK-Panel-1.9.102-Install.md](TGEEK-Panel-1.9.102-Install.md) |
-| PVE 安装总览 | [Panel 与 PVE 采集器安装流程](TGEEK-PVE-Install.md) |
-| PVE Exporter | [TGEEK PVE Exporter 1.4.2](TGEEK-PVE-1.4.2-Install.md) |
-| 无线识别 | [无线识别说明](TGEEK-WiFi-Identification-Plan.md) |
+1.9.66-r1 的 RPC 执行权限有误。升级到 r7 前，可用 SSH 登录路由器执行：
+
+```sh
+chmod 755 /usr/libexec/rpcd/tgeek.wireless
+/etc/init.d/rpcd restart
+ubus -S list | grep -F tgeek.wireless
+```
+
+若最后一条命令能看到 `tgeek.wireless`，重新登录或刷新 LuCI 后，无线接入设置入口即可恢复。
+
+## 下载与校验
+
+在 [TGEEK Panel 1.9.66-r10 Release](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r10) 下载对应包和 SHA256SUMS：
+
+- OpenWrt 24.10：`luci-app-tgeek-panel_1.9.66-10_all.ipk`
+- OpenWrt 25.x：`luci-app-tgeek-panel-1.9.66-r10.apk`
+
+## 电脑下载后上传
+
+LuCI 中打开“系统 → 软件包 → 上传软件包”，选择安装包并安装。也可以上传至路由器 `/tmp` 后执行：
+
+```sh
+# OpenWrt 24.10
+opkg install /tmp/luci-app-tgeek-panel_1.9.66-10_all.ipk
+/etc/init.d/rpcd restart
+```
+
+```sh
+# OpenWrt 25.x
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.66-r10.apk
+/etc/init.d/rpcd restart
+```
+
+## 路由器在线下载并校验安装
+
+路由器需能访问 GitHub，并已安装 curl、sha256sum。
+
+### OpenWrt 24.10
+
+```sh
+(
+  set -eu
+  cd /tmp
+  pkg='luci-app-tgeek-panel_1.9.66-10_all.ipk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r10'
+  curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+  curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  opkg install "/tmp/$pkg"
+  /etc/init.d/rpcd restart
+  cat /usr/share/tgeek-panel/version
+)
+```
+
+### OpenWrt 25.x
+
+```sh
+(
+  set -eu
+  cd /tmp
+  pkg='luci-app-tgeek-panel-1.9.66-r10.apk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r10'
+  curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+  curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  apk add --allow-untrusted "/tmp/$pkg"
+  /etc/init.d/rpcd restart
+  cat /usr/share/tgeek-panel/version
+)
+```
+
+## 从源码构建
+
+源码包和构建文件随 Release 一同发布。OpenWrt 24.10 使用 IPK：
+
+```sh
+tar -xzf TGEEK-Panel-1.9.66-r10-Source.tar.gz
+cd source
+sh build-ipk.sh /tmp
+```
+
+OpenWrt 25.x 使用 APK（需 apk-tools v3）：
+
+```sh
+tar -xzf TGEEK-Panel-1.9.66-r10-Source.tar.gz
+cd source
+sh build.sh
+```
+
+生成包名分别为 `luci-app-tgeek-panel_1.9.66-10_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r10.apk`。
+
+## PVE 宿主机数据采集
+
+1.9.66-r10 面板与 PVE 宿主采集器分开安装：先在 OpenWrt 安装本页的 IPK/APK，再在 PVE 宿主机安装 **TGEEK PVE Exporter 1.4.2**。PVE 安装包、SHA-256、首次安装/升级、OpenWrt 地址与 Token 配置、诊断和回滚步骤见[ PVE 安装总览](TGEEK-PVE-Install.md)及[ PVE Exporter 1.4.2 详细说明](TGEEK-PVE-1.4.2-Install.md)。不要在 OpenWrt 虚拟机里运行 PVE 宿主机安装器。
