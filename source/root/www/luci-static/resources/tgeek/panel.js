@@ -1674,12 +1674,17 @@ return baseclass.extend({
                 , '@media(max-width:900px){.tgeek-panel{width:100%;max-width:100%;min-width:0;box-sizing:border-box;container-type:inline-size}.tgeek-panel *{box-sizing:border-box}.tgeek-panel .tgeek-box,.tgeek-panel .tgfm-root,.tgeek-panel .tgfm-chart-card{min-width:0;max-width:100%}.tgeek-panel .tgeek-lan-row{width:calc(100% - 18px)}@container(max-width:900px){.tgeek-panel .tgfm-chart-grid{grid-template-columns:minmax(0,1fr)}.tgeek-panel .tgeek-overview-columns{grid-template-columns:minmax(0,1fr)}.tgeek-panel .tgeek-pve-cores{grid-template-columns:minmax(0,1fr)!important}}@container(max-width:500px){.tgeek-panel .tgfm-rank-row{grid-template-columns:18px minmax(70px,1fr) 65px;gap:5px}.tgeek-panel .tgfm-rank-row .tgfm-rank-plot{display:none}.tgeek-panel .tgfm-donut-wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tgeek-panel .tgeek-lan-row{grid-template-columns:minmax(60px,1fr) 36px minmax(55px,.7fr) minmax(55px,.7fr)!important;gap:4px}.tgeek-panel .tgeek-net-cards{grid-template-columns:minmax(0,1fr)!important}.tgeek-panel .tgeek-pve-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}}}'
             ].join('\n')),
 
+            E('div',{class:'tgeek-snapshot-toolbar',style:'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0'},[
+                snapshotStatus(result),
+                E('button',{class:'cbi-button cbi-button-action tgeek-snapshot-refresh',type:'button',click:()=>{
+                    this.refreshSnapshot();
+                    if(this.pveCpuPoll)this.pveCpuPoll();
+                }},'手动刷新全量数据')
+            ]),
             E('div',{class:'tgeek-overview-columns'},[
                 E('div',{class:'tgeek-overview-column'},[...(usePveCpu ? pveNodes : [localCpuNode]),nicPanel(hardware,network,stale)]),
                 E('div',{class:'tgeek-overview-column'},[
             E('section', { class: 'tgeek-box tgeek-network-live' }, [
-                snapshotStatus(result),
-                E('button', {class:'cbi-button cbi-button-action tgeek-snapshot-refresh', type:'button', click:() => this.refreshSnapshot()}, '手动刷新全量数据'),
                 this.rateControls(),
                 ...(stale ? [E('p', { class: 'tgeek-alert' }, '采集暂不可用；速率暂停，累计值为最近一次有效数据。')] : []),
                 ...networkCards(network, stale, (() => {
@@ -1712,10 +1717,10 @@ return baseclass.extend({
                 this.pveCpuBusy = true;
                 return fs.exec(readPve, []).then(response => {
                     const latest = response && response.code === 0 ? (response.stdout || '') : '';
-                    const line = latest.split('\\n').find(row => row.startsWith('TGEEK_PVE\\t'));
+                    const line = latest.split('\n').find(row => row.startsWith('TGEEK_PVE\t'));
                     if (!line) return;
                     let data;
-                    try { data = JSON.parse(line.slice('TGEEK_PVE\\t'.length)); }
+                    try { data = JSON.parse(line.slice('TGEEK_PVE\t'.length)); }
                     catch (e) { return; }
                     if (!data || typeof data.host !== 'string') return;
                     const updated = pvePanel(latest, this.pveTrend, Date.now());
