@@ -11,7 +11,6 @@
 
 const readSensors = '/usr/libexec/tgeek-panel-snapshot';
 const readRates = '/usr/libexec/tgeek-panel-rates';
-const updateRates = '/usr/libexec/tgeek-panel-rates-update';
 const readCpu = '/usr/libexec/tgeek-panel-cpu';
 const readPve = '/usr/libexec/tgeek-panel-pve';
 
@@ -1124,19 +1123,16 @@ return baseclass.extend({
         if (controls && controls.isConnected) controls.replaceWith(this.rateControls());
     },
 
-    refreshRates(collect) {
+    refreshRates() {
         if (this.rateBusy) return Promise.resolve();
         this.rateBusy = true;
         this.rateError = false;
         this.updateRateControls();
-        const collection = collect ? fs.exec(updateRates, []) : Promise.resolve({code:0});
-        return collection.then(result => {
-            if (collect && (!result || result.code !== 0)) throw new Error('后台采样失败');
-            return fs.exec(readRates, []);
-        }).then(response => {
+        return fs.exec(readRates, []).then(response => {
             if (!response || response.code !== 0 || !response.stdout)
                 throw new Error('后台快照读取失败');
             this.rateOutput = response.stdout;
+            this.fastRateOutput = response.stdout;
             const emptyCache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
             if (!response.stdout.includes('TGEEK_TIME\t')) {
                 this.rateSampledAt = emptyCache && Number(emptyCache[1]) > 0 ? Number(emptyCache[1]) * 1000 : null;
@@ -1189,6 +1185,7 @@ return baseclass.extend({
     render(result, hardware, hardwareOnly) {
         if (this.ratePoll) { poll.remove(this.ratePoll); this.ratePoll = null; }
         if (this.localCpuPoll) { poll.remove(this.localCpuPoll); this.localCpuPoll = null; }
+        if (this.devicePoll) { poll.remove(this.devicePoll); this.devicePoll = null; }
         this.hardwareData = hardware || {};
         const stale = !!(result && result.stale);
         this.dataStale = stale;
@@ -1260,11 +1257,6 @@ return baseclass.extend({
             };
             poll.add(this.pveCpuPoll, 60);
         }
-        // Read the RAM snapshot on entry, then sample only while this page is active.
-        this.ratePoll = () => this.refreshRates(true);
-        this.refreshRates(false);
-        poll.add(this.ratePoll, 5);
-
         // Local CPU and temperature data ride the 30-second cached full snapshot;
         // do not start a second CPU-only sampler for the same sensors.
 
@@ -1357,6 +1349,45 @@ return baseclass.extend({
         ]);
 
         this.rootNode = root;
+        this.ratePoll = () => {
+            if (!root.isConnected) {
+                poll.remove(this.ratePoll);
+                this.ratePoll = null;
+                return Promise.resolve();
+            }
+            if (document.hidden) return Promise.resolve();
+            return this.refreshRates();
+        };
+        this.refreshRates();
+        poll.add(this.ratePoll, 5);
+
+        // This read endpoint starts a bounded server-side refresh only when its
+        // 30-second snapshot has expired; rendering never waits for the scan.
+        this.devicePoll = () => {
+            if (!root.isConnected) {
+                poll.remove(this.devicePoll);
+                this.devicePoll = null;
+                return Promise.resolve();
+            }
+            if (document.hidden || this.deviceSnapshotBusy) return Promise.resolve();
+            this.deviceSnapshotBusy = true;
+            return this.load().then(result => {
+                const sampledAt = Number(result && result.sampledAt) || 0;
+                if (!sampledAt || sampledAt <= (Number(this.dataSampledAt) || 0)) return;
+                this.lastGoodOutput = result.output || this.lastGoodOutput;
+                this.dataSampledAt = sampledAt;
+                this.dataStale = !!result.stale;
+                this.dataError = !!result.error;
+                const status = root.querySelector('.tgeek-snapshot-status');
+                if (status) status.replaceWith(snapshotStatus(result));
+                const lan = root.querySelector('.tgeek-lan-compact');
+                if (lan) lan.replaceWith(devicePanel(
+                    mergeFastSample(this.lastGoodOutput || '', this.fastRateOutput || ''),
+                    this.flowState, !!result.stale));
+            }).catch(() => { /* retain the last valid device counters */ })
+              .finally(() => { this.deviceSnapshotBusy = false; });
+        };
+        poll.add(this.devicePoll, 15);
         if (!usePveCpu) {
             this.localCpuPoll = () => {
                 if (!root.isConnected) { poll.remove(this.localCpuPoll); this.localCpuPoll = null; return Promise.resolve(); }

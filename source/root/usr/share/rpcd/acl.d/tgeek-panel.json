@@ -41,9 +41,6 @@
         ],
         "/usr/libexec/tgeek-panel-internet": [
           "exec"
-        ],
-        "/usr/libexec/tgeek-panel-rates-update": [
-          "exec"
         ]
       }
     }

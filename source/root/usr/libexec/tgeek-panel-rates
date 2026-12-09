@@ -1,7 +1,25 @@
 #!/bin/sh
-# Return a RAM snapshot only; never launch a collector from a read request.
+# Return a RAM snapshot only. A page read starts a detached backend worker;
+# collection runs outside rpcd and stops automatically after 15s without reads.
 set -eu
 dir=/tmp/tgeek-panel/traffic
+mkdir -p "$dir"
+chmod 700 /tmp/tgeek-panel "$dir" 2>/dev/null || true
+date +%s > "$dir/reader-at.tmp"
+mv -f "$dir/reader-at.tmp" "$dir/reader-at"
+pidfile=$dir/worker.pid
+pid=$(cat "$pidfile" 2>/dev/null || echo 0)
+alive=0
+case "$pid" in *[!0-9]*|'') pid=0;; esac
+[ "$pid" -gt 1 ] && kill -0 "$pid" 2>/dev/null && alive=1
+if [ "$alive" -eq 0 ] && mkdir "$dir/start.lock" 2>/dev/null; then
+    pid=$(cat "$pidfile" 2>/dev/null || echo 0)
+    case "$pid" in *[!0-9]*|'') pid=0;; esac
+    if [ "$pid" -le 1 ] || ! kill -0 "$pid" 2>/dev/null; then
+        /usr/libexec/tgeek-panel-trafficd </dev/null >/dev/null 2>&1 &
+    fi
+    rmdir "$dir/start.lock" 2>/dev/null || true
+fi
 snapshot=$dir/rates.snapshot
 if [ ! -s "$snapshot" ]; then
     printf 'TGEEK_RATE_CACHE\t0\t-1\n'
@@ -13,7 +31,7 @@ now=$(date +%s)
 age=$((now - sampled))
 [ "$age" -ge 0 ] || age=0
 if [ "$age" -gt 12 ]; then
-    cleaned="$dir/rates.snapshot.$"
+    cleaned="$dir/rates.snapshot.$$"
     awk -F '\t' '$1 != "TGEEK_IF_RATE" && $1 != "TGEEK_WIFI_RATE" { print }' "$snapshot" > "$cleaned"
     chmod 600 "$cleaned"
     mv -f "$cleaned" "$snapshot"

@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r14
+name: Build and publish TGEEK Panel 1.9.66-r15
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
         run: |
           for f in source/root/www/luci-static/resources/view/tgeek/dashboard.js source/root/www/luci-static/resources/tgeek/panel.js source/root/www/luci-static/resources/tgeek/topology.js source/root/www/luci-static/resources/tgeek/overview.js; do node --check "$f"; done
           sh -n source/build-ipk.sh source/build.sh source/install.sh
-          sh -n source/scripts/ipkg-build source/scripts/post-install source/scripts/post-deinstall source/root/usr/libexec/tgeek-panel-cpu source/root/usr/libexec/tgeek-panel-rates
+          sh -n source/scripts/ipkg-build source/scripts/post-install source/scripts/post-deinstall source/root/usr/libexec/tgeek-panel-cpu source/root/usr/libexec/tgeek-panel-rates source/root/usr/libexec/tgeek-panel-trafficd
       - name: Build and inspect OpenWrt 24 and 25 packages
         run: |
           mkdir -p dist
@@ -32,7 +32,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-14_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-15_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -43,41 +43,41 @@ jobs:
             tar -xOf "$ipk" ./control.tar.gz | gzip -t
             tar -xOf "$ipk" ./data.tar.gz > /tmp/tgeek-panel-data.tar.gz
             tar -tzf /tmp/tgeek-panel-data.tar.gz >/dev/null
-            for f in ./usr/libexec/tgeek-panel-rates-sample ./usr/libexec/tgeek-panel-rates-update ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-snapshot ./usr/libexec/tgeek-panel-rates ./usr/libexec/tgeek-panel-cpu ./usr/libexec/tgeek-overview-oaf6 ./usr/libexec/tgeek-overview-status; do
+            for f in ./usr/libexec/tgeek-panel-rates-sample ./usr/libexec/tgeek-panel-rates-update ./usr/libexec/tgeek-panel-trafficd ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-snapshot ./usr/libexec/tgeek-panel-rates ./usr/libexec/tgeek-panel-cpu ./usr/libexec/tgeek-overview-oaf6 ./usr/libexec/tgeek-overview-status; do
               entry=$(tar -tvzf /tmp/tgeek-panel-data.tar.gz "$f")
               case "$entry" in -rwxr-xr-x*) ;; *) echo "Missing executable mode on $f"; exit 1 ;; esac
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r14.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r14.apk
+            cp luci-app-tgeek-panel-1.9.66-r15.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r15.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r14-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r14-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r15-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r15-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-14_all.ipk luci-app-tgeek-panel-1.9.66-r14.apk TGEEK-Panel-1.9.66-r14-Source.tar.gz TGEEK-Panel-1.9.66-r14-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-15_all.ipk luci-app-tgeek-panel-1.9.66-r15.apk TGEEK-Panel-1.9.66-r15-Source.tar.gz TGEEK-Panel-1.9.66-r15-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r14
+          tag=v1.9.66-r15
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-14_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r14.apk \
-              dist/TGEEK-Panel-1.9.66-r14-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r14-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-15_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r15.apk \
+              dist/TGEEK-Panel-1.9.66-r15-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r15-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r14" \
-              --notes "Based on 1.9.66-r13: read the volatile /tmp snapshot on entry, sample every 5 seconds only while the panel is open, retain interface and hostapd cumulative byte totals in RAM for up to 30 days, hide stale rates after 12 seconds, and reset RAM totals on reboot. IPK/APK and source are built and inspected by this workflow." \
-              dist/luci-app-tgeek-panel_1.9.66-14_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r14.apk \
-              dist/TGEEK-Panel-1.9.66-r14-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r14-Install.md \
+              --title "TGEEK Panel 1.9.66-r15" \
+              --notes "Based on 1.9.66-r14: serve only RAM snapshots to LuCI, lazily start a detached backend sampler on first read, stop it after 15 seconds without panel reads, and update interface/hostapd rates every 5 seconds. Read full snapshots every 15 seconds to refresh clearly labeled conntrack estimates; keep RAM totals for up to 30 days and clear them on reboot. IPK/APK and source are built and inspected by this workflow." \
+              dist/luci-app-tgeek-panel_1.9.66-15_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r15.apk \
+              dist/TGEEK-Panel-1.9.66-r15-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r15-Install.md \
               dist/SHA256SUMS
           fi
