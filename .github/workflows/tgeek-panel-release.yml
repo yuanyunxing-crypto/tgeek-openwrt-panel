@@ -32,14 +32,14 @@ jobs:
             sh build-ipk.sh /work/dist
             ipk=/work/dist/luci-app-tgeek-panel_1.9.66-11_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
-            members=$(ar t "$ipk")
-            printf "%s\n" "$members" | grep -Fx debian-binary
-            printf "%s\n" "$members" | grep -Fx data.tar.gz
-            printf "%s\n" "$members" | grep -Fx control.tar.gz
-            test "$(ar p "$ipk" debian-binary)" = 2.0
-            ar p "$ipk" data.tar.gz | gzip -t
-            ar p "$ipk" control.tar.gz | gzip -t
-            ar p "$ipk" data.tar.gz > /tmp/tgeek-panel-data.tar.gz
+            gzip -t "$ipk"
+            tar -tzf "$ipk" | grep -Fx ./debian-binary
+            tar -tzf "$ipk" | grep -Fx ./data.tar.gz
+            tar -tzf "$ipk" | grep -Fx ./control.tar.gz
+            test "$(tar -xOf "$ipk" ./debian-binary)" = 2.0
+            tar -xOf "$ipk" ./data.tar.gz | gzip -t
+            tar -xOf "$ipk" ./control.tar.gz | gzip -t
+            tar -xOf "$ipk" ./data.tar.gz > /tmp/tgeek-panel-data.tar.gz
             tar -tzf /tmp/tgeek-panel-data.tar.gz >/dev/null
             for f in ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-snapshot ./usr/libexec/tgeek-panel-rates ./usr/libexec/tgeek-overview-oaf6 ./usr/libexec/tgeek-overview-status; do
               entry=$(tar -tvzf /tmp/tgeek-panel-data.tar.gz "$f")

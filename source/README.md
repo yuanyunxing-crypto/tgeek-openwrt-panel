@@ -12,7 +12,7 @@
 - Wi-Fi 接入介质、AP/Mesh 父级和 AP 上联端口分别记录；只有唯一当前关联才绑定 AP，缺少端口证据时显示“AP 已确认，上联端口待定位”。
 - OAF 旧接口通过 `ubus -v list appfilter` 的实际方法表判断，并兼容多种设备列表字段。OAF 异步更新，不阻塞接口流量、Nikki 与 MosDNS 模块。
 - 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r11`。
-- IPK 构建输出使用标准 `ar` 容器封装 `debian-binary`、`data.tar.gz` 与 `control.tar.gz`，避免旧式外层 gzip tar 被 opkg 判为 malformed。
+- IPK 构建输出使用 OpenWrt `opkg` 兼容的 gzip 压缩 tar 外层，包含 `debian-binary`、`data.tar.gz` 与 `control.tar.gz`；Release 工作流会检查容器和内部归档。
 
 ## 设备验证范围
 

@@ -1,8 +1,60 @@
 # TGEEK Panel 1.9.66-r11 安装说明
 
-本版以 1.9.66-r10 为基线修复首屏等待、重复全量采集、快照状态、设备速率口径、无线父级和 OAF 6.17 接口兼容问题。安装前建议备份 `/etc/config/tgeek-panel`、`/etc/tgeek-panel` 与已有 AP/交换机配置。
+本版以 1.9.66-r10 为基线修复首屏等待、重复全量采集、快照状态、设备速率口径、无线父级和 OAF 6.17 接口兼容问题。无需把安装包上传到路由器；下方命令会从 GitHub Release 下载、校验并安装。安装前建议备份 `/etc/config/tgeek-panel`、`/etc/tgeek-panel` 与已有 AP/交换机配置。
 
-## 构建
+Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r11>
+
+## OpenWrt 24.10（opkg / IPK）
+
+SSH 登录路由器，整段复制执行：
+
+```sh
+(
+  set -eu
+  cd /tmp
+  pkg='luci-app-tgeek-panel_1.9.66-11_all.ipk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r11'
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+    curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+  else
+    wget -O "$pkg" "$base/$pkg"
+    wget -O SHA256SUMS "$base/SHA256SUMS"
+  fi
+  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  opkg install "/tmp/$pkg"
+  /etc/init.d/rpcd restart
+  cat /usr/share/tgeek-panel/version
+)
+```
+
+## OpenWrt 25.x（apk / APK）
+
+SSH 登录路由器，整段复制执行：
+
+```sh
+(
+  set -eu
+  cd /tmp
+  pkg='luci-app-tgeek-panel-1.9.66-r11.apk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r11'
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+    curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+  else
+    wget -O "$pkg" "$base/$pkg"
+    wget -O SHA256SUMS "$base/SHA256SUMS"
+  fi
+  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+  apk add --allow-untrusted "/tmp/$pkg"
+  /etc/init.d/rpcd restart
+  cat /usr/share/tgeek-panel/version
+)
+```
+
+校验成功后版本文件应显示 `1.9.66-r11`。首次打开页面先显示快照或快速接口状态；后台完成采集后自动更新。也可在面板中点“手动刷新全量数据”。
+
+## 从源码构建
 
 在源码目录执行：
 
@@ -14,34 +66,7 @@ sh build-ipk.sh /tmp
 sh build.sh
 ```
 
-生成文件：
-
-- 24.10：`/tmp/luci-app-tgeek-panel_1.9.66-11_all.ipk`
-- 25.x：源码目录下 `luci-app-tgeek-panel-1.9.66-r11.apk`
-
-24.10 的 IPK 使用标准 `ar` 容器格式。若目标路由器或构建环境没有 GNU `ar`，请在 OpenWrt SDK／Linux 构建环境生成，避免产出 opkg 无法识别的包。
-
-## 安装 OpenWrt 24.10
-
-将 IPK 上传到路由器 `/tmp` 后执行：
-
-```sh
-opkg install /tmp/luci-app-tgeek-panel_1.9.66-11_all.ipk
-/etc/init.d/rpcd restart
-cat /usr/share/tgeek-panel/version
-```
-
-## 安装 OpenWrt 25.x
-
-将 APK 上传到路由器 `/tmp` 后执行：
-
-```sh
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.66-r11.apk
-/etc/init.d/rpcd restart
-cat /usr/share/tgeek-panel/version
-```
-
-版本文件应显示 `1.9.66-r11`。首次打开页面先显示快照或快速接口状态；后台完成采集后自动更新。也可在面板中点“手动刷新全量数据”。
+OpenWrt 24.10 的 IPK 外层是 OpenWrt `opkg` 使用的 gzip 压缩 tar，包含 `debian-binary`、`data.tar.gz` 和 `control.tar.gz`。不要用 Debian `ar` 容器替代此格式。
 
 ## 现场核验
 
