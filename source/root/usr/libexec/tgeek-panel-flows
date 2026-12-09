@@ -136,10 +136,18 @@ now=$(date +%s 2>/dev/null) || exit 0
 if [ -d "$request_lock" ]; then
     started=
     [ -r "$request_lock/time" ] && read -r started < "$request_lock/time"
-    case "$started" in ''|*[!0-9]*) ;; *)
-        [ "$now" -ge "$started" ] || started=$now
-        if [ $((now - started)) -gt 20 ]; then rm -rf "$request_lock"; fi
-        ;;
+    case "$started" in
+        ''|*[!0-9]*)
+            # Reclaim a crash-left directory even if it was interrupted before
+            # writing its timestamp. Normal scans remain governed by scan timeout.
+            lock_at=$(stat -c %Y "$request_lock" 2>/dev/null) || lock_at=$now
+            case "$lock_at" in ''|*[!0-9]*) lock_at=$now ;; esac
+            [ "$now" -ge "$lock_at" ] && [ $((now-lock_at)) -gt 20 ] && rm -rf "$request_lock"
+            ;;
+        *)
+            [ "$now" -ge "$started" ] || started=$now
+            if [ $((now - started)) -gt 20 ]; then rm -rf "$request_lock"; fi
+            ;;
     esac
 fi
 last=0

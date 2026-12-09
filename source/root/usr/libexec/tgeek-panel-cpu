@@ -1,7 +1,79 @@
 #!/bin/sh
 # TGEEK Panel V1.3.7 RC3: independent CPU sampler, no external packages.
 # Output is tab-separated. Never guess per-core temperature or package identity.
-[ "$#" -eq 0 ] || exit 2
+cpu_cache=/var/run/tgeek-panel-cpu
+cpu_snapshot=$cpu_cache/snapshot
+cpu_sampled=$cpu_cache/sampled-at
+cpu_lock=$cpu_cache/.sampling
+
+case "${1:-}" in
+    --sample)
+        [ "$#" -eq 1 ] || exit 2
+        ;;
+    "")
+        [ "$#" -eq 0 ] || exit 2
+        export LC_ALL=C
+        export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+        umask 077
+        mkdir -p "$cpu_cache" || { printf 'TGEEK_CPU_UNAVAILABLE\nTGEEK_MEM_UNAVAILABLE\n'; exit 0; }
+        now=$(date +%s 2>/dev/null) || now=0
+        case "$now" in ''|*[!0-9]*) now=0 ;; esac
+
+        # Recover a sampler left behind by a crash, including a lock whose
+        # timestamp file was never written. The collector itself is hard-limited below.
+        if [ -d "$cpu_lock" ]; then
+            lock_at=
+            if [ -r "$cpu_lock/time" ]; then read -r lock_at < "$cpu_lock/time"; fi
+            case "$lock_at" in
+                ''|*[!0-9]*)
+                    lock_at=$(stat -c %Y "$cpu_lock" 2>/dev/null) || lock_at=$now
+                    case "$lock_at" in ''|*[!0-9]*) lock_at=$now ;; esac
+                    [ "$now" -ge "$lock_at" ] && [ $((now-lock_at)) -gt 15 ] && rm -rf "$cpu_lock"
+                    ;;
+                *)
+                    [ "$now" -ge "$lock_at" ] && [ $((now-lock_at)) -gt 15 ] && rm -rf "$cpu_lock"
+                    ;;
+            esac
+        fi
+
+        last=0
+        [ -r "$cpu_sampled" ] && read -r last < "$cpu_sampled"
+        case "$last" in ''|*[!0-9]*) last=0 ;; esac
+        if [ "$now" -ge "$last" ] && [ $((now-last)) -lt 10 ] && [ -s "$cpu_snapshot" ]; then
+            cat "$cpu_snapshot"
+            exit 0
+        fi
+
+        if mkdir "$cpu_lock" 2>/dev/null; then
+            printf '%s\n' "$now" > "$cpu_lock/time"
+            tmp=$cpu_cache/.snapshot.$$
+            (
+                if timeout -s TERM 8 "$0" --sample > "$tmp" 2>/dev/null &&
+                    grep -q '^TGEEK_CPU_COUNT[[:space:]]' "$tmp" &&
+                    [ "$(wc -c < "$tmp")" -le 65536 ]; then
+                    mv -f "$tmp" "$cpu_snapshot" || rm -f "$tmp"
+                    printf '%s\n' "$(date +%s 2>/dev/null || echo 0)" > "$cpu_cache/.sampled.$$.tmp" &&
+                        mv -f "$cpu_cache/.sampled.$$.tmp" "$cpu_sampled"
+                else
+                    rm -f "$tmp"
+                fi
+                rm -f "$cpu_cache/.sampled.$$.tmp"
+                rm -rf "$cpu_lock"
+            ) </dev/null >/dev/null 2>&1 &
+        fi
+
+        if [ -s "$cpu_snapshot" ]; then
+            cat "$cpu_snapshot"
+        else
+            printf 'TGEEK_CPU_PENDING\nTGEEK_CPU_UNAVAILABLE\nTGEEK_MEM_UNAVAILABLE\n'
+        fi
+        exit 0
+        ;;
+    *)
+        exit 2
+        ;;
+esac
+shift
 export LC_ALL=C
 # Collect all present logical CPU IDs, independently of the short sampling window.
 # This prevents disappearing rows when one /proc/stat delta is too small.

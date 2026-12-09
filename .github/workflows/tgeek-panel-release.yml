@@ -1,8 +1,8 @@
-name: Build and publish TGEEK Panel 1.9.92
+name: Build and publish TGEEK Panel 1.9.93
 
 on:
   push:
-    branches: [main, codex/panel-sampler-1.9.92]
+    branches: [main, codex/panel-sampler-1.9.93]
     paths:
       - 'source/**'
       - 'README.md'
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.92-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.93-1_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -35,29 +35,29 @@ jobs:
             tar -xOf "$ipk" ./data.tar.gz | gzip -t
             data=/tmp/tgeek-panel-data.tar.gz
             tar -xOf "$ipk" ./data.tar.gz > "$data"
-            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect ./usr/libexec/tgeek-panel-flows ./usr/libexec/tgeek-panel-sensors ./usr/libexec/rpcd/tgeek.wireless; do
+            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect ./usr/libexec/tgeek-panel-flows ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-cpu ./usr/libexec/rpcd/tgeek.wireless; do
               entry=$(tar -tvzf "$data" "$f")
               case "$entry" in -rwxr-xr-x*) ;; *) echo "Missing executable mode on $f"; exit 1 ;; esac
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.92-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.93-r1.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.92-Source.tar.gz source
-          cp TGEEK-Panel-1.9.92-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.93-Source.tar.gz source
+          cp TGEEK-Panel-1.9.93-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.92-1_all.ipk luci-app-tgeek-panel-1.9.92-r1.apk TGEEK-Panel-1.9.92-Source.tar.gz TGEEK-Panel-1.9.92-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.93-1_all.ipk luci-app-tgeek-panel-1.9.93-r1.apk TGEEK-Panel-1.9.93-Source.tar.gz TGEEK-Panel-1.9.93-Install.md > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.9.92 \
+          gh release create v1.9.93 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.92" \
-            --notes "基于 1.9.89：面板页面内采集任务增加并发上限与错峰启动，减少连续刷新时的瞬时负担。OAF 数据逻辑、LuCI 原版菜单/全局翻译接口及其他插件均未修改。面板中文文案仍随面板资源提供；LuCI 全局 zh-cn 翻译接口不在本版修改范围。局域网终端 conntrack 流量仍是运行期间的可观测估算，短连接、硬件卸载和重启可能影响完整性。" \
-            dist/luci-app-tgeek-panel_1.9.92-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.92-r1.apk \
-            dist/TGEEK-Panel-1.9.92-Source.tar.gz \
+            --title "TGEEK Panel 1.9.93" \
+            --notes "基于 1.9.92：为 Panel CPU 采集增加跨刷新短期缓存与单实例后台采样，完善传感器/流量锁的异常回收，降低高频刷新时重复采集造成的负载。OAF API/数据逻辑、LuCI 系统菜单和全局翻译接口均未修改。" \
+            dist/luci-app-tgeek-panel_1.9.93-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.93-r1.apk \
+            dist/TGEEK-Panel-1.9.93-Source.tar.gz \
             dist/SHA256SUMS

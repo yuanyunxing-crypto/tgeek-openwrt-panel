@@ -1,14 +1,14 @@
 #!/bin/sh
-# Install TGEEK Panel 1.9.92.
+# Install TGEEK Panel 1.9.93.
 set -eu
 [ "$(id -u)" = 0 ] || { echo '请使用 root 执行'; exit 1; }
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if command -v apk >/dev/null 2>&1; then
-    PKG=$HERE/luci-app-tgeek-panel-1.9.92-r1.apk
+    PKG=$HERE/luci-app-tgeek-panel-1.9.93-r1.apk
     [ -s "$PKG" ] || { echo '同目录缺少 APK'; exit 1; }
     apk add --allow-untrusted "$PKG"
 elif command -v opkg >/dev/null 2>&1; then
-    PKG=$HERE/luci-app-tgeek-panel_1.9.92-1_all.ipk
+    PKG=$HERE/luci-app-tgeek-panel_1.9.93-1_all.ipk
     [ -s "$PKG" ] || { echo '同目录缺少 IPK'; exit 1; }
     opkg install "$PKG"
 else

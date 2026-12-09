@@ -40,10 +40,19 @@ case "${1:-}" in
         read -r now _ < /proc/uptime || exit 1
 
         # Reclaim only a collector lock that has exceeded the hard runtime.
-        if [ -d "$sensor_lock" ] && [ -r "$sensor_lock/time" ]; then
-            read -r started < "$sensor_lock/time"
+        if [ -d "$sensor_lock" ]; then
+            started=
+            if [ -r "$sensor_lock/time" ]; then read -r started < "$sensor_lock/time"; fi
             case "$started" in
-                ''|*[!0-9.]* ) ;;
+                ''|*[!0-9.]* )
+                    # A killed request may leave an empty lock directory. Use its
+                    # wall-clock mtime only for this damaged-lock fallback.
+                    lock_at=$(stat -c %Y "$sensor_lock" 2>/dev/null) || lock_at=
+                    wall_now=$(date +%s 2>/dev/null) || wall_now=
+                    case "$lock_at:$wall_now" in *[!0-9:]*|:*|*:) ;;
+                        *) [ "$wall_now" -ge "$lock_at" ] && [ $((wall_now-lock_at)) -gt 60 ] && rm -rf "$sensor_lock" ;;
+                    esac
+                    ;;
                 *) if awk -v n="$now" -v s="$started" 'BEGIN { exit !(n>=s && n-s>45) }'; then rm -rf "$sensor_lock"; fi ;;
             esac
         fi
