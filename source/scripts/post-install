@@ -9,7 +9,7 @@ if [ -x /usr/libexec/tgeek-panel-translation-optimize ]; then
         echo 'Could not safely restore LuCI translation handler; existing controller left untouched.'
     fi
 fi
-echo 'TGEEK Panel 1.9.100 installed.'
+echo 'TGEEK Panel 1.9.101 installed.'
 echo 'Automatic topology is integrated into the main panel; optional SNMP targets stay local.'
 echo 'Open Wireless identification in the topology card to connect a local Mesh/AC read-only source.'
 echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.'
