@@ -1,8 +1,8 @@
-# TGEEK Panel 1.9.66-r12 安装说明
+# TGEEK Panel 1.9.66-r13 安装说明
 
-本版以 1.9.66-r11（基于 r10 修复）为基础增加诊断采集节奏：本机 CPU/内存每 3 秒轻量更新、温度每 30 秒更新、网卡与无线计数改为手动采集，并修复 OAF 控制器 404 后重复请求问题。无需把安装包上传到路由器；下方命令会从 GitHub Release 下载、校验并安装。安装前建议备份 `/etc/config/tgeek-panel`、`/etc/tgeek-panel` 与已有 AP/交换机配置。
+本版以 1.9.66-r12 为基线，把网卡及 hostapd 终端计数改为后台每 5 秒采集并写入 `/tmp/tgeek-panel/traffic`；前端只读最新快照，不会在页面请求时启动网卡采集。快照只保留当前样本，设备累计流量使用可取得的计数，重启清零。无需把安装包上传到路由器；下方命令会从 GitHub Release 下载、校验并安装。安装前建议备份 `/etc/config/tgeek-panel`、`/etc/tgeek-panel` 与已有 AP/交换机配置。
 
-Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r12>
+Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r13>
 
 ## OpenWrt 24.10（opkg / IPK）
 
@@ -12,8 +12,8 @@ SSH 登录路由器，整段复制执行：
 (
   set -eu
   cd /tmp
-  pkg='luci-app-tgeek-panel_1.9.66-12_all.ipk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r12'
+  pkg='luci-app-tgeek-panel_1.9.66-13_all.ipk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r13'
   if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
     curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
@@ -38,8 +38,8 @@ SSH 登录路由器，整段复制执行：
 (
   set -eu
   cd /tmp
-  pkg='luci-app-tgeek-panel-1.9.66-r12.apk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r12'
+  pkg='luci-app-tgeek-panel-1.9.66-r13.apk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r13'
   if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
     curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
@@ -56,7 +56,7 @@ SSH 登录路由器，整段复制执行：
 )
 ```
 
-校验成功后版本文件应显示 `1.9.66-r12`。首次打开页面先显示快照或快速接口状态；后台完成采集后自动更新。CPU/内存每 3 秒单独采样，温度每 30 秒随快照更新；网卡数据需点“手动采集网卡数据”。“手动刷新全量数据”仍运行完整采集。
+校验成功后版本文件应显示 `1.9.66-r13`。首次打开页面先显示快照或快速接口状态；后台完成采集后自动更新。CPU/内存每 3 秒单独采样，温度每 30 秒随快照更新；网卡速率和无线终端计数由后台每 5 秒更新，前端只读快照；打开页面不会启动网卡采集。速率值不累计历史，RAM 中的计数重启清零。“手动刷新全量数据”仍运行完整采集。
 
 ## 从源码构建
 

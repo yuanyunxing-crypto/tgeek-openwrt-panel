@@ -237,6 +237,10 @@ function networkSample(output, previous) {
     const time = timeLine ? Number(timeLine[1]) : null;
 
     const interfaces = [];
+    const backendRates = new Map(output.split('\n').filter(line => line.startsWith('TGEEK_IF_RATE\t')).map(line => {
+        const [, name, down, upload] = line.split('\t');
+        return [name, [Number(down), Number(upload)]];
+    }).filter(entry => Number.isFinite(entry[1][0]) && Number.isFinite(entry[1][1])));
 
     const ports = [];
 
@@ -317,6 +321,8 @@ function networkSample(output, previous) {
                 }
 
             }
+
+            if (backendRates.has(name)) [down, upload] = backendRates.get(name).map(value => value.toFixed(2));
 
             details.push({ name, device, l3, up, age: Number(age), index, rx: received, tx: sent,
                 down: down === '—' ? null : Number(down), upload: upload === '—' ? null : Number(upload),
@@ -424,6 +430,13 @@ function deviceRates(output, state) {
             }
         }
         state.wifi={time:sampleTime,counters:next};
+    }
+    for (const line of output.split('\n')) {
+        if (!line.startsWith('TGEEK_WIFI_RATE\t')) continue;
+        const [, mac, rx, tx] = line.split('\t');
+        if (!mac || !Number.isFinite(Number(rx)) || !Number.isFinite(Number(tx))) continue;
+        rates.set(mac, [Number(rx), Number(tx)]);
+        sources.set(mac, 'hostapd AP 终端计数');
     }
     return { ready: true, elapsed, rates, counters: conntrackReady ? counters : state.counters, sources };
 }
@@ -1081,13 +1094,13 @@ return baseclass.extend({
     },
 
     rateControls() {
-        const sampled = this.rateSampledAt ? new Date(this.rateSampledAt).toLocaleTimeString('zh-CN', {hour12:false}) : null;
-        const message = this.rateBusy ? '正在手动读取接口和无线终端计数…' :
-            this.rateError ? '本次网卡采集失败；保留上次数据。' :
-            sampled ? '网卡/无线终端计数采样：' + sampled : '网卡自动采样已关闭；点击按钮采集一次。';
+        const cache = (this.rateOutput || '').match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
+        const sampled = cache && Number(cache[1]) > 0 ? new Date(Number(cache[1]) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : null;
+        const age = cache ? Number(cache[2]) : null;
+        const message = this.rateError ? '后台快照读取失败；保留上次数据。' :
+            sampled ? '后台每 5 秒采样 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '数据已过期 ' + age + ' 秒') :
+            '等待后台网卡采样器写入首个快照…';
         return E('div', {class:'tgeek-rate-controls'}, [
-            E('button', {class:'cbi-button cbi-button-action tgeek-rate-refresh', type:'button',
-                disabled:this.rateBusy, click:() => this.refreshRates()}, this.rateBusy ? '采集中…' : '手动采集网卡数据'),
             E('small', {class:'tgeek-rate-status'}, message)
         ]);
     },
@@ -1104,14 +1117,15 @@ return baseclass.extend({
         this.updateRateControls();
         return fs.exec(readRates, []).then(response => {
             if (!response || response.code !== 0 || !response.stdout || !response.stdout.includes('TGEEK_TIME\t'))
-                throw new Error('网卡采集没有返回有效数据');
+                throw new Error('后台网卡快照尚不可用');
             const combined = mergeFastSample(this.lastGoodOutput || '', response.stdout);
             const sampled = networkSample(combined, this.counters);
             if (!sampled.interfaces.length) throw new Error('没有可读取的接口计数');
             this.counters = sampled.counters;
             this.networkData = sampled;
             this.rateOutput = combined;
-            this.rateSampledAt = Date.now();
+            const cache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
+            this.rateSampledAt = cache && Number(cache[1]) > 0 ? Number(cache[1]) * 1000 : null;
             const root = this.rootNode;
             const net = root && root.querySelector('.tgeek-network-live');
             if (net) {
@@ -1130,8 +1144,6 @@ return baseclass.extend({
             this.updateRateControls();
         });
     },
-
-
 
     renderExtras() {
         return [
@@ -1221,7 +1233,7 @@ return baseclass.extend({
             };
             poll.add(this.pveCpuPoll, 60);
         }
-        // Local CPU and temperature data ride the 30-second cached full snapshot;
+        // Poll only the RAM snapshot reader. This does not invoke collection.\n        this.ratePoll = () => this.refreshRates();\n        poll.add(this.ratePoll, 5);\n\n        // Local CPU and temperature data ride the 30-second cached full snapshot;
         // do not start a second CPU-only sampler for the same sensors.
 
         const root = E('div', { class: 'tgeek-panel' }, [

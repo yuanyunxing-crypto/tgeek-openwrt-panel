@@ -1,5 +1,7 @@
 #!/bin/sh
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
+/etc/init.d/tgeek-panel-traffic stop 2>/dev/null || true
+/etc/init.d/tgeek-panel-traffic disable 2>/dev/null || true
 echo 'TGEEK Panel removed. No network, PVE or application configuration was changed.'
 echo 'Run /etc/init.d/rpcd restart and refresh LuCI.'
 exit 0
