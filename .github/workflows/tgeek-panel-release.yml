@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r21
+name: Build and publish TGEEK Panel 1.9.66-r22
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-21_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-22_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -49,35 +49,35 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r21.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r21.apk
+            cp luci-app-tgeek-panel-1.9.66-r22.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r22.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r21-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r21-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r22-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r22-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-21_all.ipk luci-app-tgeek-panel-1.9.66-r21.apk TGEEK-Panel-1.9.66-r21-Source.tar.gz TGEEK-Panel-1.9.66-r21-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-22_all.ipk luci-app-tgeek-panel-1.9.66-r22.apk TGEEK-Panel-1.9.66-r22-Source.tar.gz TGEEK-Panel-1.9.66-r22-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r21
+          tag=v1.9.66-r22
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-21_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r21.apk \
-              dist/TGEEK-Panel-1.9.66-r21-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r21-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-22_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r22.apk \
+              dist/TGEEK-Panel-1.9.66-r22-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r22-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r21" \
-              --notes "Continues the 1.9.66-r10 repair baseline from r20. The access and application monitor now defaults to Nikki/Mihomo and requests OAF only when selected; bounded capability checks and MosDNS statistics run independently. PVE host CPU is probed immediately on dashboard entry and refreshed every 30 seconds without a manual full refresh. Full snapshot results update existing panels in place instead of replacing the dashboard DOM." \
-              dist/luci-app-tgeek-panel_1.9.66-21_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r21.apk \
-              dist/TGEEK-Panel-1.9.66-r21-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r21-Install.md \
+              --title "TGEEK Panel 1.9.66-r22" \
+              --notes "Continues the 1.9.66-r10 repair baseline from r20. The access and application monitor now defaults to Nikki/Mihomo and requests OAF only when selected; bounded capability checks and MosDNS statistics run independently. PVE host CPU/temperature is probed immediately on dashboard entry and refreshed every 5 seconds without a manual full refresh. Each dashboard entry triggers one background full snapshot without delaying first paint; PVE requests are independent of that collector. Full snapshot results update existing panels in place instead of replacing the dashboard DOM." \
+              dist/luci-app-tgeek-panel_1.9.66-22_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r22.apk \
+              dist/TGEEK-Panel-1.9.66-r22-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r22-Install.md \
               dist/SHA256SUMS
           fi

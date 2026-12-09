@@ -261,19 +261,5 @@ for path in /sys/class/net/*; do
     printf 'TGEEK_PORT\t%s\t%s\t%s\t%s\n' "${path##*/}" "$carrier" "$speed" "$duplex"
 done
 
-# Optional PVE exporter, configurable via /etc/config/tgeek-panel.
-pve_enabled=$(uci -q get tgeek-panel.main.pve_enabled 2>/dev/null) || pve_enabled=
-pve_url=$(uci -q get tgeek-panel.main.pve_url 2>/dev/null) || pve_url=
-pve_token=$(uci -q get tgeek-panel.main.pve_token 2>/dev/null) || pve_token=
-if [ "$pve_enabled" = 1 ] && [ -n "$pve_url" ] && [ "${#pve_token}" -ge 32 ]; then
-    case "$pve_url" in
-        http://*|https://*)
-            if data=$(unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY; timeout 4 wget -q -O - --header="Authorization: Bearer $pve_token" "$pve_url" 2>/dev/null); then
-                printf 'TGEEK_PVE\t%s\n' "$data"
-            else
-                printf 'TGEEK_PVE\tERROR\n'
-            fi ;;
-        *) printf 'TGEEK_PVE\tERROR\n' ;;
-    esac
-fi
+# PVE data is read independently by tgeek-panel-pve on the dashboard's 5s CPU heartbeat.
 exit 0

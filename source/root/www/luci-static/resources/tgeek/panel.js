@@ -1347,8 +1347,10 @@ return baseclass.extend({
     },
 
     loadInitial() {
+        // On each dashboard entry, trigger one fresh full snapshot in the background.
+        // load(true) returns the last snapshot immediately; it does not block first paint.
         return Promise.all([
-            this.load(),
+            this.load(true),
             fs.exec(readRates, []).catch(() => null)
         ]).then(([result, response]) => {
             if (!response || response.code !== 0 || !response.stdout) return result;
@@ -1731,7 +1733,7 @@ return baseclass.extend({
                 }).catch(() => { /* keep the latest CPU panel while the exporter is unavailable */ })
                   .finally(() => { this.pveCpuBusy = false; });
             };
-            poll.add(this.pveCpuPoll, 30);
+            poll.add(this.pveCpuPoll, 5);
             // LuCI attaches the returned root after render() completes.
             window.setTimeout(() => {
                 if (root.isConnected && this.pveCpuPoll) this.pveCpuPoll();
@@ -1759,7 +1761,7 @@ return baseclass.extend({
             }).catch(() => { /* retain the last valid device counters */ })
               .finally(() => { this.deviceSnapshotBusy = false; });
         };
-        poll.add(this.devicePoll, 15);
+        poll.add(this.devicePoll, 5);
         // CPU, memory, temperature and traffic are read from atomic /tmp snapshots.
         // A lightweight snapshot heartbeat updates existing text/progress nodes in place.
         return root;
