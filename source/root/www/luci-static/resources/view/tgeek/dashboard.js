@@ -345,7 +345,10 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
             inventoryNode.replaceWith(nextInventory);
             inventoryNode = nextInventory;
         }).catch(() => {});
-        poll.add(refreshDashboard, 5);
+        // The panel refresh rebuilds the LAN table and trend DOM; keep it at 15s to avoid
+        // repeated full-page subtree replacement while preserving independent CPU sampling.
+        poll.add(refreshDashboard, 15);
         return root;
     }
 });
+

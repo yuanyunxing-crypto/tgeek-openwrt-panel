@@ -8,9 +8,10 @@ if [ -x /usr/libexec/tgeek-panel-translation-optimize ]; then
         echo 'LuCI translation optimization was skipped; the controller did not match the supported signature.'
     fi
 fi
-echo 'TGEEK Panel 1.9.90 installed.'
+echo 'TGEEK Panel 1.9.94 installed.'
 echo 'Automatic topology is integrated into the main panel; optional SNMP targets stay local.'
 echo 'Open Wireless identification in the topology card to connect a local Mesh/AC read-only source.'
 echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.'
 echo 'Then run /etc/init.d/rpcd restart and re-login to LuCI.'
 exit 0
+

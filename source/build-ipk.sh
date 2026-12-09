@@ -17,7 +17,7 @@ chmod 600 "$STAGE"/etc/tgeek-panel/*.json
 mkdir "$STAGE/CONTROL"
 cat > "$STAGE/CONTROL/control" <<'CONTROL'
 Package: luci-app-tgeek-panel
-Version: 1.9.90-1
+Version: 1.9.94-1
 Architecture: all
 Maintainer: TGEEK
 Section: luci
@@ -31,3 +31,4 @@ cp scripts/post-install "$STAGE/CONTROL/postinst"
 cp scripts/post-deinstall "$STAGE/CONTROL/postrm"
 chmod 755 "$STAGE/CONTROL/preinst" "$STAGE/CONTROL/postinst" "$STAGE/CONTROL/postrm"
 sh scripts/ipkg-build "$STAGE" "$OUT"
+
