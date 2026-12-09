@@ -58,7 +58,7 @@ function M.remember(out,previous)
    if existing then id=existing.parent
    else
     local n=old[id]
-    if not n or not ({wifi=true,group=true,switch_port=true,network_device=true})[n.kind] or #missing>=slots then return false end
+    if not n or not ({wifi=true,group=true,switch=true,switch_port=true,network_device=true})[n.kind] or #missing>=slots then return false end
     missing[#missing+1]=n;id=n.parent
    end
   end

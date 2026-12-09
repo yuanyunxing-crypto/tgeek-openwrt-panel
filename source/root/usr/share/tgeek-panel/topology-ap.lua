@@ -216,7 +216,15 @@ function M.merge(out,snapshots,contains)
     end
    end
   end
-  for _,c in ipairs(obj(s.clients))do local p=ids[c.parent];local m=mac(c.mac)
+  for _,c in ipairs(obj(s.clients))do
+   local p=ids[c.parent];local m=mac(c.mac)
+   if not p then
+    local pm=mac(c.parent);local found,count=nil,0
+    if pm then for _,candidate in ipairs(out.nodes)do
+     if candidate.kind=='wifi' and (mac(candidate.info.mac)==pm or mac(candidate.id)==pm)then found=candidate;count=count+1 end
+    end end
+    if count==1 then p=found end
+   end
    if p and m then proposals[m]=proposals[m]or {};proposals[m][p.id]={client=c,parent=p,at=s.at}end
   end
  end end
@@ -230,7 +238,17 @@ function M.merge(out,snapshots,contains)
     one.parent.info.active_children=(one.parent.info.active_children or 0)+1
     one.parent.info.association_at=one.at
    end
-   if n and n.kind=='client'and n.link~='wireless'then n.parent=one.parent.id;n.link=one.client.wireless and 'wireless'or 'learned';n.state=one.client.wireless and 'associated'or 'sampled';n.evidence=one.client.source..' 当前连接记录，MAC 与父节点唯一对应';n.info.ap_association=true;n.info.association_at=one.at;n.info.medium_at=one.at;n.info.connection_medium=one.client.wireless and 'wireless'or 'wired';n.info.medium_sources={one.client.source};n.info.band=one.client.band end
+   if n and n.kind=='client' then
+    local currentAssociation=n.info.ap_association==true and type(n.info.association_at)=='number' and one.at>=n.info.association_at and one.at-n.info.association_at<=90
+    if currentAssociation and n.parent~=one.parent.id then
+     n.info.ap_reported_parent=one.parent.id;n.info.ap_reported_at=one.at;n.info.ap_reported_source=one.client.source
+    else
+     if not n.info.local_wifi_parent and n.link=='wireless' then
+      for _,source in ipairs(obj(n.info.sources))do if source=='HOSTAPD' then n.info.local_wifi_parent=n.parent;break end end
+     end
+     n.parent=one.parent.id;n.link=one.client.wireless and 'wireless'or 'learned';n.state=one.client.wireless and 'associated'or 'sampled';n.evidence=one.client.source..' 当前连接记录，MAC 与父节点唯一对应';n.info.ap_association=true;n.info.association_at=one.at;n.info.medium_at=one.at;n.info.connection_medium=one.client.wireless and 'wireless'or 'wired';n.info.medium_sources={one.client.source};n.info.band=one.client.band
+    end
+   end
   elseif #existing==1 then existing[1].info.ap_ambiguous=true end
  end
  for m,row in pairs(pending)do
