@@ -62,7 +62,7 @@ jobs:
           gh release create v1.9.102 \
             --target "$GITHUB_SHA" \
             --title "TGEEK Panel 1.9.102" \
-            --notes "Improve first-visit dashboard readiness with bounded short retries for the detached flow report, start an initial conntrack scan when no report exists, include OpenWrt guest memory in the local snapshot, and refresh PVE guest memory independently of exporter success. Dynamic dashboard data continues through LuCI ubus RPC while new 1.9.102 resource paths avoid stale browser-cached modules. Publish matching OpenWrt 24 IPK and OpenWrt 25 APK." \\
+            --notes "Improve first-visit dashboard readiness with bounded short retries for the detached flow report, start an initial conntrack scan when no report exists, include OpenWrt guest memory in the local snapshot, and refresh PVE guest memory independently of exporter success. Dynamic dashboard data continues through LuCI ubus RPC while new 1.9.102 resource paths avoid stale browser-cached modules. Publish matching OpenWrt 24 IPK and OpenWrt 25 APK." \
             dist/luci-app-tgeek-panel_1.9.102-1_all.ipk \
             dist/luci-app-tgeek-panel-1.9.102-r1.apk \
             dist/TGEEK-Panel-1.9.102-Source.tar.gz \
