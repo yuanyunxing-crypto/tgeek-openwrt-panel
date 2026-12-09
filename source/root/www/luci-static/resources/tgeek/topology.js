@@ -620,7 +620,7 @@ function makeIcon(kind){return svg('path',{d:supplementalIconPaths[deviceGlyphs[
 return baseclass.extend({
  render(){
   if(this.root)return this.root;
-  this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.readPending=null;this.timedOutRead=false;this.pendingRetry=null;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
+  this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
   this.cameraLabels=new Set();this.deviceLabels={};this.cameraReady=false;this.cameraEditing=false;
   this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{class:'tgeek-nettop-status',role:'status'});this.zoomLabel=E('span',{},'100%');
   this.search=E('input',{type:'search',placeholder:'搜索名称、类型、IP、MAC','aria-label':'搜索拓扑设备',input:e=>{this.query=e.target.value;this.draw(true);}});
@@ -851,27 +851,7 @@ return baseclass.extend({
   }catch(e){this.internetError='本轮联网检测不可用，不等于线路断网；检查 curl、证书或等待下一轮。';}
   finally{this.internetBusy=false;this.internetButton.disabled=false;this.internetButton.textContent=this.internetEnabled?'停止联网检测':'联网检测';this.draw(false);}
  },
- readSnapshot(force=false){
-  if(this.readPending)return this.readPending;
-  this.timedOutRead=false;
-  const pending=this._readSnapshot(force);
-  const tracked=pending.finally(()=>{
-   if(this.readPending===tracked)this.readPending=null;
-   if(!this.busy&&this.refreshButton){this.refreshButton.disabled=false;this.refreshButton.textContent='刷新';}
-   if(this.timedOutRead){
-    this.timedOutRead=false;
-    const wait=Math.max(1000,30000-(Date.now()-this.lastAttempt));
-    clearTimeout(this.pendingRetry);
-    this.pendingRetry=setTimeout(()=>{
-     this.pendingRetry=null;
-     if(this.root.isConnected&&this.details.open&&!this.paused&&!document.hidden)this.refresh();
-    },wait);
-   }
-  });
-  this.readPending=tracked;
-  return tracked;
- },
- async _readSnapshot(force=false){
+ async readSnapshot(force=false){
   const args=force?['refresh']:[];
   // cgi-io is LuCI's supported path for larger command output and enforces
   // the same executable ACL. Older installations retain the RPC fallback.
@@ -937,14 +917,14 @@ return baseclass.extend({
   finally{this.cameraEditing=false;this.draw(false);}
  },
  async refresh(force=false){
-  if(this.busy||this.readPending||(!force&&Date.now()-this.lastAttempt<(this.collecting?3500:30000)))return;
+  if(this.busy||(!force&&Date.now()-this.lastAttempt<(this.collecting?3500:30000)))return;
   this.busy=true;this.lastAttempt=Date.now();
   if(this.refreshButton){this.refreshButton.disabled=true;this.refreshButton.textContent='正在刷新…';}
   let drawAfter=true;
   clearTimeout(this.collectionRetry);
   let readTimeout;
   try{
-   const timeout=new Promise((_,reject)=>{readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒；保留请求锁，等待原请求结束后再重试')),20000);});
+   const timeout=new Promise((_,reject)=>{readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已释放刷新状态')),20000);});
    const data=await Promise.race([this.readSnapshot(force),timeout]);
    if(data?.status==='busy'||data?.status==='ok'&&(data.collecting===true||data.refreshing===true)){
     this.collectionStarted??=Date.now();
@@ -952,7 +932,7 @@ return baseclass.extend({
     this.collecting=true;this.error='';
     if(data.status==='ok'){
      const incoming=Number(data.sampled_at),current=Number(this.data?.sampled_at);
-     if(!this.data)this.data=data;
+     if(!this.data||Number.isFinite(incoming)&&incoming>current)this.data=data;
      else drawAfter=false;
     }else drawAfter=false;
     if(this.data)this.refreshLabels(this.data,force);
@@ -966,11 +946,11 @@ return baseclass.extend({
    this.collecting=false;this.collectionStarted=null;this.data=data;this.error='';
    this.refreshLabels(data,false);
   }catch(e){
-   if(String(e&&e.message||'').includes('保留请求锁'))this.timedOutRead=true;
+   if(String(e&&e.message||'').includes('已释放刷新状态'))this.lastAttempt=0;
    this.collecting=false;this.collectionStarted=null;
    this.error=(this.data?'本轮拓扑读取失败，显示最近一次资料。 ':'拓扑读取失败。 ')+text(e&&e.message).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);
   }
-  finally{clearTimeout(readTimeout);this.busy=false;if(this.refreshButton){const pending=!!this.readPending;this.refreshButton.disabled=pending;this.refreshButton.textContent=pending?'等待上次请求返回…':'刷新';}if(drawAfter)this.draw(!this.layout);}
+  finally{clearTimeout(readTimeout);this.busy=false;if(this.refreshButton){this.refreshButton.disabled=false;this.refreshButton.textContent='刷新';}if(drawAfter)this.draw(!this.layout);}
  },
  draw(autoFit){
   const age=this.data&&Number.isFinite(this.data.sampled_at)?Date.now()/1000-this.data.sampled_at:Infinity;
@@ -1116,8 +1096,12 @@ return baseclass.extend({
    else if(!historical)info.push(E('span',{},'缺少当前客户端关联记录；FDB/ARP 不足以判断无线或有线'));
    if(Number.isFinite(observedAt))info.push(E('span',{},(historical?'上次接入采样：':'接入采样：')+new Date(observedAt*1000).toLocaleString()));
    if(i.asus_pending)info.push(E('span',{},text(i.asus_pending.source||'ASUS 在线标记待确认')+' · 未作为当前在线/接入依据'+(Number.isFinite(i.asus_pending.at)?' · '+new Date(i.asus_pending.at*1000).toLocaleString():'')));
-   if(i.medium_ap_pending)info.push(E('span',{},'已观测无线接入；具体 AP 待定位，保留已知转发表路径。'));
+   if(i.medium_ap_pending)info.push(E('span',{},'Wi-Fi 已确认，AP 待定位；保留已知转发表路径。'));
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
+  }
+  if(n.kind==='wifi'&&i.ap_uplink_pending){
+   info.push(E('span',{},'AP 已确认，上联端口待定位；没有唯一的动态 FDB、LLDP 或端口证据。'));
+   if(Number.isFinite(i.ap_uplink_at))info.push(E('span',{},'AP 上联核对采样：'+new Date(i.ap_uplink_at*1000).toLocaleString()));
   }
   if(n.kind==='hypervisor'&&i.reader_address)info.push(E('span',{},i.management_address?'管理地址 '+i.management_address+' · '+i.management_device:'PVE 采集地址 '+i.reader_address+' · 宿主管理接口待确认'));
   if(i.pve_vm)info.push(E('span',{},'PVE 同机设备 · VMID '+(Number(i.vmid)||'')+'；宿主网桥关系单独展示'));
@@ -1182,4 +1166,3 @@ return baseclass.extend({
   this.detail.replaceChildren(...info);
  }
 });
-

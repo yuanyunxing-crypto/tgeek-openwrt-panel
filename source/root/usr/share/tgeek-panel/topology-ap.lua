@@ -51,14 +51,15 @@ function M.linksys(devices,backhaul,at,address)
  for _,d in ipairs(obj(obj(devices.output).devices))do if #out.clients<96 and type(d)=='table'and not d.nodeType then
   local types={};for _,i in ipairs(obj(d.knownInterfaces))do i=obj(i);if mac(i.macAddress)then types[mac(i.macAddress)]=medium(i.interfaceType) end end
   for _,c in ipairs(obj(d.connections))do c=obj(c);local m=mac(c.macAddress);local pid=type(c.parentDeviceID)=='string'and txt(c.parentDeviceID)or ''
-   local media=m and types[m]
-   if pid==''and media=='Wireless'and controllerNode then pid=controllerNode end
+   local media=m and types[m] or medium(c.connectionType or c.interfaceType or c.medium or c.linkType)
+   if c.wireless==true then media='Wireless' elseif c.wireless==false and not media then media='Wired' end
    if m and pid~=''and(media=='Wireless'or media=='Wired')then
     local parent=ids[pid]
-    if not parent and #out.nodes<16 then parent={id=pid,name='领势 Mesh 节点',addresses={},online=false,discovered=true,source=out.source};ids[pid]=parent;out.nodes[#out.nodes+1]=parent end
     if parent then
      parent.online=true;parent.child_association=true
-     out.clients[#out.clients+1]={mac=m,parent=parent.id,address=ip(c.ipAddress),name=txt(d.friendlyName),wireless=media=='Wireless',source='领势本轮客户端连接记录'}
+     out.clients[#out.clients+1]={mac=m,parent=parent.id,address=ip(c.ipAddress or c.ip),name=txt(c.friendlyName or d.friendlyName),wireless=media=='Wireless',source='领势本轮客户端连接记录'}
+    elseif media=='Wireless' then
+     out.clients[#out.clients+1]={mac=m,address=ip(c.ipAddress or c.ip),name=txt(c.friendlyName or d.friendlyName),wireless=true,source='领势本轮客户端无线记录；AP 父级未唯一匹配'}
     end
    end
   end
@@ -196,14 +197,22 @@ function M.merge(out,snapshots,contains)
   end end
   for _,a in ipairs(s.nodes)do
    local n,p=ids[a.id],ids[a.parent]
-   if n and p and n~=p then
+   if n and n~=p then
     local port=map[n.info.switch_port] or (n.info.local_port and map['if:'..n.info.local_port])
-    if not a.wireless and port then
+    if p and not a.wireless and port then
      n.parent=port.id;n.link='learned'
+     n.info.ap_uplink_pending=nil;n.info.ap_uplink_at=s.at
      n.evidence='AP 管理记录报告有线上联；动态 MAC 转发表定位端口下游'
-    else
+    elseif p then
      n.parent=p.id;n.link=a.wireless and 'wireless'or 'membership'
      n.evidence=txt(a.backhaul_evidence);n.info.backhaul=true
+     if not a.wireless then
+      n.info.ap_uplink_pending=true;n.info.ap_uplink_at=s.at
+      n.evidence='AP/Mesh 节点已识别；当前没有唯一动态 FDB、LLDP 或上联端口证据'
+     end
+    elseif n.kind=='wifi' and not a.wireless then
+     n.info.ap_uplink_pending=true;n.info.ap_uplink_at=s.at
+     n.evidence='AP/Mesh 节点已识别；当前没有唯一 AP 父级或上联端口证据'
     end
    end
   end

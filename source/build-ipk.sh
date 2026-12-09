@@ -7,7 +7,6 @@ if [ "$(id -u)" != 0 ]; then
     exit 1
 fi
 cd "$(dirname "$0")"
-chmod 755 root/usr/libexec/tgeek-overview-oaf
 OUT=${1:-$PWD}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
@@ -18,7 +17,7 @@ chmod 600 "$STAGE"/etc/tgeek-panel/*.json
 mkdir "$STAGE/CONTROL"
 cat > "$STAGE/CONTROL/control" <<'CONTROL'
 Package: luci-app-tgeek-panel
-Version: 1.9.102-1
+Version: 1.9.66-11
 Architecture: all
 Maintainer: TGEEK
 Section: luci
@@ -32,4 +31,3 @@ cp scripts/post-install "$STAGE/CONTROL/postinst"
 cp scripts/post-deinstall "$STAGE/CONTROL/postrm"
 chmod 755 "$STAGE/CONTROL/preinst" "$STAGE/CONTROL/postinst" "$STAGE/CONTROL/postrm"
 sh scripts/ipkg-build "$STAGE" "$OUT"
-

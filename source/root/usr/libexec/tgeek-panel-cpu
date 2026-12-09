@@ -61,6 +61,36 @@ awk '
    else print "TGEEK_MEM_UNAVAILABLE"
  }
 ' /proc/meminfo
-# Temperature and disk SMART data are sampled by the 30-second snapshot path.
-# This helper is intentionally limited to CPU usage, topology and memory.
+# Fast hwmon scan (no sensors or SMART subprocess), so core/NVMe temps refresh
+# alongside CPU usage without rescanning conntrack/WAN/PVE.
+for hwmon in /sys/class/hwmon/hwmon*; do
+    [ -r "$hwmon/name" ] || continue
+    read -r driver < "$hwmon/name" || continue
+    case "$driver" in
+        coretemp|k10temp|zenpower|cpu_thermal|cpu-thermal|soc_thermal|nvme|drivetemp|acpitz|soc_dts[0-9]*|nct*|it87*) ;;
+        *) continue ;;
+    esac
+    for input in "$hwmon"/temp*_input; do
+        [ -r "$input" ] || continue
+        read -r value < "$input" || continue
+        label= critical=
+        if [ -r "${input%_input}_label" ]; then read -r label < "${input%_input}_label"; fi
+        if [ -r "${input%_input}_crit" ]; then read -r critical < "${input%_input}_crit"; fi
+        if [ -z "$label" ]; then
+            case "$driver:${input##*/}" in
+                nvme:temp1_input) label=Composite ;;
+                drivetemp:temp1_input) label=Temperature ;;
+                acpitz:temp1_input|soc_dts*:temp1_input) label=temp1 ;;
+                cpu_thermal:*|cpu-thermal:*|soc_thermal:*) label=CPU ;;
+            esac
+        fi
+        [ -n "$label" ] || continue
+        awk -v d="$driver" -v h="${hwmon##*/}" -v l="$label" -v v="$value" -v c="$critical" -v i="${input##*/}" 'BEGIN {
+           if (v !~ /^-?[0-9]+$/) exit
+           printf "TGEEK_TEMP\t%s\t%s\t%s\t%s\t%s\t%s\n",d,h,l,v,c,i
+        }'
+    done
+done
 
+# Drive temperatures are collected separately and cached; never scan SMART in CPU RPC.
+if [ -x /usr/libexec/tgeek-panel-disks ]; then /usr/libexec/tgeek-panel-disks; fi

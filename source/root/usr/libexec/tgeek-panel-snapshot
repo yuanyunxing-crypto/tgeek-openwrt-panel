@@ -1,0 +1,49 @@
+#!/bin/sh
+# Return the last complete full snapshot immediately and schedule bounded refreshes.
+[ "$#" -le 1 ] || exit 2
+force=false
+if [ "$#" -eq 1 ]; then [ "$1" = '--refresh' ] || exit 2; force=true; fi
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+state=/var/run/tgeek-panel
+[ ! -L "$state" ] || exit 1
+mkdir -p "$state" || exit 1
+chmod 700 "$state"
+now=$(date +%s); case "$now" in ''|*[!0-9]*) now=0 ;; esac
+snapshot=$state/full.snapshot
+stamp=0
+if [ -r "$state/full.time" ]; then IFS= read -r stamp < "$state/full.time" || stamp=0; fi
+case "$stamp" in ''|*[!0-9]*) stamp=0 ;; esac
+age=$((now-stamp)); [ "$age" -ge 0 ] || age=999999
+
+# One background collector per router. Its stdout/stderr are detached from rpcd.
+if { [ "$age" -ge 30 ] || [ "$force" = true ]; } && mkdir "$state/full.lock" 2>/dev/null; then
+    (
+        tmp=$state/full.$$
+        trap 'rm -f "$tmp"; rmdir "$state/full.lock" 2>/dev/null || :' EXIT HUP INT TERM
+        if timeout -s TERM 24 /usr/libexec/tgeek-panel-sensors > "$tmp" 2>/dev/null &&
+           [ -s "$tmp" ] && grep -q '^TGEEK_TIME[[:space:]]' "$tmp" &&
+           grep -q '^TGEEK_IF[[:space:]]' "$tmp" && [ "$(wc -c < "$tmp")" -le 1048576 ]; then
+            mv -f "$tmp" "$snapshot" || exit 1
+            date +%s > "$state/full.time.tmp" && mv -f "$state/full.time.tmp" "$state/full.time"
+            rm -f "$state/full.error"
+        else
+            date +%s > "$state/full.error.tmp" && mv -f "$state/full.error.tmp" "$state/full.error"
+        fi
+    ) </dev/null >/dev/null 2>&1 &
+fi
+
+if [ -s "$snapshot" ]; then
+    if [ "$age" -ge 30 ]; then
+        if [ -r "$state/full.error" ]; then state_label=error; else state_label=stale; fi
+    else state_label=fresh; fi
+    printf 'TGEEK_CACHE\t%s\t%s\t%s\n' "$age" "$state_label" "$stamp"
+    cat "$snapshot"
+else
+    # Keep the page renderable while the first full collector runs.
+    printf 'TGEEK_CACHE\t999999\tempty\t0\n'
+    read -r uptime _ < /proc/uptime
+    printf 'TGEEK_TIME\t%s\n' "${uptime:-0}"
+    printf 'TGEEK_IF\tlan\t\t\tfalse\t\t\t\t\n'
+    printf 'TGEEK_CPU_UNAVAILABLE\nTGEEK_MEM_UNAVAILABLE\nTGEEK_DEVICE_UNAVAILABLE\n'
+fi

@@ -1,101 +1,53 @@
-# TGEEK Panel 1.9.66-r10 热修复安装说明
+# TGEEK Panel 1.9.66-r11 安装说明
 
-本版调整终端在线与历史记录规则：当前 AP/hostapd 关联或本机邻居表近期应答才作为在线证据；DHCP 租约只用于设备识别，FDB/Web MAC 表或旧链路单独出现不再证明在线。租约过期、没有当前在线证据且无静态绑定的终端从活动拓扑移除，并清理因此空掉的自动分组。租约仍有效但没有当前在线证据的设备显示为离线/待在线确认；同端口新设备上线不会让旧设备继续显示在线。静态绑定的保留方式不变。多台终端仅在本轮都有当前在线证据时，才保留并生成共享下游判断。延续 r6 的 Linksys AP 归属、深色主题和低负载采集修复。
+本版以 1.9.66-r10 为基线修复首屏等待、重复全量采集、快照状态、设备速率口径、无线父级和 OAF 6.17 接口兼容问题。安装前建议备份 `/etc/config/tgeek-panel`、`/etc/tgeek-panel` 与已有 AP/交换机配置。
 
+## 构建
 
-## 已安装 1.9.66-r1 的临时恢复方法
-
-1.9.66-r1 的 RPC 执行权限有误。升级到 r7 前，可用 SSH 登录路由器执行：
-
-```sh
-chmod 755 /usr/libexec/rpcd/tgeek.wireless
-/etc/init.d/rpcd restart
-ubus -S list | grep -F tgeek.wireless
-```
-
-若最后一条命令能看到 `tgeek.wireless`，重新登录或刷新 LuCI 后，无线接入设置入口即可恢复。
-
-## 下载与校验
-
-在 [TGEEK Panel 1.9.66-r10 Release](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r10) 下载对应包和 SHA256SUMS：
-
-- OpenWrt 24.10：`luci-app-tgeek-panel_1.9.66-10_all.ipk`
-- OpenWrt 25.x：`luci-app-tgeek-panel-1.9.66-r10.apk`
-
-## 电脑下载后上传
-
-LuCI 中打开“系统 → 软件包 → 上传软件包”，选择安装包并安装。也可以上传至路由器 `/tmp` 后执行：
+在源码目录执行：
 
 ```sh
-# OpenWrt 24.10
-opkg install /tmp/luci-app-tgeek-panel_1.9.66-10_all.ipk
-/etc/init.d/rpcd restart
-```
-
-```sh
-# OpenWrt 25.x
-apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.66-r10.apk
-/etc/init.d/rpcd restart
-```
-
-## 路由器在线下载并校验安装
-
-路由器需能访问 GitHub，并已安装 curl、sha256sum。
-
-### OpenWrt 24.10
-
-```sh
-(
-  set -eu
-  cd /tmp
-  pkg='luci-app-tgeek-panel_1.9.66-10_all.ipk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r10'
-  curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
-  curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
-  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
-  opkg install "/tmp/$pkg"
-  /etc/init.d/rpcd restart
-  cat /usr/share/tgeek-panel/version
-)
-```
-
-### OpenWrt 25.x
-
-```sh
-(
-  set -eu
-  cd /tmp
-  pkg='luci-app-tgeek-panel-1.9.66-r10.apk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r10'
-  curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
-  curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
-  grep -F "  $pkg" SHA256SUMS | sha256sum -c -
-  apk add --allow-untrusted "/tmp/$pkg"
-  /etc/init.d/rpcd restart
-  cat /usr/share/tgeek-panel/version
-)
-```
-
-## 从源码构建
-
-源码包和构建文件随 Release 一同发布。OpenWrt 24.10 使用 IPK：
-
-```sh
-tar -xzf TGEEK-Panel-1.9.66-r10-Source.tar.gz
-cd source
+# OpenWrt 24.10：生成 IPK 到 /tmp
 sh build-ipk.sh /tmp
-```
 
-OpenWrt 25.x 使用 APK（需 apk-tools v3）：
-
-```sh
-tar -xzf TGEEK-Panel-1.9.66-r10-Source.tar.gz
-cd source
+# OpenWrt 25.x：需要 apk-tools v3
 sh build.sh
 ```
 
-生成包名分别为 `luci-app-tgeek-panel_1.9.66-10_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r10.apk`。
+生成文件：
 
-## PVE 宿主机数据采集
+- 24.10：`/tmp/luci-app-tgeek-panel_1.9.66-11_all.ipk`
+- 25.x：源码目录下 `luci-app-tgeek-panel-1.9.66-r11.apk`
 
-1.9.66-r10 面板与 PVE 宿主采集器分开安装：先在 OpenWrt 安装本页的 IPK/APK，再在 PVE 宿主机安装 **TGEEK PVE Exporter 1.4.2**。PVE 安装包、SHA-256、首次安装/升级、OpenWrt 地址与 Token 配置、诊断和回滚步骤见[ PVE 安装总览](TGEEK-PVE-Install.md)及[ PVE Exporter 1.4.2 详细说明](TGEEK-PVE-1.4.2-Install.md)。不要在 OpenWrt 虚拟机里运行 PVE 宿主机安装器。
+24.10 的 IPK 使用标准 `ar` 容器格式。若目标路由器或构建环境没有 GNU `ar`，请在 OpenWrt SDK／Linux 构建环境生成，避免产出 opkg 无法识别的包。
+
+## 安装 OpenWrt 24.10
+
+将 IPK 上传到路由器 `/tmp` 后执行：
+
+```sh
+opkg install /tmp/luci-app-tgeek-panel_1.9.66-11_all.ipk
+/etc/init.d/rpcd restart
+cat /usr/share/tgeek-panel/version
+```
+
+## 安装 OpenWrt 25.x
+
+将 APK 上传到路由器 `/tmp` 后执行：
+
+```sh
+apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.66-r11.apk
+/etc/init.d/rpcd restart
+cat /usr/share/tgeek-panel/version
+```
+
+版本文件应显示 `1.9.66-r11`。首次打开页面先显示快照或快速接口状态；后台完成采集后自动更新。也可在面板中点“手动刷新全量数据”。
+
+## 现场核验
+
+- 页面首屏是否先出现；缓存时间、过期状态和错误状态是否可见。
+- 接口速率是否独立更新；无线终端速率来源应显示 hostapd 站点计数。没有交换机设备级计数的有线终端应显示“暂无设备级速率数据”。
+- OpenWrt 25 的 hostapd 当前客户端、MX5300 当前客户端表、Mesh 节点与交换机 FDB/LLDP 需以现场当前输出核对。源码不能凭 DHCP 租约或旧 FDB 推断 AP 父级。
+- OAF 6.17 是否提供 `appfilter dev_list`、返回对象字段是否匹配，需在实际安装上通过 `ubus -v list appfilter` 和只读调用确认。若没有 `dev_list`，OAF 模块报告不可用，不影响其他面板模块。
+
+PVE 宿主机 Exporter 仍单独安装，沿用现有 TGEEK PVE 1.4.2 安装包与说明。

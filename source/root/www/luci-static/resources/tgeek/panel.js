@@ -9,45 +9,14 @@
 
 
 
-const readSensors = '/usr/libexec/tgeek-panel-sensors';
-const readRates = readSensors;
+const readSensors = '/usr/libexec/tgeek-panel-snapshot';
+const readRates = '/usr/libexec/tgeek-panel-rates';
 const readCpu = '/usr/libexec/tgeek-panel-cpu';
 const readPve = '/usr/libexec/tgeek-panel-pve';
 
 
 
 // Keep CPU, ACPI, SoC and disk identities separate. Raw hwmon wins per driver.
-function mergeFastRates(snapshot, fastOutput) {
-    if (typeof snapshot !== 'string' || typeof fastOutput !== 'string') return snapshot || '';
-    const counters = new Map();
-    const timeMatch = fastOutput.match(/^TGEEK_RATE_TIME\t(\d+(?:\.\d+)?)$/m);
-    for (const line of fastOutput.split('\n')) {
-        if (!line.startsWith('TGEEK_FAST_IF\t')) continue;
-        const fields = line.split('\t');
-        if (fields.length >= 4 && /^\d+$/.test(fields[2]) && /^\d+$/.test(fields[3]))
-            counters.set(fields[1], [fields[2], fields[3]]);
-    }
-    if (!counters.size && !timeMatch) return snapshot;
-    let insertedTime = false;
-    const merged = snapshot.split('\n').map(line => {
-        if (line.startsWith('TGEEK_FAST_IF\t') || line.startsWith('TGEEK_RATE_TIME\t')) return '';
-        if (line.startsWith('TGEEK_TIME\t') && timeMatch) {
-            insertedTime = true;
-            return 'TGEEK_RATE_TIME\t' + timeMatch[1] + '\n' + line;
-        }
-        if (!line.startsWith('TGEEK_IF\t')) return line;
-        const fields = line.split('\t');
-        const current = counters.get(fields[3]) || counters.get(fields[2]) || counters.get(fields[1]);
-        if (current && fields.length >= 9) {
-            fields[7] = current[0];
-            fields[8] = current[1];
-            return fields.join('\t');
-        }
-        return line;
-    }).join('\n');
-    return timeMatch && !insertedTime ? merged + '\nTGEEK_RATE_TIME\t' + timeMatch[1] : merged;
-}
-
 function parseSensors(output) {
     const readings = { packages: [], cores: [], amd: [], boards: [], drives: [], nics: [], soc: [], sata: [], thermal: [] };
     const raw = [];
@@ -263,7 +232,7 @@ function formatBytes(bytes) {
 function networkSample(output, previous) {
     const wanNames = new Set(output.split('\n').filter(line => line.startsWith('TGEEK_WAN\t')).map(line => line.split('\t')[1]));
 
-    const timeLine = output.match(/^TGEEK_RATE_TIME\t(\d+(?:\.\d+)?)$/m) || output.match(/^TGEEK_TIME\t(\d+(?:\.\d+)?)$/m);
+    const timeLine = output.match(/^TGEEK_TIME\t(\d+(?:\.\d+)?)$/m);
 
     const time = timeLine ? Number(timeLine[1]) : null;
 
@@ -370,6 +339,20 @@ function networkSample(output, previous) {
 
 }
 
+function mergeFastSample(base, fast) {
+    const replace = ['TGEEK_TIME\t', 'TGEEK_IF\t', 'TGEEK_IF_INFO\t', 'TGEEK_WIFI_'];
+    return String(base || '').split('\n').filter(line => !replace.some(prefix => line.startsWith(prefix)))
+        .concat(String(fast || '').split('\n').filter(Boolean)).join('\n');
+}
+
+function snapshotStatus(result) {
+    if (!result || !result.sampledAt)
+        return E('small', {class:'tgeek-meta tgeek-snapshot-status'}, '首次全量采集进行中；当前显示可用的快速接口数据');
+    const time = new Date(result.sampledAt * 1000).toLocaleString('zh-CN', {hour12:false});
+    return E('small', {class:'tgeek-meta tgeek-snapshot-status'},
+        '全量数据采样：' + time + ' · ' + (result.error ? '更新失败，保留上次有效数据' : result.stale ? '已过期，后台更新中' : '缓存有效'));
+}
+
 
 
 function networkTable(headers, rows) {
@@ -391,37 +374,50 @@ function deviceRates(output, state) {
     const rates = new Map();
     const counters = new Map();
     const status = output.match(/^TGEEK_DEVICE_STATUS\t(complete|partial)\t(\d+)$/m);
-    if (!sample || !status || status[1] !== 'complete' || output.includes('TGEEK_DEVICE_UNAVAILABLE'))
-        return { ready: false, elapsed: 0, rates, counters: state.counters };
-    const epoch = sample[1], time = Number(sample[2]);
-    if (state.epoch === epoch && state.time === time)
-        return { ready: true, elapsed: state.elapsed || 0, rates: new Map(state.rates || []), counters: state.counters };
-    let sampleElapsed = 0;
-    for (const line of output.split('\n')) {
-        if (!line.startsWith('TGEEK_DEVICE_RATE\t')) continue;
-        const [, mac, received, sent, span] = line.split('\t');
-        const rx = counterBytes(received), tx = counterBytes(sent), elapsed = Number(span);
-        if (rx === null || tx === null || !Number.isFinite(elapsed) || elapsed <= 0 || elapsed > 90) continue;
-        rates.set(mac, [rx, tx]);
-        sampleElapsed = elapsed;
+    const wifiSample = output.match(/^TGEEK_WIFI_SAMPLE\t(\d+(?:\.\d+)?)$/m);
+    const conntrackReady = !!sample && !!status && status[1] === 'complete' && !output.includes('TGEEK_DEVICE_UNAVAILABLE');
+    if (!conntrackReady && !wifiSample)
+        return { ready: false, elapsed: 0, rates, counters: state.counters, sources: new Map() };
+    const epoch = sample ? sample[1] : null, time = sample ? Number(sample[2]) : null;
+    const elapsed = conntrackReady && state.epoch === epoch && state.time !== null ? time - state.time : 0;
+    const sources = new Map();
+    if (conntrackReady) {
+        if (elapsed <= 0) {
+            for (const [mac, rate] of (state.deviceRates || new Map())) rates.set(mac, rate);
+            for (const [mac, source] of (state.deviceRateSources || new Map())) sources.set(mac, source);
+        }
+        for (const line of output.split('\n')) {
+            if (!line.startsWith('TGEEK_DEVICE_BYTES\t')) continue;
+            const [, mac, received, sent] = line.split('\t');
+            const rx = counterBytes(received), tx = counterBytes(sent);
+            if (rx === null || tx === null) continue;
+            counters.set(mac, [rx, tx]);
+            const old = state.counters.get(mac);
+            if (elapsed > 0 && elapsed <= 60 && old && rx >= old[0] && tx >= old[1]) {
+                rates.set(mac, [Number(rx - old[0]) / elapsed, Number(tx - old[1]) / elapsed]);
+                sources.set(mac, 'conntrack估算');
+            }
+        }
+        state.deviceRates = new Map(rates);
+        state.deviceRateSources = new Map(sources);
+        state.epoch = epoch;
+        state.time = time;
+        state.counters = counters;
     }
-    const elapsed = sampleElapsed || (state.epoch === epoch && state.time !== null ? time - state.time : 0);
-    for (const line of output.split('\n')) {
-        if (!line.startsWith('TGEEK_DEVICE_BYTES\t')) continue;
-        const [, mac, received, sent] = line.split('\t');
-        const rx = counterBytes(received), tx = counterBytes(sent);
-        if (rx === null || tx === null) continue;
-        counters.set(mac, [rx, tx]);
-        const old = state.counters.get(mac);
-        if (!rates.has(mac) && elapsed > 0 && elapsed <= 90 && old && rx >= old[0] && tx >= old[1])
-            rates.set(mac, [rx - old[0], tx - old[1]]);
+    if (wifiSample) {
+        const sampleTime=Number(wifiSample[1]),old=state.wifi||{time:null,counters:new Map()};
+        const next=new Map();
+        for(const line of output.split('\n'))if(line.startsWith('TGEEK_WIFI_BYTES\t')){
+            const [,mac,rxText,txText]=line.split('\t'),rx=counterBytes(rxText),tx=counterBytes(txText);
+            if(!mac||rx===null||tx===null)continue;
+            next.set(mac,[rx,tx]);const previous=old.counters.get(mac),dt=old.time===null?0:sampleTime-old.time;
+            if(previous&&dt>0&&dt<=10&&rx>=previous[0]&&tx>=previous[1]){
+                rates.set(mac,[Number(rx-previous[0])/dt,Number(tx-previous[1])/dt]);sources.set(mac,'hostapd AP 终端计数');
+            }
+        }
+        state.wifi={time:sampleTime,counters:next};
     }
-    state.epoch = epoch;
-    state.time = time;
-    state.counters = counters;
-    state.rates = new Map(rates);
-    state.elapsed = elapsed;
-    return { ready: true, elapsed, rates, counters };
+    return { ready: true, elapsed, rates, counters: conntrackReady ? counters : state.counters, sources };
 }
 
 function lanDevices(output, flowState, stale) {
@@ -436,20 +432,32 @@ function lanDevices(output, flowState, stale) {
         if (status === 'FAILED') d.failed = true;
         devices.set(key, d);
     }
-    const { ready, elapsed, rates, counters } = stale ?
-        { ready: false, elapsed: 0, rates: new Map(), counters: flowState.counters } :
+    for (const line of output.split('\n')) {
+        if (!line.startsWith('TGEEK_WIFI_ASSOC\t')) continue;
+        const [, key, address, hostname] = line.split('\t');
+        if (!/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(key || '')) continue;
+        const d = devices.get(key) || { mac:key, ips:new Set(), evidence:false, failed:false };
+        d.wireless = true;
+        d.evidence = true;
+        if (address && /^[0-9a-fA-F:.]+$/.test(address)) d.ips.add(address);
+        if (hostname) names.set(key, hostname.slice(0,64));
+        devices.set(key,d);
+    }
+    const { ready, elapsed, rates, counters, sources = new Map() } = stale ?
+        { ready: false, elapsed: 0, rates: new Map(), counters: flowState.counters, sources:new Map() } :
         deviceRates(output, flowState);
     const ranked = [...devices.values()].map(device => {
         const delta = rates.get(device.mac);
-        const recentTraffic = delta && delta[0] + delta[1] > 0n;
+        const recentTraffic = delta && delta[0] + delta[1] > 0;
         const status = stale ? '数据过期' :
             device.evidence || recentTraffic ? '在线' : device.failed ? '离线' : '未确认';
-        const speed = ready && elapsed > 0 && elapsed <= 90 && delta ?
+        const speed = delta && ['hostapd AP 终端计数','conntrack估算'].includes(sources.get(device.mac)) ?
+            delta.map(x => formatRate(x)) : ready && elapsed > 0 && elapsed <= 30 && delta ?
             delta.map(x => formatRate(Number(x) / elapsed)) : ['—', '—'];
-        const total = ready ? counters.get(device.mac) : flowState.counters.get(device.mac);
+        const total = counters.get(device.mac) || flowState.counters.get(device.mac);
         return { name: names.get(device.mac) || '—', ip: [...device.ips].filter(x => x.indexOf(':') < 0).concat([...device.ips].filter(x => x.indexOf(':') >= 0)).join(', '),
             mac: device.mac, status, down: speed[0], up: speed[1], totalRx: total ? formatBytes(total[0]) : '—',
-            totalTx: total ? formatBytes(total[1]) : '—', activity: delta ? delta[0] + delta[1] : 0n };
+            totalTx: total ? formatBytes(total[1]) : '—', speedSource:sources.get(device.mac)||'', activity: delta ? delta[0] + delta[1] : 0 };
     });
     ranked.sort((a,b) => a.activity === b.activity ? a.mac.localeCompare(b.mac) : (a.activity > b.activity ? -1 : 1));
     return { rows: ranked, ready, elapsed, online: ranked.filter(d => d.status === '在线').length };
@@ -489,7 +497,7 @@ function networkCards(network, stale, pveData) {
         const duration = online && Number.isFinite(d.age) && d.age >= 0 ?
             Math.floor(d.age / 86400) + '天 ' + Math.floor(d.age % 86400 / 3600) + '小时 ' +
             Math.floor(d.age % 3600 / 60) + '分钟' : '—';
-        return E('section', { class: 'tgeek-net-card', 'data-tgeek-if': d.name }, [
+        return E('section', { class: 'tgeek-net-card' }, [
             E('div', { class: 'tgeek-card-heading' }, [E('h4', {}, role + ' · ' + (d.l3 || d.name)),
                 E('small', {}, online ? '已连接' : '未连接')]),
             E('div',{class:'tgeek-net-mini'},[
@@ -534,40 +542,6 @@ function networkCards(network, stale, pveData) {
     return [header, ...(unique.size > 1 ? [rateHeader, aggregate] : []), ...(unique.size === 0 ? [E('p', {class:'tgeek-meta'}, '未发现可读的 WAN 接口')] : []), E('div', { class: 'tgeek-net-cards tgeek-net-count-' + (cards.length === 5 || cards.length === 6 ? 3 : Math.min(cards.length, 4)) }, cards)];
 }
 
-function liveNetworkPanel(network, stale, pveData) {
-    return E('section', { class: 'tgeek-box tgeek-live-network' }, [
-        ...(stale ? [E('p', { class: 'tgeek-alert' }, '采集暂不可用；速率暂停，累计值为最近一次有效数据。')] : []),
-        ...networkCards(network, stale, pveData)
-    ]);
-}
-
-function updateLiveNetworkPanel(node, network) {
-    if (!node || !network) return;
-    const byName = new Map(network.details.map(item => [item.name, item]));
-    for (const card of node.querySelectorAll('.tgeek-net-card[data-tgeek-if]')) {
-        const item = byName.get(card.getAttribute('data-tgeek-if'));
-        if (!item) continue;
-        const down = card.querySelector('.tgeek-net-mini .tgeek-down');
-        const up = card.querySelector('.tgeek-net-mini .tgeek-up');
-        if (down) down.textContent = '↓ ' + (Number.isFinite(item.down) ? formatRate(item.down * 125000) : '—');
-        if (up) up.textContent = '↑ ' + (Number.isFinite(item.upload) ? formatRate(item.upload * 125000) : '—');
-        const totals = card.querySelectorAll('.tgeek-net-grid b');
-        if (totals[0]) totals[0].textContent = formatBytes(item.rx);
-        if (totals[1]) totals[1].textContent = formatBytes(item.tx);
-    }
-    const rateValues = node.querySelectorAll('.tgeek-traffic-rates strong');
-    const wan = network.details.filter(item => item.isWan && item.up === 'true');
-    const down = wan.length && wan.every(item => item.down !== null) ?
-        wan.reduce((sum, item) => sum + item.down, 0) * 125000 : null;
-    const up = wan.length && wan.every(item => item.upload !== null) ?
-        wan.reduce((sum, item) => sum + item.upload, 0) * 125000 : null;
-    if (rateValues[0]) rateValues[0].textContent = down === null ? '—' : formatRate(down);
-    if (rateValues[1]) rateValues[1].textContent = up === null ? '—' : formatRate(up);
-    const aggregate = node.querySelector('.tgeek-traffic-rates + .tgeek-meta');
-    if (aggregate && network.wanTotals)
-        aggregate.textContent = 'WAN 合计下载 ' + formatBytes(network.wanTotals[0]) + ' · 合计上传 ' + formatBytes(network.wanTotals[1]);
-}
-
 // Presentation-only folds retain their state across the existing poll renders.
 function compactMetric(label,value) {
     const match=/^(\d+(?:\.\d+)?)%$/.exec(value);
@@ -598,8 +572,8 @@ function devicePanel(output, state, stale) {
                 E('span',{class:'tgeek-lan-name'},[E('strong',{},d.name==='—'?(d.ip.split(',')[0]||d.mac):d.name),
                     ...(d.name!=='—'&&d.name!==(d.ip.split(',')[0]||d.mac)?[E('small',{},d.ip.split(',')[0]||d.mac)]:[])]),
                 E('span',{class:'tgeek-status '+(d.status==='在线'?'is-up':d.status==='离线'?'is-down':'')},d.status),
-                E('span',{class:'tgeek-lan-volume'},[E('b',{class:'tgeek-down'},'↓ '+d.down),E('small',{},'累计接收 '+d.totalRx)]),
-                E('span',{class:'tgeek-lan-volume'},[E('b',{class:'tgeek-up'},'↑ '+d.up),E('small',{},'累计发送 '+d.totalTx)])
+                E('span',{class:'tgeek-lan-volume'},[E('b',{class:'tgeek-down'},'↓ '+d.down),E('small',{},d.speedSource || '暂无设备级速率数据')]),
+                E('span',{class:'tgeek-lan-volume'},[E('b',{class:'tgeek-up'},'↑ '+d.up),E('small',{},d.speedSource || '暂无设备级速率数据')])
             ]),[
                 E('div',{class:'tgeek-lan-detail'},[
                     E('small',{},'地址：'+d.ip),E('small',{},'MAC：'+d.mac)])
@@ -607,7 +581,7 @@ function devicePanel(output, state, stale) {
         compactFold('lan-scope','在线判断与统计说明',[
             E('small',{},'在线需近期 REACHABLE/PERMANENT 或新流量；租约/STALE 不代表在线，离线需 FAILED 证据。'),
             E('small',{},'累计为本次系统运行期间观测值；短连接、分载或交换机内部传输可能漏计。')]),
-        ...(!data.ready?[E('small',{class:'tgeek-alert'},'本轮连接统计不可用；实时速率暂停，保留最近有效累计。')]:[])
+        ...(!data.ready?[E('small',{class:'tgeek-alert'},'暂无设备级速率数据；接口速率不代表单台终端速率。')]:[])
     ]);
 }
 
@@ -766,7 +740,7 @@ function networkDetails(output, network, history, flowState) {
 
 
 
-// Local physical OpenWrt CPU: each TGEEK_CPU row is a 1-second /proc/stat delta.
+// Local physical OpenWrt CPU: each TGEEK_CPU row is a 350ms /proc/stat delta.
 // Never synthesize per-core usage from package temperature or global usage.
 function nicPanel(hardware, network, stale) {
     const nics=hardware && Array.isArray(hardware.nics)?hardware.nics:[];
@@ -831,13 +805,6 @@ function parseLocalCpu(output) {
     return result;
 }
 
-function mergeCpuTemperatures(cpuOutput, snapshot) {
-    const readings = (snapshot || '').split('\n').filter(line =>
-        line.startsWith('TGEEK_TEMP\t') || line.startsWith('TGEEK_DISK\t') ||
-        line.startsWith('TGEEK_SENSORS_EXIT=') || line.startsWith('TGEEK_SENSORS_EXIT\t'));
-    return readings.length ? cpuOutput + '\n' + readings.join('\n') : cpuOutput;
-}
-
 function localCpuPanel(output, stale, state, now) {
     const cpu = parseLocalCpu(output);
     const readings = parseSensors(output || '');
@@ -860,12 +827,11 @@ function localCpuPanel(output, stale, state, now) {
         ['CPU 使用率', formatPercent(cpu.total)],
         ['内存占用', formatPercent(cpu.memory)]
     ];
-    if (!stale && primary && (!state.lastTemperatureSample || now - state.lastTemperatureSample >= 30000)) {
+    if (!stale && primary) {
         const key = primary.chip + '|' + primary.label;
-        if (state.series !== key) { state.samples = []; state.series = key; state.lastTemperatureSample = 0; }
+        if (state.series !== key) { state.samples = []; state.series = key; }
         state.samples.push({ time: now, value: primary.value });
         if (state.samples.length > 24) state.samples.shift();
-        state.lastTemperatureSample = now;
     }
     const coreRows = cpu.cores.map(item => {
         // A Core N reading is a physical-core sensor, not necessarily logical cpuN.
@@ -887,7 +853,7 @@ function localCpuPanel(output, stale, state, now) {
     return E('section', { class: 'tgeek-box tgeek-local-cpu' }, [
         E('div', { class: 'tgeek-pve-heading' }, [
             E('h3', {}, '硬件状态'),
-            E('small', {}, 'OpenWrt 本机 · ' + (stale ? '采集暂不可用 / 已有��据可能过期' : '实时采样'))
+            E('small', {}, 'OpenWrt 本机 · ' + (stale ? '采集暂不可用 / 已有数据可能过期' : '实时采样'))
         ]),
         E('div', { class: 'tgeek-pve-summary' }, metricItems.map(([label, value]) =>
             compactMetric(label,value))),
@@ -980,7 +946,7 @@ function pvePanel(output, state, now) {
                 [E('h3', {}, '硬件状态'), E('small', {}, 'PVE 宿主机 · ' + data.host)]),
             cards,
             ...(coreRows.length ? [compactFold('cpu-pve-cores','核心详情 · '+coreRows.length+' 个测点',[E('div', { class: 'tgeek-pve-cores' }, coreRows)])] :
-                [E('p', {}, 'PVE 未返回可识别的 CPU 核心或���心温度数据。')]),
+                [E('p', {}, 'PVE 未返回可识别的 CPU 核心或核心温度数据。')]),
             E('p', { class: 'tgeek-pve-footer' }, 'PVE 系统运行时间 ' + (
                 Number.isFinite(data.time) ? Math.floor(data.time / 86400) + '天 ' +
                 Math.floor(data.time % 86400 / 3600) + '小时 ' +
@@ -1029,12 +995,6 @@ return baseclass.extend({
 
     localCpuPoll: null,
 
-    networkPoll: null,
-
-    networkNode: null,
-
-    networkBusy: false,
-
     pveCpuPoll: null,
 
     pveCpuNode: null,
@@ -1051,34 +1011,66 @@ return baseclass.extend({
 
     trafficHistory: {},
 
-    flowState: { epoch: null, time: null, counters: new Map(), totals: new Map(), rates: new Map(), elapsed: 0 },
+    flowState: { epoch: null, time: null, counters: new Map(), totals: new Map() },
 
 
 
-    lastGoodOutput: '',
-
-    load() {
-        return fs.exec(readSensors, []).then(result => {
-            const raw = result && result.code === 0 ? (result.stdout || '') : '';
-            if (!raw) return { output: this.lastGoodOutput, stale: true, pending: true };
-
-            const output = mergeFastRates(raw, raw);
-            const ageMatch = output.match(/^TGEEK_CACHE_AGE\t(\d+(?:\.\d+)?)$/m);
-            const age = ageMatch ? Number(ageMatch[1]) : Infinity;
-            const complete = output.includes('TGEEK_TIME\t') &&
-                !output.includes('TGEEK_SENSOR_PENDING') && Number.isFinite(age) && age <= 90;
-
-            if (complete) {
-                this.lastGoodOutput = output;
-                return { output, stale: false, pending: false };
-            }
-
-            const pending = raw.includes('TGEEK_SENSOR_PENDING');
-            if (this.lastGoodOutput)
-                return { output: mergeFastRates(this.lastGoodOutput, raw), stale: true, pending };
-            return { output, stale: true, pending };
-        }).catch(() => ({ output: this.lastGoodOutput, stale: true, pending: true }));
+    load(force) {
+        return fs.exec(readSensors, force ? ['--refresh'] : []).then(result => {
+            let output = result.code === 0 ? (result.stdout || '') : '';
+            const cache = output.match(/^TGEEK_CACHE\t(\d+)\t(fresh|stale|error|empty)\t(\d+)$/m);
+            output = output.split('\n').filter(line => !line.startsWith('TGEEK_CACHE\t')).join('\n');
+            if (!output.includes('TGEEK_TIME\t') || !output.includes('TGEEK_IF\t'))
+                return { output: this.lastGoodOutput || '', stale: true, error: true };
+            this.lastGoodOutput = output;
+            const stale = !cache || cache[2] !== 'fresh';
+            return { output, stale, age: cache ? Number(cache[1]) : null,
+                sampledAt:cache ? Number(cache[3]) : null, error: !cache || cache[2] === 'empty' || cache[2] === 'error' };
+        }).catch(() => ({ output: this.lastGoodOutput || '', stale: true, error: true }));
     },
+
+    refreshSnapshot() {
+        if (this.snapshotRefreshBusy) return Promise.resolve();
+        this.snapshotRefreshBusy = true;
+        const previous = Number(this.dataSampledAt) || 0;
+        const started = Date.now();
+        const status = this.rootNode && this.rootNode.querySelector('.tgeek-snapshot-status');
+        if (status) status.textContent = '已请求全量采集；继续显示最近一次有效快照';
+        return this.load(true).then(() => new Promise(resolve => {
+            const check = () => this.load().then(result => {
+                const fresh = Number(result.sampledAt) > previous && !result.stale;
+                if (fresh) {
+                    const old = this.rootNode;
+                    const next = this.render(result, this.hardwareData || {}, false);
+                    if (old && old.isConnected) old.replaceWith(next);
+                    resolve();
+                    return;
+                }
+                if (Date.now() - started >= 28000) {
+                    const current = this.rootNode && this.rootNode.querySelector('.tgeek-snapshot-status');
+                    if (current) current.textContent = '全量采集仍未完成；保留上次有效快照，可查看采样时间与错误状态';
+                    resolve();
+                    return;
+                }
+                setTimeout(check, 1000);
+                }).catch(() => {
+                    if (Date.now() - started >= 28000) {
+                        const current = this.rootNode && this.rootNode.querySelector('.tgeek-snapshot-status');
+                        if (current) current.textContent = '刷新读取失败；保留上次有效快照';
+                        resolve();
+                    } else setTimeout(check, 1000);
+                });
+            check();
+        })).finally(() => { this.snapshotRefreshBusy = false; });
+    },
+
+    updateHardware(hardware) {
+        this.hardwareData = hardware || {};
+        const old = this.rootNode && this.rootNode.querySelector('.tgeek-nic-hardware');
+        if (old && old.isConnected)
+            old.replaceWith(nicPanel(this.hardwareData, this.networkData || {interfaces:[],wanTotals:{},portDetails:[]}, !!this.dataStale));
+    },
+
 
 
     renderExtras() {
@@ -1096,45 +1088,16 @@ return baseclass.extend({
         ];
     },
     render(result, hardware, hardwareOnly) {
+        if (this.ratePoll) { poll.remove(this.ratePoll); this.ratePoll = null; }
+        this.hardwareData = hardware || {};
         const stale = !!(result && result.stale);
+        this.dataStale = stale;
+        this.dataSampledAt = result && result.sampledAt || null;
+        this.dataError = !!(result && result.error);
         const output = result && typeof result === 'object' ? result.output : (result || '');
         const network = networkSample(output || '', this.counters);
+        this.networkData = network;
         if (!stale && network.interfaces.length) this.counters = network.counters;
-
-        const pvePayload = source => {
-            const line = (source || '').split('\n').find(x => x.startsWith('TGEEK_PVE\t'));
-            try { return line ? JSON.parse(line.slice('TGEEK_PVE\t'.length)) : null; }
-            catch (e) { return null; }
-        };
-        let liveNetworkNode = liveNetworkPanel(network, stale, pvePayload(output));
-        this.networkNode = liveNetworkNode;
-
-        // Interface byte counters are the only high-cadence dashboard source.
-        // Read sysfs directly every 2s and replace only the network card block.
-        if (!this.networkPoll) {
-            this.networkPoll = () => {
-                if (!this.networkNode || !this.networkNode.isConnected) {
-                    poll.remove(this.networkPoll);
-                    this.networkPoll = null;
-                    return Promise.resolve();
-                }
-                if (document.visibilityState === 'hidden' || this.networkBusy)
-                    return Promise.resolve();
-                this.networkBusy = true;
-                return fs.exec(readRates, ['--rates']).then(response => {
-                    const fast = response && response.code === 0 ? (response.stdout || '') : '';
-                    if (!fast || !this.lastGoodOutput || !this.networkNode || !this.networkNode.isConnected)
-                        return;
-                    const current = mergeFastRates(this.lastGoodOutput, fast);
-                    const live = networkSample(current, this.counters);
-                    if (!live.interfaces.length) return;
-                    this.counters = live.counters;
-                    updateLiveNetworkPanel(this.networkNode, live);
-                }).catch(() => { /* keep the last displayed counters */ })
-                  .finally(() => { this.networkBusy = false; });
-            };
-            poll.add(this.networkPoll, 2);
-        }
 
         const now = Date.now();
 
@@ -1192,52 +1155,12 @@ return baseclass.extend({
                 }).catch(() => { /* preserve the last successful PVE snapshot */ })
                   .finally(() => { this.pveCpuBusy = false; });
             };
-            poll.add(this.pveCpuPoll, 15);
+            poll.add(this.pveCpuPoll, 60);
         }
-        if (!usePveCpu && !this.localCpuPoll) {
-            this.localCpuPoll = () => {
-                // Browser-only polling. Detach from LuCI poll immediately on route change.
-                if (!this.localCpuNode || !this.localCpuNode.isConnected) {
-                    poll.remove(this.localCpuPoll);
-                    this.localCpuPoll = null;
-                    return Promise.resolve();
-                }
-                if (document.visibilityState === 'hidden' || this.localCpuBusy) return Promise.resolve();
-                this.localCpuBusy = true;
-                return fs.exec(readCpu, []).then(response => {
-                    const latest = response && response.code === 0 ? (response.stdout || '') : '';
-                    const parsed = parseLocalCpu(latest);
-                    // Only accept coherent CPU frames; a transient zero-byte/partial
-                    // response must not destroy the last valid list or trend.
-                    const valid = parsed.complete;
-                    if (valid) {
-                        // CPU usage is sampled independently every 15s; retain the
-                        // latest 30s temperature snapshot without rescanning hwmon/SMART.
-                        this.localCpuLast = mergeCpuTemperatures(latest, this.lastGoodOutput);
-                        this.localCpuLastAt = Date.now();
-                    }
-                    const next = localCpuPanel(this.localCpuLast || latest, !valid,
-                        this.localCpuTrend, Date.now());
-                    if (this.localCpuNode && this.localCpuNode.isConnected) {
-                        this.localCpuNode.replaceWith(next);
-                        this.localCpuNode = next;
-                    }
-                }).catch(() => {
-                    if (this.localCpuNode && this.localCpuNode.isConnected) {
-                        const next = localCpuPanel(this.localCpuLast || '', true,
-                            this.localCpuTrend, Date.now());
-                        this.localCpuNode.replaceWith(next);
-                        this.localCpuNode = next;
-                    }
-                }).finally(() => { this.localCpuBusy = false; });
-            };
-            poll.add(this.localCpuPoll, 15);
-            // Seed the first reading promptly; subsequent reads stay on the
-            // 15-second cadence and each one takes a 1-second /proc/stat window.
-            setTimeout(() => { if (this.localCpuPoll) this.localCpuPoll(); }, 1000);
-        }
+        // Local CPU and temperature data ride the 30-second cached full snapshot;
+        // do not start a second CPU-only sampler for the same sensors.
 
-        return E('div', { class: 'tgeek-panel' }, [
+        const root = E('div', { class: 'tgeek-panel' }, [
 
             E('style', {}, [
 
@@ -1302,13 +1225,21 @@ return baseclass.extend({
                 , '.tgeek-panel .tgeek-overview-columns{align-items:start}.tgeek-panel .tgeek-overview-column:first-child>.tgeek-box{flex:initial;box-sizing:border-box}.tgeek-panel .tgeek-overview-column:last-child>.tgeek-lan-compact{flex:initial;box-sizing:border-box}.tgeek-panel .tgeek-pve-heading,.tgeek-panel .tgeek-traffic-top{min-height:24px;margin-bottom:10px}.tgeek-panel .tgeek-overview-columns .tgeek-pve-summary{margin-top:0}.tgeek-panel .tgeek-overview-columns .tgeek-pve-cores{grid-template-columns:repeat(2,minmax(0,1fr))}.tgeek-panel .tgeek-overview-column{min-height:0}.tgeek-panel .tgeek-overview-columns .tgeek-pve-summary{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:1200px){.tgeek-panel .tgeek-overview-columns .tgeek-pve-cores{grid-template-columns:minmax(0,1fr)}}@media(max-width:900px){.tgeek-panel .tgeek-overview-column:first-child>.tgeek-box,.tgeek-panel .tgeek-overview-column:last-child>.tgeek-lan-compact{flex:initial}}@media(max-width:650px){.tgeek-panel .tgeek-overview-columns .tgeek-pve-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.tgeek-panel .tgeek-overview-columns .tgeek-pve-summary>.tgeek-card:last-child:nth-child(odd){grid-column:1/-1}}'
                 , '.tgeek-panel .tgeek-cpu-trend{margin-top:4px}.tgeek-panel .tgeek-cpu-trend-meta{display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-bottom:5px}.tgeek-panel .tgeek-cpu-trend-meta>span{color:#5b9bea}.tgeek-panel .tgeek-cpu-trend-meta small{font-size:10px;opacity:.65}.tgeek-panel .tgeek-cpu-trend-plot{display:grid;grid-template-columns:43px minmax(0,1fr);gap:7px;height:110px}.tgeek-panel .tgeek-cpu-trend-axis{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:10px;padding:3px 0;color:#758397}.tgeek-panel .tgeek-cpu-trend-plot svg{display:block;width:100%;height:110px;overflow:visible}.tgeek-panel .tgeek-cpu-trend-time{display:flex;justify-content:space-between;margin:4px 0 0 50px;font-size:10px;opacity:.65}'
                 , '.tgeek-panel .tgeek-lan-volume{display:flex;flex-direction:column;gap:3px;min-width:0}.tgeek-panel .tgeek-lan-volume small{font-size:10px;opacity:.7;overflow-wrap:anywhere}.tgeek-panel .tgeek-lan-row{grid-template-columns:minmax(95px,1fr) 40px minmax(86px,.75fr) minmax(86px,.75fr)!important}.tgeek-panel .tgeek-lan-list{max-height:320px}@media(max-width:500px){.tgeek-panel .tgeek-lan-row{grid-template-columns:minmax(90px,1fr) 36px 78px 78px!important}}'
-                , '@media(max-width:900px){.tgeek-panel{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}.tgeek-panel *{box-sizing:border-box}.tgeek-panel .tgeek-box,.tgeek-panel .tgfm-root,.tgeek-panel .tgfm-chart-card{min-width:0;max-width:100%}.tgeek-panel .tgeek-overview-columns{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0}.tgeek-panel .tgeek-overview-column{width:100%;min-width:0}.tgeek-panel .tgeek-pve-cores{grid-template-columns:minmax(0,1fr)!important}.tgeek-panel .tgfm-chart-grid{grid-template-columns:minmax(0,1fr)}.tgeek-panel .tgeek-lan-row{width:calc(100% - 18px)}.tgeek-panel .tgeek-pve-summary{grid-template-columns:repeat(3,minmax(0,1fr))!important}}@media(max-width:650px){.tgeek-panel .tgfm-rank-row{grid-template-columns:18px minmax(90px,1fr) 85px}.tgeek-panel .tgfm-rank-plot{grid-column:2/4}.tgeek-panel .tgfm-controls select{max-width:100%}.tgeek-panel .tgfm-scroll{max-height:260px}.tgeek-panel .tgeek-pve-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}}@media(max-width:500px){.tgeek-panel .tgfm-rank-row{grid-template-columns:18px minmax(70px,1fr) 65px;gap:5px}.tgeek-panel .tgfm-rank-row .tgfm-rank-plot{display:none}.tgeek-panel .tgfm-donut-wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tgeek-panel .tgeek-lan-row{grid-template-columns:minmax(60px,1fr) 36px minmax(55px,.7fr) minmax(55px,.7fr)!important;gap:4px}.tgeek-panel .tgeek-net-cards{grid-template-columns:minmax(0,1fr)!important}}'
+                , '@media(max-width:900px){.tgeek-panel{width:100%;max-width:100%;min-width:0;box-sizing:border-box;container-type:inline-size}.tgeek-panel *{box-sizing:border-box}.tgeek-panel .tgeek-box,.tgeek-panel .tgfm-root,.tgeek-panel .tgfm-chart-card{min-width:0;max-width:100%}.tgeek-panel .tgeek-lan-row{width:calc(100% - 18px)}@container(max-width:900px){.tgeek-panel .tgfm-chart-grid{grid-template-columns:minmax(0,1fr)}.tgeek-panel .tgeek-overview-columns{grid-template-columns:minmax(0,1fr)}.tgeek-panel .tgeek-pve-cores{grid-template-columns:minmax(0,1fr)!important}}@container(max-width:500px){.tgeek-panel .tgfm-rank-row{grid-template-columns:18px minmax(70px,1fr) 65px;gap:5px}.tgeek-panel .tgfm-rank-row .tgfm-rank-plot{display:none}.tgeek-panel .tgfm-donut-wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tgeek-panel .tgeek-lan-row{grid-template-columns:minmax(60px,1fr) 36px minmax(55px,.7fr) minmax(55px,.7fr)!important;gap:4px}.tgeek-panel .tgeek-net-cards{grid-template-columns:minmax(0,1fr)!important}.tgeek-panel .tgeek-pve-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}}}'
             ].join('\n')),
 
             E('div',{class:'tgeek-overview-columns'},[
                 E('div',{class:'tgeek-overview-column'},[...(usePveCpu ? pveNodes : [localCpuNode]),nicPanel(hardware,network,stale)]),
                 E('div',{class:'tgeek-overview-column'},[
-            liveNetworkNode,
+            E('section', { class: 'tgeek-box tgeek-network-live' }, [
+                snapshotStatus(result),
+                E('button', {class:'cbi-button cbi-button-action tgeek-snapshot-refresh', type:'button', click:() => this.refreshSnapshot()}, '手动刷新全量数据'),
+                ...(stale ? [E('p', { class: 'tgeek-alert' }, '采集暂不可用；速率暂停，累计值为最近一次有效数据。')] : []),
+                ...networkCards(network, stale, (() => {
+                    const line = (output || '').split('\n').find(x => x.startsWith('TGEEK_PVE\t'));
+                    try { return line ? JSON.parse(line.slice(10)) : null; } catch (e) { return null; }
+                })())
+            ]),
             devicePanel(output || '', this.flowState, stale)
                 ])
             ]),
@@ -1316,7 +1247,35 @@ return baseclass.extend({
 
         ]);
 
+        if (!this.ratePoll) {
+            this.ratePoll = () => {
+                if (!root.isConnected) { poll.remove(this.ratePoll); this.ratePoll = null; return Promise.resolve(); }
+                if (document.hidden || this.rateBusy) return Promise.resolve();
+                this.rateBusy = true;
+                return fs.exec(readRates, []).then(response => {
+                    if (!response || response.code !== 0 || !response.stdout || !response.stdout.includes('TGEEK_TIME\t')) return;
+                    const combined = mergeFastSample(this.lastGoodOutput || output || '', response.stdout);
+                    const sampled = networkSample(combined, this.counters);
+                    if (!sampled.interfaces.length) return;
+                    this.counters = sampled.counters;
+                    this.rateOutput = combined;
+                    const net = root.querySelector('.tgeek-network-live');
+                    if (net) {
+                        const pveLine = combined.split('\n').find(line => line.startsWith('TGEEK_PVE\t'));
+                        let pveData = null;
+                        try { pveData = pveLine ? JSON.parse(pveLine.slice(10)) : null; } catch (e) {}
+                        net.replaceChildren(snapshotStatus({stale:this.dataStale,error:this.dataError,sampledAt:this.dataSampledAt}), ...networkCards(sampled, false, pveData));
+                    }
+                    const lan = root.querySelector('.tgeek-lan-compact');
+                    if (lan) lan.replaceWith(devicePanel(combined, this.flowState, false));
+                }).catch(() => { /* keep the last successful network and station snapshot */ })
+                  .finally(() => { this.rateBusy = false; });
+            };
+            poll.add(this.ratePoll, 3);
+        }
+        this.rootNode = root;
+        return root;
+
     }
 
 });
-

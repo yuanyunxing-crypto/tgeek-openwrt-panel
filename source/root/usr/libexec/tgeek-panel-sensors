@@ -1,121 +1,11 @@
 #!/bin/sh
-# TGEEK OpenWrt Panel bounded snapshot backend.
+# TGEEK OpenWrt Panel full installation backend v1.3.7
+[ "$#" -eq 0 ] || exit 2
 export LC_ALL=C
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-tgeek_fast_counters() {
-    read -r rate_time _ < /proc/uptime || return 1
-    printf 'TGEEK_RATE_TIME\t%s\n' "$rate_time"
-    count=0
-    for path in /sys/class/net/*; do
-        [ -r "$path/statistics/rx_bytes" ] && [ -r "$path/statistics/tx_bytes" ] || continue
-        name=${path##*/}
-        case "$name" in *[!a-zA-Z0-9_.:-]*) continue ;; esac
-        read -r rx < "$path/statistics/rx_bytes" || continue
-        read -r tx < "$path/statistics/tx_bytes" || continue
-        case "$rx:$tx" in *[!0-9:]*|:*) continue ;; esac
-        printf 'TGEEK_FAST_IF\t%s\t%s\t%s\n' "$name" "$rx" "$tx"
-        count=$((count + 1))
-        [ "$count" -lt 64 ] || break
-    done
-}
-
-sensor_cache=/var/run/tgeek-panel-sensors
-sensor_snapshot=$sensor_cache/snapshot
-sensor_lock=$sensor_cache/.collecting
-last_request=$sensor_cache/last-request
-
-case "${1:-}" in
-    --rates)
-        [ "$#" -eq 1 ] || exit 2
-        tgeek_fast_counters
-        exit $?
-        ;;
-    --collect)
-        shift
-        ;;
-    "")
-        umask 077
-        mkdir -p "$sensor_cache" || exit 1
-        read -r now _ < /proc/uptime || exit 1
-
-        # Reclaim only a collector lock that has exceeded the hard runtime.
-        if [ -d "$sensor_lock" ] && [ -r "$sensor_lock/time" ]; then
-            read -r started < "$sensor_lock/time"
-            case "$started" in
-                ''|*[!0-9.]* ) ;;
-                *) if awk -v n="$now" -v s="$started" 'BEGIN { exit !(n>=s && n-s>45) }'; then rm -rf "$sensor_lock"; fi ;;
-            esac
-        fi
-
-        # A first snapshot must recover promptly if an optional reader fails.
-        # Keep the normal 30s refresh cadence once a usable snapshot exists.
-        retry_interval=30
-        [ -s "$sensor_snapshot" ] || retry_interval=5
-
-        due=0
-        if [ -r "$last_request" ]; then
-            read -r last < "$last_request"
-            case "$last" in
-                ''|*[!0-9.]* ) due=1 ;;
-                *) if awk -v n="$now" -v l="$last" -v i="$retry_interval" 'BEGIN { exit !(n>=l && n-l>=i) }'; then due=1; fi ;;
-            esac
-        elif [ ! -s "$sensor_snapshot" ]; then
-            due=1
-        else
-            due=1
-        fi
-
-        if [ "$due" = 1 ] && mkdir "$sensor_lock" 2>/dev/null; then
-            printf '%s\n' "$now" > "$sensor_lock/time"
-            tmp=$sensor_cache/.snapshot.$$
-            printf '%s\n' "$now" > "$last_request"
-            (
-                if timeout -s TERM 25 "$0" --collect > "$tmp" 2>/dev/null &&
-                    grep -q '^TGEEK_TIME[[:space:]]' "$tmp" &&
-                    [ "$(wc -c < "$tmp")" -le 262144 ]; then
-                    mv -f "$tmp" "$sensor_snapshot"
-                fi
-                rm -f "$tmp"
-                rm -rf "$sensor_lock"
-            ) </dev/null >/dev/null 2>&1 &
-        fi
-
-        if [ -r "$sensor_snapshot" ]; then
-            # Older snapshots may embed stale flow rows; the live report below is authoritative.
-            sed '/^TGEEK_DEVICE_/d' "$sensor_snapshot"
-            snapshot_time=$(sed -n 's/^TGEEK_TIME[[:space:]]*//p' "$sensor_snapshot" | head -n 1)
-            if [ -n "$snapshot_time" ]; then
-                cache_age=$(awk -v n="$now" -v s="$snapshot_time" 'BEGIN {
-                    if (n>=s) printf "%.2f", n-s; else print 999999
-                }')
-            else
-                cache_age=999999
-            fi
-            # Refresh terminal flow counters independently of the slower sensor snapshot.
-            if [ -x /usr/libexec/tgeek-panel-flows ]; then
-                local_addresses=$(ip -o addr show 2>/dev/null | awk '$3 == "inet" || $3 == "inet6" {sub(/\/.*/, "", $4); print $4}')
-                lan_neighbors=$(awk -F '\t' '$1=="TGEEK_NEIGH" {print}' "$sensor_snapshot")
-                /usr/libexec/tgeek-panel-flows "$local_addresses" "$lan_neighbors"
-            fi
-        else
-            printf 'TGEEK_SENSOR_PENDING\nTGEEK_DEVICE_UNAVAILABLE\n'
-            cache_age=999999
-        fi
-        printf 'TGEEK_CACHE_AGE\t%s\n' "$cache_age"
-        tgeek_fast_counters
-        exit 0
-        ;;
-    *)
-        exit 2
-        ;;
-esac
-[ "$#" -eq 0 ] || exit 2
-
 if command -v sensors >/dev/null 2>&1; then
-    # sensors is only a compatibility fallback; a stuck chip driver must not
-    # delay WAN/LAN discovery or cause the whole first snapshot to be discarded.
-    timeout 2 sensors 2>/dev/null
+    sensors 2>/dev/null
     sensor_status=$?
 else
     sensor_status=127
@@ -160,27 +50,17 @@ for zone in /sys/class/thermal/thermal_zone*; do
     printf 'TGEEK_TEMP\tthermal_cpu\t%s\t%s\t%s\t\ttemp\n' "${zone##*/}" "$kind" "$value"
 done
 
-# Temperatures and disk SMART are part of the 30-second cached snapshot, not
-# the CPU usage endpoint. This keeps hardware temperature reads out of the
-# higher-cadence CPU sampler.
-if [ -x /usr/libexec/tgeek-panel-disks ]; then
-    /usr/libexec/tgeek-panel-disks
-fi
-
 printf '\nTGEEK_SENSORS_EXIT=%s\n' "$sensor_status"
 read -r sample_time _ < /proc/uptime
 printf 'TGEEK_TIME\t%s\n' "$sample_time"
-# Include guest-local memory in the shared snapshot. PVE host metrics may arrive
-# later or be unavailable; the OpenWrt VM's own /proc/meminfo remains authoritative.
-awk '
-  /^MemTotal:/ { total=$2 }
-  /^MemAvailable:/ { available=$2; found=1 }
-  END {
-    if (total>0 && found && available>=0 && available<=total)
-      printf "TGEEK_MEM\t%.2f\n",100*(total-available)/total
-    else print "TGEEK_MEM_UNAVAILABLE"
-  }
-' /proc/meminfo
+
+
+# CPU-only helper is shared by full RPC and the fast CPU refresh endpoint.
+if [ -x /usr/libexec/tgeek-panel-cpu ]; then
+    /usr/libexec/tgeek-panel-cpu
+else
+    printf 'TGEEK_CPU_UNAVAILABLE\nTGEEK_MEM_UNAVAILABLE\n'
+fi
 
 # Find WAN/LAN logical interfaces by firewall zones; support any number and names.
 tgeek_wans= tgeek_lans= tgeek_all=
@@ -212,19 +92,19 @@ while :; do
 done
 # A network can be missing from firewall configuration on older installs.
 for tgeek_net in wan lan; do
-    if ubus -t 1 call "network.interface.$tgeek_net" status >/dev/null 2>&1; then
+    if ubus call "network.interface.$tgeek_net" status >/dev/null 2>&1; then
         tgeek_add_role "$tgeek_net" "$tgeek_net"
     fi
 done
 # Additional logical WAN interfaces with conventional names, even without a zone.
-for obj in $(ubus -t 1 list 'network.interface.*' 2>/dev/null); do
+for obj in $(ubus list 'network.interface.*' 2>/dev/null); do
     tgeek_net=${obj#network.interface.}
     case "$tgeek_net" in wan[0-9]*|wan_*) tgeek_add_role wan "$tgeek_net" ;; esac
 done
 
 lan_neighbors=
 for iface in $tgeek_all; do
-    data=$(ubus -t 1 call "network.interface.$iface" status 2>/dev/null) || continue
+    data=$(ubus call "network.interface.$iface" status 2>/dev/null) || continue
     device=$(printf '%s' "$data" | jsonfilter -e '@.device')
     l3=$(printf '%s' "$data" | jsonfilter -e '@.l3_device')
     up=$(printf '%s' "$data" | jsonfilter -e '@.up')
@@ -365,6 +245,106 @@ for logical in $tgeek_all; do
     tgeek_physical_link "$dev" || :
 done
 
+# Keep per-flow counters in RAM. Only cumulative per-device counters cross RPC.
+# Conntrack estimates only routed/visible flows (offload and LAN switching can bypass them).
+# Safety: 8s wall time / 100k lines / 8 MiB state / 48 KiB output / 256 devices.
+# State is atomically replaced only after a complete successful scan; failures keep old state.
+flow_acct=/proc/sys/net/netfilter/nf_conntrack_acct
+if [ "$(cat "$flow_acct" 2>/dev/null)" = 1 ] && [ -r /proc/net/nf_conntrack ]; then
+    (
+        umask 077
+        flow_dir=/var/run/tgeek-panel-flows
+        mkdir -p "$flow_dir" && mkdir "$flow_dir/lock" || exit 1
+        trap 'rm -f "$flow_dir/lock/state" "$flow_dir/lock/report"; rmdir "$flow_dir/lock"' EXIT
+        trap 'exit 1' HUP INT TERM
+        local_addresses=$(ip -o addr show 2>/dev/null | awk '$3 == "inet" || $3 == "inet6" {sub(/\/.*/, "", $4); print $4}')
+        # Read uptime after acquiring the lock so concurrent RPCs cannot reverse sample order.
+        read -r flow_time _ < /proc/uptime
+        # Bound wall-clock time; never publish a truncated or timed-out snapshot.
+        timeout -s TERM 8 awk -F '\t' -v addresses="$local_addresses" -v neighbors="$lan_neighbors" \
+            -v previous="$flow_dir/state" -v next_state="$flow_dir/lock/state" -v now="$flow_time" '
+            BEGIN {
+                n=split(addresses, addr, /[[:space:]]+/)
+                for (i=1;i<=n;i++) localip[addr[i]]=1
+                n=split(neighbors, lines, /\n/)
+                for (i=1;i<=n;i++) {
+                    split(lines[i], fields, /\t/)
+                    ip=fields[3]; mac=fields[2]
+                    if (ip=="") continue
+                    if ((ip in owner) && owner[ip]!=mac) owner[ip]=""
+                    else owner[ip]=mac
+                    present[mac]=1
+                }
+                epoch=now
+                while ((getline < previous)>0) {
+                    if ($1=="S") { epoch=$2; stamp=$3 }
+                    if ($1=="F") { oldmac[$2]=$3; oldrx[$2]=$4; oldtx[$2]=$5 }
+                    if ($1=="D" && ($2 in present || ($5 ~ /^[0-9.]+$/ && now >= $5 && now-$5 <= 86400))) {
+                        rx[$2]=$3+0; tx[$2]=$4+0; last_seen[$2]=($2 in present) ? now : $5;
+                        tracked[$2]=1
+                    }
+                }
+                close(previous)
+                printf "S\t%s\t%s\n", epoch, now > next_state
+            }
+            {
+                n=split($0, parts, /[[:space:]]+/)
+                count=0; source=""; reply=""; key=""; first=""; second=""
+                for (i=1;i<=n;i++) {
+                    field=parts[i]
+                    if (field ~ /^src=/) {
+                        count++
+                        if (count==1) source=substr(field,5)
+                        if (count==2) reply=substr(field,5)
+                    }
+                    if (field ~ /^(src|dst|sport|dport|id|type|code|zone)=/) key=key "|" field
+                    if (field ~ /^bytes=/ && count==1) first=substr(field,7)
+                    if (field ~ /^bytes=/ && count==2) second=substr(field,7)
+                }
+                flow_count++
+                # Process the entire conntrack table up to a separate safety ceiling.
+                # A normal multi-WAN host with 4k-10k flows must not fail here.
+                if (flow_count > 100000) { overflow=1; exit 12 }
+                if (count!=2 || (source in localip) || (reply in localip) ||
+                    (owner[source]!="" && owner[reply]!="") ||
+                    first !~ /^[0-9]+$/ || second !~ /^[0-9]+$/) next
+                mac=owner[source]!="" ? owner[source] : owner[reply]
+                if (mac=="") next
+                key=parts[3] key
+                if (key in seen) next
+                seen[key]=1
+                received=owner[source]!="" ? second : first
+                sent=owner[source]!="" ? first : second
+                if (stamp!="" && now>stamp && now-stamp<=30 && oldmac[key]==mac &&
+                    received+0>=oldrx[key]+0 && sent+0>=oldtx[key]+0) {
+                    rx[mac]+=received-oldrx[key]
+                    tx[mac]+=sent-oldtx[key]
+                }
+                printf "F\t%s\t%s\t%s\t%s\n", key, mac, received, sent > next_state
+            }
+            END {
+                if (overflow) exit 12
+                if (overflow) exit 12
+                printf "TGEEK_DEVICE_SAMPLE\t%s\t%s\n", epoch, now
+                printf "TGEEK_DEVICE_STATUS\tcomplete\t%d\n", flow_count
+                for (mac in present) { tracked[mac]=1; last_seen[mac]=now }
+                for (mac in tracked) {
+                    total_devices++
+                    if (total_devices > 256) { overflow=1; break }
+                    printf "D\t%s\t%.0f\t%.0f\t%.0f\n", mac, rx[mac], tx[mac], last_seen[mac] > next_state
+                    if (mac in present)
+                        printf "TGEEK_DEVICE_BYTES\t%s\t%.0f\t%.0f\n", mac, rx[mac], tx[mac]
+                }
+                if (overflow) exit 12
+                if (close(next_state)!=0) exit 1
+            }' /proc/net/nf_conntrack > "$flow_dir/lock/report" || exit 1
+        [ "$(wc -c < "$flow_dir/lock/report")" -le 49152 ] || exit 1
+        [ "$(wc -c < "$flow_dir/lock/state")" -le 8388608 ] || exit 1
+        mv -f "$flow_dir/lock/state" "$flow_dir/state" || exit 1
+        cat "$flow_dir/lock/report"
+    ) 2>/dev/null || printf 'TGEEK_DEVICE_UNAVAILABLE\n'
+fi
+
 for path in /sys/class/net/*; do
     [ -e "$path/device" ] || continue
     driver=$(readlink "$path/device/driver" 2>/dev/null) || driver=
@@ -394,4 +374,3 @@ if [ "$pve_enabled" = 1 ] && [ -n "$pve_url" ] && [ "${#pve_token}" -ge 32 ]; th
     esac
 fi
 exit 0
-

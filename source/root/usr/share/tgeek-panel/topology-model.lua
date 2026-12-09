@@ -19,7 +19,7 @@ local function has(t,x)for _,v in ipairs(list(t))do if v==x then return true end
 M.dev=dev;M.mac=mac;M.ip=ip
 function M.build(s)
  s=obj(s);local now=tonumber(s.at)or 0
- local out={version='1.9.52',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
+ local out={version='1.9.66-r11',schema_version=1,status='ok',sampled_at=now,nodes={},partial=s.partial==true,capabilities=obj(s.capabilities),warnings={},limits={nodes=192,clients=96},manual=false}
  local nodes,devices,localMacs,clients={},{},{},{}
  local function add(n)
   if nodes[n.id]then return nodes[n.id]end
@@ -96,7 +96,11 @@ function M.build(s)
    if n then n.kind='wifi';n.label='本机 AP · '..d;n.evidence='本机 hostapd 无线接口'
     for m,v in pairs(obj(obj(radio.data).clients))do
      v=obj(v);local c=(v.assoc==true or v.authorized==true)and client(mac(m))
-     if c and (v.assoc==true or v.authorized==true)then c.wifi[d]=true;c.sources.HOSTAPD=true;c.authorized=v.authorized==true;wifiCount=wifiCount+1 end
+     if c and (v.assoc==true or v.authorized==true)then
+      c.wifi[d]=true;c.sources.HOSTAPD=true;c.authorized=v.authorized==true
+      c.connection_medium='wireless';c.medium_at=now;c.medium_sources={'OpenWrt 本机 hostapd 当前客户端关联'}
+      wifiCount=wifiCount+1
+     end
     end
    end
   end
@@ -169,7 +173,7 @@ function M.build(s)
     local g=group('router','unplaced','发现的设备 · 位置未确认','仅有租约或关联网络不唯一，不能推断接在哪个端口');parent=g and g.id;evidence='租约或多个接口信息，未确定接入位置';edge='reachability'
    end
   end
-  add({id='client:'..m,parent=parent or 'router',kind='client',label=c.name~=''and c.name or sorted(c.addresses)[1]or m,state=#radios==1 and (c.authorized and 'associated'or 'associated_unverified')or c.recent and 'recent'or 'unknown',link=edge or 'reachability',evidence=evidence or '位置未确认',info={mac=m,addresses=sorted(c.addresses),sources=sorted(c.sources),interfaces=sorted(c.interfaces),neighbor_state=c.neighbor_state,lease_until=c.lease_until,static_binding=c.static_binding}})
+  add({id='client:'..m,parent=parent or 'router',kind='client',label=c.name~=''and c.name or sorted(c.addresses)[1]or m,state=#radios==1 and (c.authorized and 'associated'or 'associated_unverified')or c.recent and 'recent'or 'unknown',link=edge or 'reachability',evidence=evidence or '位置未确认',info={mac=m,addresses=sorted(c.addresses),sources=sorted(c.sources),interfaces=sorted(c.interfaces),neighbor_state=c.neighbor_state,lease_until=c.lease_until,static_binding=c.static_binding,connection_medium=c.connection_medium,medium_at=c.medium_at,medium_sources=c.medium_sources}})
  end
  -- Bad/missing parents or malicious cycles never reach the renderer as a cycle.
  for _,n in ipairs(out.nodes)do

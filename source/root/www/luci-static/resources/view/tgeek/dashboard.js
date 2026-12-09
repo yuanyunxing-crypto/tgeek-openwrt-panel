@@ -41,9 +41,7 @@ return view.extend({
     handleSave: null,
     handleReset: null,
     load: function() {
-        // Return the view immediately. Sensor/flow sampling can take seconds on
-        // OpenWrt 24 and must not hold LuCI's first render or other RPC calls.
-        return Promise.resolve([{ output: '', stale: true }, {}]);
+        return panel.load().then(result => [result, {}]);
     },
     render: function(data) {
         document.body.classList.add('tgeek-dashboard-page');
@@ -60,7 +58,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 .tgeek-disk-item{display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--background-color-medium, #f6f8fb);color:var(--text-color-highest, inherit);border-radius:7px;overflow-wrap:anywhere}
 .tgeek-disk-item small{color:var(--text-color-high, #64748b)}
 .tgeek-inventory-temperatures{border-top:1px solid var(--border-color-medium, #d5deeb);margin-top:10px;padding-top:8px}.tgeek-inventory-temperatures small{color:var(--text-color-high, #64748b)}.tgeek-inventory-temperatures h4{display:none}.tgeek-inventory-temperatures .tgeek-disk-row{display:flex;justify-content:space-between;gap:10px;margin:7px 0}.tgeek-inventory-temperatures p{margin:7px 0}
-@media(max-width:900px){.tgeek-dashboard .tgeek-inventory{grid-template-columns:1fr}body.tgeek-dashboard-page .container{width:auto;margin-left:8px;margin-right:8px;padding-left:8px;padding-right:8px}}
+@media(max-width:850px){.tgeek-dashboard .tgeek-inventory{grid-template-columns:1fr}body.tgeek-dashboard-page .container{width:auto;margin-left:8px;margin-right:8px;padding-left:8px;padding-right:8px}}
 
 /* Shared 24/25 compact dashboard presentation. */
 .tgeek-layout-compact .tgeek-inventory{padding:10px 12px!important;gap:12px!important;margin-bottom:8px!important}
@@ -192,7 +190,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 .tgeek-disk-item{display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--background-color-medium, #f6f8fb);color:var(--text-color-highest, inherit);border-radius:7px;overflow-wrap:anywhere}
 .tgeek-disk-item small{color:var(--text-color-high, #64748b)}
 .tgeek-inventory-temperatures{border-top:1px solid #d5deeb;margin-top:10px;padding-top:8px}.tgeek-inventory-temperatures small{color:var(--text-color-high, #64748b)}.tgeek-inventory-temperatures h4{display:none}.tgeek-inventory-temperatures .tgeek-disk-row{display:flex;justify-content:space-between;gap:10px;margin:7px 0}.tgeek-inventory-temperatures p{margin:7px 0}
-@media(max-width:900px){.tgeek-dashboard .tgeek-inventory{grid-template-columns:1fr}body.tgeek-dashboard-page .container{width:auto;margin-left:8px;margin-right:8px;padding-left:8px;padding-right:8px}}
+@media(max-width:850px){.tgeek-dashboard .tgeek-inventory{grid-template-columns:1fr}body.tgeek-dashboard-page .container{width:auto;margin-left:8px;margin-right:8px;padding-left:8px;padding-right:8px}}
 
 /* Shared 24/25 compact dashboard presentation. */
 .tgeek-layout-compact .tgeek-inventory{padding:10px 12px!important;gap:12px!important;margin-bottom:8px!important}
@@ -309,34 +307,32 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
 }
 
 `;
-        let hardware = data[1] || {};
-        const slot = E('div', {}, [panel.render(data[0], hardware, true)]);
+        const slot = E('div', {}, [panel.render(data[0], data[1], true)]);
         // Keep independently refreshed modules mounted across hardware updates.
         const extras = E('div', {class:'tgeek-panel tgeek-persistent-modules'}, [topology.render(), ...panel.renderExtras()]);
         const temperatures = E('div', {class:'tgeek-inventory-temperatures'}, [panel.diskDetails(data[0])]);
-        const uptimeNode = E('span', {class:'tgeek-system-uptime'}, formatUptime(uptimeValue(data[0], hardware.uptime_seconds)));
-        let inventoryNode = inventory(hardware, temperatures, uptimeNode);
+        const uptimeNode = E('span', {class:'tgeek-system-uptime'}, formatUptime(uptimeValue(data[0], (data[1] || {}).uptime_seconds)));
+        const inventoryNode = inventory(data[1] || {}, temperatures, uptimeNode);
         const root = E('div', {class:'tgeek-dashboard tgeek-layout-compact'}, [E('style', {}, css), inventoryNode, slot, extras]);
+        fs.exec('/usr/libexec/tgeek-panel-hardware', []).then(r => {
+            if (!inventoryNode.isConnected || !r || r.code !== 0) return;
+            let hardware = {};
+            try { hardware = JSON.parse(r.stdout); } catch (_) { return; }
+            inventoryNode.replaceWith(inventory(hardware, temperatures, uptimeNode));
+            panel.updateHardware(hardware);
+        }).catch(() => {});
         let busy = false;
-        let pendingRetry = null;
-        const refreshDashboard = function() {
+        poll.add(function() {
             if (busy || document.hidden || !root.isConnected) return Promise.resolve();
             busy = true;
             return panel.load().then(result => {
-                if (!root.isConnected) return;
-                const pending = !!(result && (result.pending === true ||
-                    (result.output && result.output.includes('TGEEK_SENSOR_PENDING'))));
-                if (pending) {
-                    if (pendingRetry === null)
-                        pendingRetry = setTimeout(() => { pendingRetry = null; refreshDashboard(); }, 3000);
-                } else if (pendingRetry !== null) {
-                    clearTimeout(pendingRetry);
-                    pendingRetry = null;
-                }
+                const signature = (result.output || '') + '\nstate=' + !!result.stale + '\nerror=' + !!result.error;
+                if (slot.dataset.signature === signature) return;
+                slot.dataset.signature = signature;
                 const oldList=slot.querySelector('.tgeek-lan-list');
                 const listScroll=oldList?oldList.scrollTop:0;
                 const pageScroll=window.scrollY;
-                const child = panel.render(result, hardware, true);
+                const child = panel.render(result, panel.hardwareData || data[1], true);
                 slot.replaceChildren(child);
                 const newList=slot.querySelector('.tgeek-lan-list');
                 if(newList)newList.scrollTop=listScroll;
@@ -344,21 +340,9 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
                 temperatures.replaceChildren(panel.diskDetails(result));
                 const uptime = uptimeValue(result, null);
                 if (uptime !== null) uptimeNode.textContent = formatUptime(uptime) + (result.stale ? '（上次采样）' : '');
-            }).catch(() => {}).finally(() => {busy = false;});
-        };
-        // Paint the dashboard shell first, then start the bounded sampler.
-        setTimeout(refreshDashboard, 250);
-        fs.exec('/usr/libexec/tgeek-panel-hardware', []).then(r => {
-            try { hardware = r.code === 0 ? JSON.parse(r.stdout) : hardware; } catch (_) {}
-            if (!root.isConnected) return;
-            const nextInventory = inventory(hardware, temperatures, uptimeNode);
-            inventoryNode.replaceWith(nextInventory);
-            inventoryNode = nextInventory;
-        }).catch(() => {});
-        // The panel refresh rebuilds the LAN table and trend DOM; keep it at 15s to avoid
-        // repeated full-page subtree replacement while preserving independent CPU sampling.
-        poll.add(refreshDashboard, 15);
+            }).finally(() => {busy = false;});
+        }, 15);
+        slot.dataset.signature = (data[0].output || '') + '\nstate=' + !!data[0].stale + '\nerror=' + !!data[0].error;
         return root;
     }
 });
-

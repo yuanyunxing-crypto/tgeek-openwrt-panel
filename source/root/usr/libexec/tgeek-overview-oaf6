@@ -3,26 +3,33 @@
 if #arg~=0 then os.exit(2) end
 local json=require 'luci.jsonc'
 local function emit(v) io.write(json.stringify(v)) end
-local p=io.popen('PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus -t 2 call appfilter dev_list 2>/dev/null')
+local methods=io.popen('PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus -t 1 -v list appfilter 2>/dev/null')
+local methodText=methods and (methods:read(16384) or '') or '';if methods then methods:close() end
+if not methodText:find('dev_list',1,true) then emit({status='unsupported'});return end
+local p=io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus -t 2 call appfilter dev_list '{}' 2>/dev/null")
 if not p then emit({status='unavailable'});return end
 local raw=p:read(1048577) or '';p:close()
 if #raw>1048576 then emit({status='too_large'});return end
 local ok,data=pcall(json.parse,raw)
-if not ok or type(data)~='table' or type(data.devlist)~='table' then emit({status='unavailable'});return end
+if not ok or type(data)~='table' then emit({status='unavailable'});return end
 local function text(v) return type(v)=='string' and v:sub(1,256) or '' end
+local devlist=type(data.devlist)=='table' and data.devlist or type(data.devices)=='table' and data.devices or type(data.list)=='table' and data.list or type(data.data)=='table' and (data.data.devlist or data.data.devices) or nil
+if type(devlist)~='table' then emit({status='unavailable'});return end
 local records,seen={},{}
-for _,dev in ipairs(data.devlist) do
- if type(dev)=='table' and type(dev.applist)=='table' then
-  local mac=text(dev.mac):lower()
-  local ip=text(dev.ip)
-  local name=text(dev.nickname)
+for _,dev in pairs(devlist) do
+ if type(dev)=='table' then
+  local apps=type(dev.applist)=='table' and dev.applist or type(dev.apps)=='table' and dev.apps or type(dev.app_list)=='table' and dev.app_list or {}
+  local mac=text(dev.mac or dev.macaddr or dev.mac_address):lower()
+  local ip=text(dev.ip or dev.ipaddr or dev.ip_address)
+  local name=text(dev.nickname or dev.hostname or dev.name)
   if name=='' then name=text(dev.hostname) end
   if name=='*' then name='' end
-  for _,app in ipairs(dev.applist) do
-   if type(app)=='table' and tonumber(app.id) then
-    local key=(mac~='' and mac or ip)..'|'..tostring(app.id)
+  for _,app in pairs(apps) do
+   if type(app)=='table' and tonumber(app.id or app.appid or app.app_id) then
+    local appid=tonumber(app.id or app.appid or app.app_id)
+    local key=(mac~='' and mac or ip)..'|'..tostring(appid)
     if not seen[key] then
-     records[#records+1]={mac=mac,ip=ip,hostname=name,appid=tonumber(app.id),appname=text(app.name)}
+     records[#records+1]={mac=mac,ip=ip,hostname=name,appid=appid,appname=text(app.name or app.appname or app.app_name)}
      seen[key]=true
     end
    end

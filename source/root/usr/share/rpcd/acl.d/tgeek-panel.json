@@ -21,6 +21,12 @@
         "/usr/libexec/tgeek-panel-sensors": [
           "exec"
         ],
+        "/usr/libexec/tgeek-panel-snapshot": [
+          "exec"
+        ],
+        "/usr/libexec/tgeek-panel-rates": [
+          "exec"
+        ],
         "/usr/libexec/tgeek-panel-cpu": [
           "exec"
         ],

@@ -1,0 +1,84 @@
+#!/usr/bin/lua
+-- Fast, read-only interface and station counters. No neighbor scan or conntrack walk.
+if #arg ~= 0 then os.exit(2) end
+local json=require 'luci.jsonc'
+local function read(path)
+ local f=io.open(path,'r');if not f then return nil end
+ local s=f:read('*l');f:close();return s
+end
+local function call(command,limit)
+ local p=io.popen(command,'r');if not p then return nil end
+ local s=p:read((limit or 262144)+1) or '';p:close()
+ if #s>(limit or 262144) then return nil end
+ return s
+end
+local uptime=tonumber((read('/proc/uptime') or ''):match('^(%d+%.?%d*)')) or 0
+io.write(string.format('TGEEK_TIME\t%.2f\n',uptime))
+io.write(string.format('TGEEK_WIFI_SAMPLE\t%.2f\n',uptime))
+local wanNames={}
+local zones={}
+local fw=call('uci -q show firewall 2>/dev/null',65536) or ''
+for line in fw:gmatch('[^\r\n]+') do
+ local index,key,value=line:match("^firewall%.@zone%[(%d+)%]%.([%w_]+)='([^']*)'$")
+ if index then zones[index]=zones[index] or {};zones[index][key]=value end
+end
+for _,entry in pairs(zones) do
+ local zone,nets,masq=entry.name or '',entry.network or '',entry.masq or ''
+ local isWan=zone=='wan' or zone:match('^wan%d+$') or zone:match('^wan_') or zone:match('_wan$') or (masq=='1' and not (zone=='lan' or zone:match('^lan%d*$')))
+ if isWan then for name in nets:gmatch('[%w_.-]+') do wanNames[name]=true end end
+end
+local raw=call('ubus -t 1 call network.interface dump 2>/dev/null',262144)
+local ok,dump=pcall(json.parse,raw or '')
+if ok and type(dump)=='table' and type(dump.interface)=='table' then
+ for _,i in ipairs(dump.interface) do
+  if type(i)=='table' and type(i.interface)=='string' and i.interface:match('^[%w_.-]+$') then
+   local l3=type(i.l3_device)=='string' and i.l3_device or type(i.device)=='string' and i.device or ''
+   if l3:match('^[%w_.:-]*$') then
+    if wanNames[i.interface] or i.interface:match('^wan%d*$') or i.interface:match('^wan_') then io.write('TGEEK_WAN\t',i.interface,'\n') end
+    local base='/sys/class/net/'..l3
+    local index=read(base..'/ifindex') or ''
+    local rx=read(base..'/statistics/rx_bytes') or ''
+    local tx=read(base..'/statistics/tx_bytes') or ''
+    local members={}
+    local pipe=io.popen('ls -1 '..base..'/brif 2>/dev/null','r')
+    if pipe then for member in pipe:lines() do
+     if member:match('^[%w_.:-]+$') then members[#members+1]=member end
+    end;pipe:close() end
+    local ipv4='';if type(i['ipv4-address'])=='table' and type(i['ipv4-address'][1])=='table' then ipv4=i['ipv4-address'][1].address or '' end
+    local up=i.up==true and 'true' or 'false'
+    local age=tonumber(i.uptime) or ''
+    local proto=type(i.proto)=='string' and i.proto or ''
+    io.write(table.concat({'TGEEK_IF',i.interface,i.device or '',l3,up,tostring(age),index,rx,tx,table.concat(members,', ')},'\t'),'\n')
+    io.write(table.concat({'TGEEK_IF_INFO',i.interface,proto,ipv4},'\t'),'\n')
+   end
+  end
+ end
+end
+
+-- Hostapd station counters are authoritative for associated Wi-Fi clients.
+local list=call("ubus list 'hostapd.*' 2>/dev/null",16384) or ''
+local seen={}
+for object in list:gmatch('[^\r\n]+') do
+ if object:match('^hostapd%.[%w_.%-]+$') then
+  local body=call('ubus -t 1 call '..object..' get_clients 2>/dev/null',262144)
+  local parsed,clients=pcall(json.parse,body or '')
+  if parsed and type(clients)=='table' and type(clients.clients)=='table' then
+   for mac,c in pairs(clients.clients) do
+    if type(mac)=='string' and mac:lower():match('^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$') and type(c)=='table' then
+     local bytes=type(c.bytes)=='table' and c.bytes or c
+     local rx=tonumber(bytes.rx or bytes.rx_bytes);local tx=tonumber(bytes.tx or bytes.tx_bytes)
+     local key=mac:lower()
+     if not seen[key] then
+      seen[key]=true
+      if rx and tx and rx>=0 and tx>=0 and rx<9007199254740992 and tx<9007199254740992 then
+       io.write('TGEEK_WIFI_BYTES\t',key,'\t',string.format('%.0f',rx),'\t',string.format('%.0f',tx),'\n')
+      end
+      local ip=type(c.ip)=='string' and c.ip or type(c.address)=='string' and c.address or ''
+      local name=type(c.hostname)=='string' and c.hostname or type(c.host)=='string' and c.host or ''
+      io.write('TGEEK_WIFI_ASSOC\t',key,'\t',ip:gsub('[%c\t]',''), '\t',name:gsub('[%c\t]',''), '\n')
+     end
+    end
+   end
+  end
+ end
+end

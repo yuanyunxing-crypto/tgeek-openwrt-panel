@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.102
+name: Build and publish TGEEK Panel 1.9.66-r11
 
 on:
   push:
@@ -18,55 +18,64 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate versioned LuCI JavaScript
+      - name: Validate JavaScript and shell scripts
         run: |
-          for f in source/root/www/luci-static/resources/tgeek/topology_1_9_102.js source/root/www/luci-static/resources/tgeek/switches_1_9_102.js source/root/www/luci-static/resources/tgeek/wireless_1_9_102.js source/root/www/luci-static/resources/tgeek/panel_1_9_102.js source/root/www/luci-static/resources/tgeek/overview_1_9_102.js source/root/www/luci-static/resources/view/tgeek/dashboard_1_9_102.js; do node --check "$f"; done
-      - name: Build IPK and APK in Alpine
+          find source/root/www/luci-static/resources -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          sh -n source/build-ipk.sh source/build.sh source/install.sh
+          sh -n source/scripts/ipkg-build source/scripts/post-install source/scripts/post-deinstall
+      - name: Build and inspect OpenWrt 24 and 25 packages
         run: |
           mkdir -p dist
           docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work/source alpine:edge sh -ec '
-            apk add --no-cache apk-tools tar lua5.1
-            find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
+            apk add --no-cache apk-tools binutils coreutils tar lua5.1
+            find root -type f -name "*.lua" -exec luac5.1 -p {} \;
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.102-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-11_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
-            gzip -t "$ipk"
-            tar -tzf "$ipk" | grep -Fx ./debian-binary
-            tar -tzf "$ipk" | grep -Fx ./control.tar.gz
-            tar -tzf "$ipk" | grep -Fx ./data.tar.gz
-            tar -xOf "$ipk" ./control.tar.gz | gzip -t
-            tar -xOf "$ipk" ./data.tar.gz | gzip -t
-            data=/tmp/tgeek-panel-data.tar.gz
-            tar -xOf "$ipk" ./data.tar.gz > "$data"
-            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect ./usr/libexec/tgeek-panel-flows ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-translation-optimize ./usr/libexec/tgeek-overview-oaf ./usr/libexec/rpcd/tgeek.wireless; do
-              entry=$(tar -tvzf "$data" "$f")
+            members=$(ar t "$ipk")
+            printf "%s\n" "$members" | grep -Fx debian-binary
+            printf "%s\n" "$members" | grep -Fx data.tar.gz
+            printf "%s\n" "$members" | grep -Fx control.tar.gz
+            test "$(ar p "$ipk" debian-binary)" = 2.0
+            ar p "$ipk" data.tar.gz | gzip -t
+            ar p "$ipk" control.tar.gz | gzip -t
+            ar p "$ipk" data.tar.gz > /tmp/tgeek-panel-data.tar.gz
+            tar -tzf /tmp/tgeek-panel-data.tar.gz >/dev/null
+            for f in ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-snapshot ./usr/libexec/tgeek-panel-rates ./usr/libexec/tgeek-overview-oaf6 ./usr/libexec/tgeek-overview-status; do
+              entry=$(tar -tvzf /tmp/tgeek-panel-data.tar.gz "$f")
               case "$entry" in -rwxr-xr-x*) ;; *) echo "Missing executable mode on $f"; exit 1 ;; esac
             done
-            rm -f "$data"
+            rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.102-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.66-r11.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r11.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.102-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r11-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r11-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.102-1_all.ipk luci-app-tgeek-panel-1.9.102-r1.apk TGEEK-Panel-1.9.102-Source.tar.gz > SHA256SUMS
-      - name: Publish release
+          sha256sum luci-app-tgeek-panel_1.9.66-11_all.ipk luci-app-tgeek-panel-1.9.66-r11.apk TGEEK-Panel-1.9.66-r11-Source.tar.gz TGEEK-Panel-1.9.66-r11-Install.md > SHA256SUMS
+      - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.9.102 >/dev/null 2>&1; then
-            echo "TGEEK Panel 1.9.102 already published; leaving the existing release untouched."
-            exit 0
-          fi
-          gh release create v1.9.102 \
-            --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.102" \
-            --notes "Improve first-visit dashboard readiness with bounded short retries for the detached flow report, start an initial conntrack scan when no report exists, include OpenWrt guest memory in the local snapshot, and refresh PVE guest memory independently of exporter success. Dynamic dashboard data continues through LuCI ubus RPC while new 1.9.102 resource paths avoid stale browser-cached modules. Publish matching OpenWrt 24 IPK and OpenWrt 25 APK." \
-            dist/luci-app-tgeek-panel_1.9.102-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.102-r1.apk \
-            dist/TGEEK-Panel-1.9.102-Source.tar.gz \
-            dist/SHA256SUMS
-          if gh release view v1.9.20 >/dev/null 2>&1; then
-            gh release delete v1.9.20 --yes --cleanup-tag
+          tag=v1.9.66-r11
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" \
+              dist/luci-app-tgeek-panel_1.9.66-11_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r11.apk \
+              dist/TGEEK-Panel-1.9.66-r11-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r11-Install.md \
+              dist/SHA256SUMS --clobber
+          else
+            gh release create "$tag" \
+              --target "$GITHUB_SHA" \
+              --title "TGEEK Panel 1.9.66-r11" \
+              --notes "Fix first-screen readiness and split collection cadence; add RAM snapshots and truthful interface/client rate labels; separate Wi-Fi association, AP/Mesh parent, and AP uplink evidence; isolate OAF 6.17 compatibility; align version metadata. IPK/APK and source are built and inspected by this workflow." \
+              dist/luci-app-tgeek-panel_1.9.66-11_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r11.apk \
+              dist/TGEEK-Panel-1.9.66-r11-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r11-Install.md \
+              dist/SHA256SUMS
           fi

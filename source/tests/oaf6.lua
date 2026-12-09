@@ -7,7 +7,11 @@ local fixture={devlist={
 }}
 local calls=0
 io.popen=function(cmd)
- calls=calls+1;assert(cmd=='PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus -t 2 call appfilter dev_list 2>/dev/null')
+ calls=calls+1
+ if cmd=='PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus -t 1 -v list appfilter 2>/dev/null' then
+  return {read=function()return "'appfilter'\n\t'dev_list'\n"end,close=function()end}
+ end
+ assert(cmd=="PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus -t 2 call appfilter dev_list '{}' 2>/dev/null")
  return {read=function()return json.encode(fixture)end,close=function()end}
 end
 local result
@@ -15,10 +19,12 @@ io.write=function(value)result=json.decode(value)end
 arg={}
 local helper='root/usr/libexec/tgeek-overview-oaf6'
 dofile(helper)
-assert(calls==1 and result.status=='ok' and #result.list==2)
+assert(calls==2 and result.status=='ok' and #result.list==2)
 assert(result.list[1].appname=='Chat' and result.list[1].ip=='192.0.2.2' and result.list[1].hostname=='')
 assert(result.list[2].hostname=='Desk')
 assert(result.list[1].up==nil and result.list[1].down==nil)
+fixture={devices={{macaddr='02:00:00:00:00:01',ipaddr='192.0.2.8',apps={{app_id=43,app_name='Browser'}}}}};dofile(helper)
+assert(result.status=='ok' and #result.list==1 and result.list[1].appid==43 and result.list[1].appname=='Browser')
 fixture={devlist={}};dofile(helper);assert(result.status=='ok' and #result.list==0)
 fixture={};dofile(helper);assert(result.status=='unavailable')
-print('PASS: OAF6 verified devlist/applist schema, single read, deduplication, names, valid empty and invalid schema; no invented bytes')
+print('PASS: OAF method discovery, legacy and alternate list schemas, deduplication, names, valid empty and invalid schema; no invented bytes')
