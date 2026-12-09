@@ -13,19 +13,41 @@
 - 修复 1.9.97 在 OpenWrt 24 上 OAF 页面 API 返回 404：新版不再依赖 `admin/services/oaf/api/...` LuCI 路由，而是从路由本机只读调用 `fwx.common` ubus；兼容 OAF 6 时回退 `appfilter.dev_list`。OAF 数据采集与 Nikki 独立运行，接口错误不会阻塞另一个来源。
 - 安装时移除导致 `zh-cn` HTTP 500 的旧 LuCI 翻译控制器补丁。
 
-## 安装
+## 在线安装（GitHub Release v1.9.98）
 
-从 GitHub Release 下载与系统匹配的包，上传到路由器 `/tmp`。OpenWrt 24.10 使用 `luci-app-tgeek-panel_1.9.98-1_all.ipk`：
+以下命令会从 GitHub 下载对应安装包和 `SHA256SUMS`，校验通过后再安装。请在路由器 SSH 中按系统版本执行。
+
+### OpenWrt 24.10（IPK）
 
 ```sh
-opkg install /tmp/luci-app-tgeek-panel_1.9.98-1_all.ipk
+cd /tmp
+base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.98'
+pkg='luci-app-tgeek-panel_1.9.98-1_all.ipk'
+curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+opkg install "/tmp/$pkg"
 /etc/init.d/rpcd restart
 cat /usr/share/tgeek-panel/version
 ```
 
-版本应显示 `1.9.98`。然后关闭旧 LuCI 标签页，重新登录并强制刷新浏览器缓存。安装会保留现有面板配置。
+### OpenWrt 25（APK）
 
-OpenWrt 25 使用 Release 中的 `luci-app-tgeek-panel-1.9.98-r1.apk`，执行 `apk add --allow-untrusted /tmp/luci-app-tgeek-panel-1.9.98-r1.apk`，再执行 `/etc/init.d/rpcd restart`。如果通过 LuCI 软件包页面安装，安装完成后单独执行 `rpcd restart`，再重新登录。
+```sh
+cd /tmp
+base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.98'
+pkg='luci-app-tgeek-panel-1.9.98-r1.apk'
+curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
+curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
+grep -F "  $pkg" SHA256SUMS | sha256sum -c -
+apk add --allow-untrusted "/tmp/$pkg"
+/etc/init.d/rpcd restart
+cat /usr/share/tgeek-panel/version
+```
+
+版本应显示 `1.9.98`。安装会保留现有面板配置。安装后关闭旧 LuCI 标签页并重新登录；若仍加载旧版脚本，再对 LuCI 页面强制刷新。
+
+如果已经把包上传到 `/tmp`，可跳过 `curl` 和校验步骤，直接执行相应的 `opkg install` 或 `apk add` 命令。
 
 ## 预期表现
 
