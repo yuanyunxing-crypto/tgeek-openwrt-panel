@@ -318,11 +318,21 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
         let inventoryNode = inventory(hardware, temperatures, uptimeNode);
         const root = E('div', {class:'tgeek-dashboard tgeek-layout-compact'}, [E('style', {}, css), inventoryNode, slot, extras]);
         let busy = false;
+        let pendingRetry = null;
         const refreshDashboard = function() {
             if (busy || document.hidden || !root.isConnected) return Promise.resolve();
             busy = true;
             return panel.load().then(result => {
                 if (!root.isConnected) return;
+                const pending = !!(result && (result.pending === true ||
+                    (result.output && result.output.includes('TGEEK_SENSOR_PENDING'))));
+                if (pending) {
+                    if (pendingRetry === null)
+                        pendingRetry = setTimeout(() => { pendingRetry = null; refreshDashboard(); }, 3000);
+                } else if (pendingRetry !== null) {
+                    clearTimeout(pendingRetry);
+                    pendingRetry = null;
+                }
                 const oldList=slot.querySelector('.tgeek-lan-list');
                 const listScroll=oldList?oldList.scrollTop:0;
                 const pageScroll=window.scrollY;

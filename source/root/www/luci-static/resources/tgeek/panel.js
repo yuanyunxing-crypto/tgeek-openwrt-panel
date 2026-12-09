@@ -20,15 +20,21 @@ const readPve = '/usr/libexec/tgeek-panel-pve';
 function mergeFastRates(snapshot, fastOutput) {
     if (typeof snapshot !== 'string' || typeof fastOutput !== 'string') return snapshot || '';
     const counters = new Map();
+    const timeMatch = fastOutput.match(/^TGEEK_RATE_TIME\t(\d+(?:\.\d+)?)$/m);
     for (const line of fastOutput.split('\n')) {
         if (!line.startsWith('TGEEK_FAST_IF\t')) continue;
         const fields = line.split('\t');
         if (fields.length >= 4 && /^\d+$/.test(fields[2]) && /^\d+$/.test(fields[3]))
             counters.set(fields[1], [fields[2], fields[3]]);
     }
-    if (!counters.size) return snapshot;
-    return snapshot.split('\n').map(line => {
-        if (line.startsWith('TGEEK_FAST_IF\t')) return '';
+    if (!counters.size && !timeMatch) return snapshot;
+    let insertedTime = false;
+    const merged = snapshot.split('\n').map(line => {
+        if (line.startsWith('TGEEK_FAST_IF\t') || line.startsWith('TGEEK_RATE_TIME\t')) return '';
+        if (line.startsWith('TGEEK_TIME\t') && timeMatch) {
+            insertedTime = true;
+            return 'TGEEK_RATE_TIME\t' + timeMatch[1] + '\n' + line;
+        }
         if (!line.startsWith('TGEEK_IF\t')) return line;
         const fields = line.split('\t');
         const current = counters.get(fields[3]) || counters.get(fields[2]) || counters.get(fields[1]);
@@ -39,6 +45,7 @@ function mergeFastRates(snapshot, fastOutput) {
         }
         return line;
     }).join('\n');
+    return timeMatch && !insertedTime ? merged + '\nTGEEK_RATE_TIME\t' + timeMatch[1] : merged;
 }
 
 function parseSensors(output) {
@@ -482,7 +489,7 @@ function networkCards(network, stale, pveData) {
         const duration = online && Number.isFinite(d.age) && d.age >= 0 ?
             Math.floor(d.age / 86400) + '天 ' + Math.floor(d.age % 86400 / 3600) + '小时 ' +
             Math.floor(d.age % 3600 / 60) + '分钟' : '—';
-        return E('section', { class: 'tgeek-net-card' }, [
+        return E('section', { class: 'tgeek-net-card', 'data-tgeek-if': d.name }, [
             E('div', { class: 'tgeek-card-heading' }, [E('h4', {}, role + ' · ' + (d.l3 || d.name)),
                 E('small', {}, online ? '已连接' : '未连接')]),
             E('div',{class:'tgeek-net-mini'},[
@@ -525,6 +532,40 @@ function networkCards(network, stale, pveData) {
     }
     // One WAN already has an interface card. Aggregate only independent WANs.
     return [header, ...(unique.size > 1 ? [rateHeader, aggregate] : []), ...(unique.size === 0 ? [E('p', {class:'tgeek-meta'}, '未发现可读的 WAN 接口')] : []), E('div', { class: 'tgeek-net-cards tgeek-net-count-' + (cards.length === 5 || cards.length === 6 ? 3 : Math.min(cards.length, 4)) }, cards)];
+}
+
+function liveNetworkPanel(network, stale, pveData) {
+    return E('section', { class: 'tgeek-box tgeek-live-network' }, [
+        ...(stale ? [E('p', { class: 'tgeek-alert' }, '采集暂不可用；速率暂停，累计值为最近一次有效数据。')] : []),
+        ...networkCards(network, stale, pveData)
+    ]);
+}
+
+function updateLiveNetworkPanel(node, network) {
+    if (!node || !network) return;
+    const byName = new Map(network.details.map(item => [item.name, item]));
+    for (const card of node.querySelectorAll('.tgeek-net-card[data-tgeek-if]')) {
+        const item = byName.get(card.getAttribute('data-tgeek-if'));
+        if (!item) continue;
+        const down = card.querySelector('.tgeek-net-mini .tgeek-down');
+        const up = card.querySelector('.tgeek-net-mini .tgeek-up');
+        if (down) down.textContent = '↓ ' + (Number.isFinite(item.down) ? formatRate(item.down * 125000) : '—');
+        if (up) up.textContent = '↑ ' + (Number.isFinite(item.upload) ? formatRate(item.upload * 125000) : '—');
+        const totals = card.querySelectorAll('.tgeek-net-grid b');
+        if (totals[0]) totals[0].textContent = formatBytes(item.rx);
+        if (totals[1]) totals[1].textContent = formatBytes(item.tx);
+    }
+    const rateValues = node.querySelectorAll('.tgeek-traffic-rates strong');
+    const wan = network.details.filter(item => item.isWan && item.up === 'true');
+    const down = wan.length && wan.every(item => item.down !== null) ?
+        wan.reduce((sum, item) => sum + item.down, 0) * 125000 : null;
+    const up = wan.length && wan.every(item => item.upload !== null) ?
+        wan.reduce((sum, item) => sum + item.upload, 0) * 125000 : null;
+    if (rateValues[0]) rateValues[0].textContent = down === null ? '—' : formatRate(down);
+    if (rateValues[1]) rateValues[1].textContent = up === null ? '—' : formatRate(up);
+    const aggregate = node.querySelector('.tgeek-traffic-rates + .tgeek-meta');
+    if (aggregate && network.wanTotals)
+        aggregate.textContent = 'WAN 合计下载 ' + formatBytes(network.wanTotals[0]) + ' · 合计上传 ' + formatBytes(network.wanTotals[1]);
 }
 
 // Presentation-only folds retain their state across the existing poll renders.
@@ -725,7 +766,7 @@ function networkDetails(output, network, history, flowState) {
 
 
 
-// Local physical OpenWrt CPU: each TGEEK_CPU row is a 350ms /proc/stat delta.
+// Local physical OpenWrt CPU: each TGEEK_CPU row is a 1-second /proc/stat delta.
 // Never synthesize per-core usage from package temperature or global usage.
 function nicPanel(hardware, network, stale) {
     const nics=hardware && Array.isArray(hardware.nics)?hardware.nics:[];
@@ -790,6 +831,13 @@ function parseLocalCpu(output) {
     return result;
 }
 
+function mergeCpuTemperatures(cpuOutput, snapshot) {
+    const readings = (snapshot || '').split('\n').filter(line =>
+        line.startsWith('TGEEK_TEMP\t') || line.startsWith('TGEEK_DISK\t') ||
+        line.startsWith('TGEEK_SENSORS_EXIT=') || line.startsWith('TGEEK_SENSORS_EXIT\t'));
+    return readings.length ? cpuOutput + '\n' + readings.join('\n') : cpuOutput;
+}
+
 function localCpuPanel(output, stale, state, now) {
     const cpu = parseLocalCpu(output);
     const readings = parseSensors(output || '');
@@ -812,11 +860,12 @@ function localCpuPanel(output, stale, state, now) {
         ['CPU 使用率', formatPercent(cpu.total)],
         ['内存占用', formatPercent(cpu.memory)]
     ];
-    if (!stale && primary) {
+    if (!stale && primary && (!state.lastTemperatureSample || now - state.lastTemperatureSample >= 30000)) {
         const key = primary.chip + '|' + primary.label;
-        if (state.series !== key) { state.samples = []; state.series = key; }
+        if (state.series !== key) { state.samples = []; state.series = key; state.lastTemperatureSample = 0; }
         state.samples.push({ time: now, value: primary.value });
         if (state.samples.length > 24) state.samples.shift();
+        state.lastTemperatureSample = now;
     }
     const coreRows = cpu.cores.map(item => {
         // A Core N reading is a physical-core sensor, not necessarily logical cpuN.
@@ -838,7 +887,7 @@ function localCpuPanel(output, stale, state, now) {
     return E('section', { class: 'tgeek-box tgeek-local-cpu' }, [
         E('div', { class: 'tgeek-pve-heading' }, [
             E('h3', {}, '硬件状态'),
-            E('small', {}, 'OpenWrt 本机 · ' + (stale ? '采集暂不可用 / 已有数据可能过期' : '实时采样'))
+            E('small', {}, 'OpenWrt 本机 · ' + (stale ? '采集暂不可用 / 已有��据可能过期' : '实时采样'))
         ]),
         E('div', { class: 'tgeek-pve-summary' }, metricItems.map(([label, value]) =>
             compactMetric(label,value))),
@@ -931,7 +980,7 @@ function pvePanel(output, state, now) {
                 [E('h3', {}, '硬件状态'), E('small', {}, 'PVE 宿主机 · ' + data.host)]),
             cards,
             ...(coreRows.length ? [compactFold('cpu-pve-cores','核心详情 · '+coreRows.length+' 个测点',[E('div', { class: 'tgeek-pve-cores' }, coreRows)])] :
-                [E('p', {}, 'PVE 未返回可识别的 CPU 核心或核心温度数据。')]),
+                [E('p', {}, 'PVE 未返回可识别的 CPU 核心或���心温度数据。')]),
             E('p', { class: 'tgeek-pve-footer' }, 'PVE 系统运行时间 ' + (
                 Number.isFinite(data.time) ? Math.floor(data.time / 86400) + '天 ' +
                 Math.floor(data.time % 86400 / 3600) + '小时 ' +
@@ -980,6 +1029,12 @@ return baseclass.extend({
 
     localCpuPoll: null,
 
+    networkPoll: null,
+
+    networkNode: null,
+
+    networkBusy: false,
+
     pveCpuPoll: null,
 
     pveCpuNode: null,
@@ -1005,7 +1060,7 @@ return baseclass.extend({
     load() {
         return fs.exec(readSensors, []).then(result => {
             const raw = result && result.code === 0 ? (result.stdout || '') : '';
-            if (!raw) return { output: this.lastGoodOutput, stale: true };
+            if (!raw) return { output: this.lastGoodOutput, stale: true, pending: true };
 
             const output = mergeFastRates(raw, raw);
             const ageMatch = output.match(/^TGEEK_CACHE_AGE\t(\d+(?:\.\d+)?)$/m);
@@ -1015,13 +1070,14 @@ return baseclass.extend({
 
             if (complete) {
                 this.lastGoodOutput = output;
-                return { output, stale: false };
+                return { output, stale: false, pending: false };
             }
 
+            const pending = raw.includes('TGEEK_SENSOR_PENDING');
             if (this.lastGoodOutput)
-                return { output: mergeFastRates(this.lastGoodOutput, raw), stale: true };
-            return { output, stale: true };
-        }).catch(() => ({ output: this.lastGoodOutput, stale: true }));
+                return { output: mergeFastRates(this.lastGoodOutput, raw), stale: true, pending };
+            return { output, stale: true, pending };
+        }).catch(() => ({ output: this.lastGoodOutput, stale: true, pending: true }));
     },
 
 
@@ -1044,6 +1100,41 @@ return baseclass.extend({
         const output = result && typeof result === 'object' ? result.output : (result || '');
         const network = networkSample(output || '', this.counters);
         if (!stale && network.interfaces.length) this.counters = network.counters;
+
+        const pvePayload = source => {
+            const line = (source || '').split('\n').find(x => x.startsWith('TGEEK_PVE\t'));
+            try { return line ? JSON.parse(line.slice('TGEEK_PVE\t'.length)) : null; }
+            catch (e) { return null; }
+        };
+        let liveNetworkNode = liveNetworkPanel(network, stale, pvePayload(output));
+        this.networkNode = liveNetworkNode;
+
+        // Interface byte counters are the only high-cadence dashboard source.
+        // Read sysfs directly every 2s and replace only the network card block.
+        if (!this.networkPoll) {
+            this.networkPoll = () => {
+                if (!this.networkNode || !this.networkNode.isConnected) {
+                    poll.remove(this.networkPoll);
+                    this.networkPoll = null;
+                    return Promise.resolve();
+                }
+                if (document.visibilityState === 'hidden' || this.networkBusy)
+                    return Promise.resolve();
+                this.networkBusy = true;
+                return fs.exec(readRates, ['--rates']).then(response => {
+                    const fast = response && response.code === 0 ? (response.stdout || '') : '';
+                    if (!fast || !this.lastGoodOutput || !this.networkNode || !this.networkNode.isConnected)
+                        return;
+                    const current = mergeFastRates(this.lastGoodOutput, fast);
+                    const live = networkSample(current, this.counters);
+                    if (!live.interfaces.length) return;
+                    this.counters = live.counters;
+                    updateLiveNetworkPanel(this.networkNode, live);
+                }).catch(() => { /* keep the last displayed counters */ })
+                  .finally(() => { this.networkBusy = false; });
+            };
+            poll.add(this.networkPoll, 2);
+        }
 
         const now = Date.now();
 
@@ -1120,7 +1211,9 @@ return baseclass.extend({
                     // response must not destroy the last valid list or trend.
                     const valid = parsed.complete;
                     if (valid) {
-                        this.localCpuLast = latest;
+                        // CPU usage is sampled independently every 15s; retain the
+                        // latest 30s temperature snapshot without rescanning hwmon/SMART.
+                        this.localCpuLast = mergeCpuTemperatures(latest, this.lastGoodOutput);
                         this.localCpuLastAt = Date.now();
                     }
                     const next = localCpuPanel(this.localCpuLast || latest, !valid,
@@ -1139,6 +1232,9 @@ return baseclass.extend({
                 }).finally(() => { this.localCpuBusy = false; });
             };
             poll.add(this.localCpuPoll, 15);
+            // Seed the first reading promptly; subsequent reads stay on the
+            // 15-second cadence and each one takes a 1-second /proc/stat window.
+            setTimeout(() => { if (this.localCpuPoll) this.localCpuPoll(); }, 1000);
         }
 
         return E('div', { class: 'tgeek-panel' }, [
@@ -1212,13 +1308,7 @@ return baseclass.extend({
             E('div',{class:'tgeek-overview-columns'},[
                 E('div',{class:'tgeek-overview-column'},[...(usePveCpu ? pveNodes : [localCpuNode]),nicPanel(hardware,network,stale)]),
                 E('div',{class:'tgeek-overview-column'},[
-            E('section', { class: 'tgeek-box' }, [
-                ...(stale ? [E('p', { class: 'tgeek-alert' }, '采集暂不可用；速率暂停，累计值为最近一次有效数据。')] : []),
-                ...networkCards(network, stale, (() => {
-                    const line = (output || '').split('\n').find(x => x.startsWith('TGEEK_PVE\t'));
-                    try { return line ? JSON.parse(line.slice(10)) : null; } catch (e) { return null; }
-                })())
-            ]),
+            liveNetworkNode,
             devicePanel(output || '', this.flowState, stale)
                 ])
             ]),
@@ -1229,3 +1319,4 @@ return baseclass.extend({
     }
 
 });
+

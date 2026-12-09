@@ -14,11 +14,11 @@ if net then
         end
     end
 end
-local function fail(s) print(json.stringify({status=s,interfaces=interfaces})); os.exit(0) end
+local function fail(s) print(json.stringify({status=s or 'no_sample',interfaces=interfaces})); os.exit(0) end
 local f = io.open(arg[1] or '', 'rb')
-if not f then fail('no_sample') end
-local raw = f:read(1048577); f:close()
-if not raw or #raw > 1048576 then fail('sample_too_large') end
+if not f then fail(arg[3] or 'no_sample') end
+local raw = f:read(4194305); f:close()
+if not raw or #raw > 4194304 then fail('sample_too_large') end
 local data = json.parse(raw)
 if type(data) ~= 'table' or type(data.connections) ~= 'table' then fail('bad_schema') end
 local function text(v)
@@ -56,3 +56,4 @@ local body=json.stringify(result)
 -- If labels are long, retain a smaller explicit subset, never truncate JSON.
 while #body > 24000 and #items > 0 do table.remove(items); result.partial=true; body=json.stringify(result) end
 print(body)
+
