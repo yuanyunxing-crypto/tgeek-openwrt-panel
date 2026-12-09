@@ -1,6 +1,6 @@
 #!/bin/sh
-# Lazy per-view sampler. The read endpoint refreshes a RAM heartbeat every 5s;
-# this worker exits after the page stops reading for 15s.
+# Lazy per-view sampler. The read endpoint refreshes a RAM heartbeat every 2s;
+# this worker exits after the page stops reading for 6s.
 set -u
 dir=/tmp/tgeek-panel/traffic
 mkdir -p "$dir"
@@ -16,11 +16,11 @@ while :; do
     now=$(date +%s)
     touched=$(cat "$dir/reader-at" 2>/dev/null || echo 0)
     case "$touched" in *[!0-9]*|'') touched=0;; esac
-    [ $((now - touched)) -le 15 ] || exit 0
+    [ $((now - touched)) -le 6 ] || exit 0
     started=$(date +%s)
     /usr/libexec/tgeek-panel-rates-update >/dev/null 2>&1 || true
     finished=$(date +%s)
     elapsed=$((finished - started))
-    delay=$((5 - elapsed))
+    delay=$((2 - elapsed))
     [ "$delay" -gt 0 ] && sleep "$delay"
 done

@@ -27,11 +27,11 @@ function M.merge(out,contains)
  return out
 end
 -- Reuse the preceding snapshot until fresh link evidence replaces a remembered path.
-local function observedParent(n,map,now)
+local function observedParent(n,map,now,maxAge)
  local parent=map[n.parent]
  if not parent or n.info.web_fdb_at or n.info.medium_conflict then return end
  local at=n.info.association_at or n.info.medium_at
- local fresh=type(at)=='number' and at<=now and now-at<=90
+ local fresh=type(at)=='number' and at<=now and now-at<=(maxAge or 90)
  if n.link=='wireless' and fresh and (parent.kind=='wifi' or parent.kind=='group' and (parent.info.medium_group or parent.info.medium_ap_pending)) then return 'wireless' end
  if n.link=='learned' and fresh and n.info.connection_medium=='wired' then return 'wired' end
  if n.info.switch_port and fresh and n.info.connection_medium=='wired' then return 'wired' end
@@ -77,7 +77,7 @@ function M.remember(out,previous)
  for _,last in ipairs(list(previous.nodes))do
   if type(last)=='table'and last.kind=='client'and type(last.info)=='table'and last.info.mac and not infra[last.info.mac]then
    local n=devices[last.info.mac]
-   local oldMedium,oldLearned=observedParent(last,old,previous.sampled_at)
+   local oldMedium,oldLearned=observedParent(last,old,previous.sampled_at,2592000)
    local priorSources=last.info.last_attachment_sources or last.info.medium_sources
    local independent=false
    for _,source in ipairs(list(priorSources))do
@@ -86,7 +86,7 @@ function M.remember(out,previous)
    local savedAt,savedMedium=last.info.last_attachment_at,last.info.last_attachment_medium
    if priorSources and not independent then oldMedium=nil;oldLearned=nil;savedAt=nil;savedMedium=nil end
    local observedAt=last.info.association_at or last.info.medium_at
-   if type(observedAt)~='number' or observedAt>previous.sampled_at or previous.sampled_at-observedAt>90 then observedAt=nil end
+   if type(observedAt)~='number' or observedAt>previous.sampled_at or previous.sampled_at-observedAt>2592000 then observedAt=nil end
    local at=savedAt or ((oldMedium or oldLearned)and observedAt)
    local medium=savedMedium or oldMedium
    local newMedium,newLearned
@@ -171,7 +171,8 @@ function M.finalizeClients(out,contains)
   for _,n in ipairs(kept)do if n.parent then children[n.parent]=true end end
   local compact={}
   for _,n in ipairs(kept)do
-   if n.kind=='group'and not children[n.id]then changed=true
+   local emptyHistory=n.info and n.info.historic_branch and n.state=='history_only' and not children[n.id]
+   if n.kind=='group'and not children[n.id] or emptyHistory then changed=true
    else compact[#compact+1]=n end
   end
   kept=compact

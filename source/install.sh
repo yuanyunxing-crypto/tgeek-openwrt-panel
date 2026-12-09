@@ -4,11 +4,11 @@ set -eu
 [ "$(id -u)" = 0 ] || { echo '请使用 root 执行'; exit 1; }
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if command -v apk >/dev/null 2>&1; then
-    PKG=$HERE/luci-app-tgeek-panel-1.9.66-r24.apk
+    PKG=$HERE/luci-app-tgeek-panel-1.9.66-r25.apk
     [ -s "$PKG" ] || { echo '同目录缺少 APK'; exit 1; }
     apk add --allow-untrusted "$PKG"
 elif command -v opkg >/dev/null 2>&1; then
-    PKG=$HERE/luci-app-tgeek-panel_1.9.66-24_all.ipk
+    PKG=$HERE/luci-app-tgeek-panel_1.9.66-25_all.ipk
     [ -s "$PKG" ] || { echo '同目录缺少 IPK'; exit 1; }
     opkg install "$PKG"
 else

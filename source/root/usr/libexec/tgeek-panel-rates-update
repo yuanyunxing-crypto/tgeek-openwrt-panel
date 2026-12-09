@@ -99,6 +99,16 @@ local enriched=raw..table.concat(lines,'\n')..'\n'
 if not writeAtomic(statePath,table.concat(state,'\n')..'\n') then os.exit(1) end
 if not writeAtomic(snapshot,enriched) then os.exit(1) end
 if not writeAtomic(dir..'/sampled-at',tostring(now)..'\n') then os.exit(1) end
--- Keep slow device flow accounting isolated from 5s interface/hostapd sampling.
-os.execute('/usr/libexec/tgeek-panel-device-sample </dev/null >/dev/null 2>&1 &')
-os.execute('/usr/libexec/tgeek-panel-cpu-live </dev/null >/dev/null 2>&1 &')
+-- Keep slower device-flow and CPU/temperature jobs independent of the
+-- 2-second interface cadence; each is launched at most once every 5 seconds.
+local function due(path,interval)
+ local prior=tonumber(read(path))
+ if prior and uptime>=prior and uptime-prior<interval then return false end
+ return writeAtomic(path,string.format('%.2f\n',uptime))
+end
+if due(dir..'/device-trigger-at',5) then
+ os.execute('/usr/libexec/tgeek-panel-device-sample </dev/null >/dev/null 2>&1 &')
+end
+if due(dir..'/cpu-trigger-at',5) then
+ os.execute('/usr/libexec/tgeek-panel-cpu-live </dev/null >/dev/null 2>&1 &')
+end

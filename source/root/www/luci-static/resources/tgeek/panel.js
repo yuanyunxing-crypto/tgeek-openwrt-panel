@@ -1444,7 +1444,7 @@ return baseclass.extend({
         const sampled = cache && Number(cache[1]) > 0 ? new Date(Number(cache[1]) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : null;
         const age = cache ? Number(cache[2]) : null;
         const message = this.rateError ? '后台快照读取失败；保留上次数据。' :
-            sampled ? '后台每 5 秒采样 · 前端每 2 秒同步 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
+            sampled ? '后台每 2 秒采样 · 前端每 2 秒同步 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
             '等待后台接口、CPU 与温度快照…';
         return E('div', {class:'tgeek-rate-controls'}, [
             E('small', {class:'tgeek-rate-status'}, message)
@@ -1467,20 +1467,36 @@ return baseclass.extend({
 
     startRateHeartbeat(root) {
         this.stopRateHeartbeat();
-        const sync = () => {
+        let syncing = false;
+        const schedule = () => {
             if (!root.isConnected) {
                 this.stopRateHeartbeat();
                 return;
             }
+            if (document.hidden) return;
+            if (this.rateTimer) clearTimeout(this.rateTimer);
+            this.rateTimer = setTimeout(sync, 2000);
+        };
+        const sync = () => {
+            this.rateTimer = null;
+            if (!root.isConnected) {
+                this.stopRateHeartbeat();
+                return;
+            }
+            if (document.hidden || syncing) return;
+            syncing = true;
             this.refreshRates().finally(() => {
-                if (root.isConnected)
-                    this.rateTimer = setTimeout(sync, 2000);
-                else this.stopRateHeartbeat();
+                syncing = false;
+                schedule();
             });
         };
         this.rateVisibilityHandler = () => {
-            if (document.visibilityState === 'visible' && root.isConnected)
-                this.refreshRates();
+            if (document.hidden) {
+                if (this.rateTimer) clearTimeout(this.rateTimer);
+                this.rateTimer = null;
+            } else if (root.isConnected) {
+                sync();
+            }
         };
         document.addEventListener('visibilitychange', this.rateVisibilityHandler);
         this.rateTimer = setTimeout(sync, 0);
