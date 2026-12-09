@@ -1,7 +1,12 @@
 #!/bin/sh
 # TGEEK Panel V1.3.7 RC3: independent CPU sampler, no external packages.
 # Output is tab-separated. Never guess per-core temperature or package identity.
-[ "$#" -eq 0 ] || exit 2
+usage_only=false
+if [ "$#" -eq 1 ] && [ "$1" = '--usage-only' ]; then
+    usage_only=true
+elif [ "$#" -ne 0 ]; then
+    exit 2
+fi
 export LC_ALL=C
 # Collect all present logical CPU IDs, independently of the short sampling window.
 # This prevents disappearing rows when one /proc/stat delta is too small.
@@ -9,8 +14,8 @@ f=$(mktemp /tmp/tgeek-cpu.XXXXXXXX 2>/dev/null) || { echo TGEEK_CPU_UNAVAILABLE;
 g=$(mktemp /tmp/tgeek-cpu.XXXXXXXX 2>/dev/null) || { rm -f "$f"; echo TGEEK_CPU_UNAVAILABLE; exit 0; }
 trap 'rm -f "$f" "$g"' EXIT HUP INT TERM
 awk '$1 == "cpu" || $1 ~ /^cpu[0-9]+$/ {print}' /proc/stat > "$f" || { echo TGEEK_CPU_UNAVAILABLE; exit 0; }
-# Sampling for one second reduces zero-delta cores on lightly loaded / tickless CPUs.
-sleep 1
+# Keep the periodic usage sample short; full snapshots retain the more stable 1s window.
+if [ "$usage_only" = true ]; then sleep 0.35; else sleep 1; fi
 awk '$1 == "cpu" || $1 ~ /^cpu[0-9]+$/ {print}' /proc/stat > "$g" || { echo TGEEK_CPU_UNAVAILABLE; exit 0; }
 awk '
  NR==FNR {
@@ -61,6 +66,9 @@ awk '
    else print "TGEEK_MEM_UNAVAILABLE"
  }
 ' /proc/meminfo
+# The 3-second live usage poll intentionally excludes temperature and disk scans.
+# Those readings are refreshed by the cached full snapshot every 30 seconds.
+[ "$usage_only" != true ] || exit 0
 # Fast hwmon scan (no sensors or SMART subprocess), so core/NVMe temps refresh
 # alongside CPU usage without rescanning conntrack/WAN/PVE.
 for hwmon in /sys/class/hwmon/hwmon*; do

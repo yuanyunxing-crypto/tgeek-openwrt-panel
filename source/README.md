@@ -1,4 +1,4 @@
-# TGEEK Panel 1.9.66-r11 修复版源码
+# TGEEK Panel 1.9.66-r12 修复版源码
 
 本源码以 TGEEK Panel 1.9.66-r10 为基线，修复首屏阻塞和重复全量采集，并统一包内版本标记。
 
@@ -8,10 +8,11 @@
 - 完整快照在 `/var/run/tgeek-panel` 内单实例写入，默认 30 秒缓存；接口和 hostapd 计数由独立快速采样器读取，拓扑继续使用自身低频缓存。
 - 页面全量采集轮询间隔调整为 15 秒；接口/无线终端计数间隔为 3 秒；CPU、温度随缓存全量快照更新；PVE 宿主 CPU 单独 60 秒采样。
 - 手动刷新按钮强制请求一次全量快照；刷新期间继续显示最近有效数据。
-- 接口收发速率来自网卡计数差值；Wi-Fi 终端速率来自 hostapd 站点计数；有线终端没有设备级计数时显示“暂无设备级速率数据”。连接跟踪估算值明确标注来源。
+- 本机 CPU 与内存占用由独立轻量采样每 3 秒更新；温度跟随 30 秒快照更新。PVE 宿主 CPU 仍由独立接口采样。
+- 网卡及 Wi-Fi 终端计数默认不再轮询；点击“手动采集网卡数据”时读取一次。接口速率来自计数差值；无线终端速率来自 hostapd 站点计数；有线终端没有设备级计数时显示“暂无设备级速率数据”。
 - Wi-Fi 接入介质、AP/Mesh 父级和 AP 上联端口分别记录；只有唯一当前关联才绑定 AP，缺少端口证据时显示“AP 已确认，上联端口待定位”。
-- OAF 旧接口通过 `ubus -v list appfilter` 的实际方法表判断，并兼容多种设备列表字段。OAF 异步更新，不阻塞接口流量、Nikki 与 MosDNS 模块。
-- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r11`。
+- OAF 先读取本机方法表再选择接口；遇到控制器 404 后切换到本地只读 `ubus appfilter dev_list`，读取设备名与应用记录，后续不再请求缺失的 `/admin/services/oaf/api/...` 路径。
+- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r12`。
 - IPK 构建输出使用 OpenWrt `opkg` 兼容的 gzip 压缩 tar 外层，包含 `debian-binary`、`data.tar.gz` 与 `control.tar.gz`；Release 工作流会检查容器和内部归档。
 
 ## 设备验证范围
@@ -23,6 +24,6 @@
 - OpenWrt 24.10：`sh build-ipk.sh /tmp`
 - OpenWrt 25.x：`sh build.sh`（需要 apk-tools v3）
 
-包名为 `luci-app-tgeek-panel_1.9.66-11_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r11.apk`。
+包名为 `luci-app-tgeek-panel_1.9.66-12_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r12.apk`。
 
-Release 安装文档：`TGEEK-Panel-1.9.66-r11-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
+Release 安装文档：`TGEEK-Panel-1.9.66-r12-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。

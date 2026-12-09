@@ -19,12 +19,16 @@ io.write=function(value)result=json.decode(value)end
 arg={}
 local helper='root/usr/libexec/tgeek-overview-oaf6'
 dofile(helper)
-assert(calls==2 and result.status=='ok' and #result.list==2)
+assert(calls==2 and result.status=='ok' and #result.list==2 and #result.users==3)
 assert(result.list[1].appname=='Chat' and result.list[1].ip=='192.0.2.2' and result.list[1].hostname=='')
 assert(result.list[2].hostname=='Desk')
+local usersByIp={};for _,user in ipairs(result.users)do usersByIp[user.ip]=user end
+assert(usersByIp['192.0.2.2'].hostname=='')
+assert(usersByIp['192.0.2.3'].nickname=='Desk' and usersByIp['192.0.2.3'].hostname=='PC')
 assert(result.list[1].up==nil and result.list[1].down==nil)
-fixture={devices={{macaddr='02:00:00:00:00:01',ipaddr='192.0.2.8',apps={{app_id=43,app_name='Browser'}}}}};dofile(helper)
+fixture={devices={{macaddr='02:00:00:00:00:01',ipaddr='192.0.2.8',nickname='Tablet',apps={{app_id=43,app_name='Browser'}}}}};dofile(helper)
 assert(result.status=='ok' and #result.list==1 and result.list[1].appid==43 and result.list[1].appname=='Browser')
-fixture={devlist={}};dofile(helper);assert(result.status=='ok' and #result.list==0)
+assert(#result.users==1 and result.users[1].nickname=='Tablet')
+fixture={devlist={}};dofile(helper);assert(result.status=='ok' and #result.list==0 and #result.users==0)
 fixture={};dofile(helper);assert(result.status=='unavailable')
 print('PASS: OAF method discovery, legacy and alternate list schemas, deduplication, names, valid empty and invalid schema; no invented bytes')

@@ -240,7 +240,7 @@ return baseclass.extend({
     load() { return Promise.resolve(null); },
     render() {
         if(this.root) return this.root;
-        this.source='oaf'; this.sourcePreference=null; this.device=''; this.mode='count'; this.tab='summary'; this.showAll=false; this.busy=false; this.paused=false;
+        this.source='oaf'; this.sourcePreference=null; this.device=''; this.mode='count'; this.tab='summary'; this.showAll=false; this.busy=false; this.paused=false; this.oafFallback=false;
         this.baseline={at:null,items:new Map()}; this.rows=[]; this.users=[]; this.dns=dnsState(null); this.dnsHistory=[]; this.capabilities=null; this.frames={}; this.lastDns=null; this.status='正在读取数据，首轮完成后约 3 秒补采样；之后每 15 秒刷新。';
         this.body=E('div',{}); this.details=E('details',{open:''},[
             E('summary',{},'访问与应用监控 · 自动识别模块'),this.body]);
@@ -265,16 +265,22 @@ return baseclass.extend({
     },
     async oaf(api,args) {
         const legacy = async () => {
-            if(api==='dashboard/get_active_users')return {users:[]};
-            const result=await fs.exec('/usr/libexec/tgeek-overview-oaf6',[]);
-            if(!result || result.code!==0)throw new Error('OAF6 read failed');
-            const data=JSON.parse(result.stdout);
-            if(data.status!=='ok'||!Array.isArray(data.list))throw new Error('OAF6 unavailable');
-            return data;
+            if(!this.oafLegacyPromise) this.oafLegacyPromise=fs.exec('/usr/libexec/tgeek-overview-oaf6',[]).then(result=>{
+                if(!result || result.code!==0)throw new Error('OAF6 read failed');
+                const data=JSON.parse(result.stdout);
+                if(data.status!=='ok'||!Array.isArray(data.list))throw new Error('OAF6 unavailable');
+                return data;
+            });
+            const data=await this.oafLegacyPromise;
+            return api==='dashboard/get_active_users'?{users:Array.isArray(data.users)?data.users:[]}:{list:data.list};
         };
-        if(this.capabilities && this.capabilities.oaf_legacy===true) return legacy();
+        if(this.oafFallback || (this.capabilities && this.capabilities.oaf_legacy===true)) return legacy();
         const response=await request.get(L.url('admin/services/oaf/api/'+api),{query:args||{},timeout:3000});
-        if(!response.ok && response.status===404) return legacy();
+        if(!response.ok && response.status===404) {
+            this.oafFallback=true;
+            if(this.capabilities)this.capabilities.oaf_legacy=true;
+            return legacy();
+        }
         if(!response.ok) throw new Error('OAF HTTP '+response.status);
         const data=response.json();
         if(!data||typeof data!=='object')throw new Error('OAF response');
@@ -284,15 +290,6 @@ return baseclass.extend({
         if(this.busy)return;
         this.busy=true;
         try {
-            const oafSkipped=this.capabilities&&this.capabilities.oaf===false&&this.frames.oaf&&this.frames.oaf.status==='absent';
-            let oafPromise=Promise.resolve(null);
-            if(!oafSkipped&&!this.oafBusy){
-                this.oafBusy=true;
-                oafPromise=Promise.allSettled([
-                    this.oaf('dashboard/get_active_users',{count:64}),
-                    this.oaf('app_record/get_active_app_records',{page:1,page_size:64})
-                ]).finally(()=>{this.oafBusy=false;});
-            }
             const results=await Promise.allSettled([
                 this.capabilities&&this.capabilities.nikki===false&&!(this.frames.proxy&&this.frames.proxy.seen)?Promise.resolve(null):fs.exec('/usr/libexec/tgeek-overview-proxy',[]),
                 fs.exec('/usr/libexec/tgeek-overview-status',[])
@@ -303,6 +300,18 @@ return baseclass.extend({
             let discovery=null;
             if(results[1].status==='fulfilled'&&results[1].value&&results[1].value.code===0)try{discovery=JSON.parse(results[1].value.stdout);}catch(e){}
             if(discovery&&typeof discovery==='object')this.capabilities=discovery;
+            // Discover legacy OAF6 before issuing controller URLs. This prevents
+            // known-missing OAF 7 routes from generating repeated browser 404s.
+            this.oafLegacyPromise=null;
+            const oafSkipped=this.capabilities&&this.capabilities.oaf===false&&this.frames.oaf&&this.frames.oaf.status==='absent';
+            let oafPromise=Promise.resolve(null);
+            if(!oafSkipped&&!this.oafBusy){
+                this.oafBusy=true;
+                oafPromise=Promise.allSettled([
+                    this.oaf('dashboard/get_active_users',{count:64}),
+                    this.oaf('app_record/get_active_app_records',{page:1,page_size:64})
+                ]).finally(()=>{this.oafBusy=false;});
+            }
             // MosDNS is independent: keep one recent valid snapshot only on RPC failure.
             if (discovery && typeof discovery === 'object') {
                 const latestDns=dnsState(discovery);

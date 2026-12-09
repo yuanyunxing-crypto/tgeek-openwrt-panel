@@ -345,6 +345,14 @@ function mergeFastSample(base, fast) {
         .concat(String(fast || '').split('\n').filter(Boolean)).join('\n');
 }
 
+function mergeCpuSample(base, fast) {
+    const replace = ['TGEEK_CPU\t', 'TGEEK_CPU_COUNT\t', 'TGEEK_CPU_MISSING\t',
+        'TGEEK_CPU_TOPO\t', 'TGEEK_CPU_UNAVAILABLE', 'TGEEK_MEM\t', 'TGEEK_MEM_UNAVAILABLE'];
+    return String(base || '').split('\n').filter(line => !replace.some(prefix => line.startsWith(prefix)))
+        .concat(String(fast || '').split('\n').filter(line => line.startsWith('TGEEK_CPU') || line.startsWith('TGEEK_MEM')))
+        .join('\n');
+}
+
 function snapshotStatus(result) {
     if (!result || !result.sampledAt)
         return E('small', {class:'tgeek-meta tgeek-snapshot-status'}, '首次全量采集进行中；当前显示可用的快速接口数据');
@@ -805,7 +813,7 @@ function parseLocalCpu(output) {
     return result;
 }
 
-function localCpuPanel(output, stale, state, now) {
+function localCpuPanel(output, stale, state, now, temperatureFresh = true) {
     const cpu = parseLocalCpu(output);
     const readings = parseSensors(output || '');
     const primary = cpuPrimary(readings);
@@ -827,7 +835,7 @@ function localCpuPanel(output, stale, state, now) {
         ['CPU 使用率', formatPercent(cpu.total)],
         ['内存占用', formatPercent(cpu.memory)]
     ];
-    if (!stale && primary) {
+    if (!stale && temperatureFresh && primary) {
         const key = primary.chip + '|' + primary.label;
         if (state.series !== key) { state.samples = []; state.series = key; }
         state.samples.push({ time: now, value: primary.value });
@@ -853,7 +861,8 @@ function localCpuPanel(output, stale, state, now) {
     return E('section', { class: 'tgeek-box tgeek-local-cpu' }, [
         E('div', { class: 'tgeek-pve-heading' }, [
             E('h3', {}, '硬件状态'),
-            E('small', {}, 'OpenWrt 本机 · ' + (stale ? '采集暂不可用 / 已有数据可能过期' : '实时采样'))
+            E('small', {}, 'OpenWrt 本机 · ' + (stale ? 'CPU/内存采集暂不可用' : 'CPU/内存实时采样') +
+                (temperatureFresh ? ' · 温度已更新' : ' · 温度每 30 秒采集'))
         ]),
         E('div', { class: 'tgeek-pve-summary' }, metricItems.map(([label, value]) =>
             compactMetric(label,value))),
@@ -1071,6 +1080,57 @@ return baseclass.extend({
             old.replaceWith(nicPanel(this.hardwareData, this.networkData || {interfaces:[],wanTotals:{},portDetails:[]}, !!this.dataStale));
     },
 
+    rateControls() {
+        const sampled = this.rateSampledAt ? new Date(this.rateSampledAt).toLocaleTimeString('zh-CN', {hour12:false}) : null;
+        const message = this.rateBusy ? '正在手动读取接口和无线终端计数…' :
+            this.rateError ? '本次网卡采集失败；保留上次数据。' :
+            sampled ? '网卡/无线终端计数采样：' + sampled : '网卡自动采样已关闭；点击按钮采集一次。';
+        return E('div', {class:'tgeek-rate-controls'}, [
+            E('button', {class:'cbi-button cbi-button-action tgeek-rate-refresh', type:'button',
+                disabled:this.rateBusy, click:() => this.refreshRates()}, this.rateBusy ? '采集中…' : '手动采集网卡数据'),
+            E('small', {class:'tgeek-rate-status'}, message)
+        ]);
+    },
+
+    updateRateControls() {
+        const controls = this.rootNode && this.rootNode.querySelector('.tgeek-rate-controls');
+        if (controls && controls.isConnected) controls.replaceWith(this.rateControls());
+    },
+
+    refreshRates() {
+        if (this.rateBusy) return Promise.resolve();
+        this.rateBusy = true;
+        this.rateError = false;
+        this.updateRateControls();
+        return fs.exec(readRates, []).then(response => {
+            if (!response || response.code !== 0 || !response.stdout || !response.stdout.includes('TGEEK_TIME\t'))
+                throw new Error('网卡采集没有返回有效数据');
+            const combined = mergeFastSample(this.lastGoodOutput || '', response.stdout);
+            const sampled = networkSample(combined, this.counters);
+            if (!sampled.interfaces.length) throw new Error('没有可读取的接口计数');
+            this.counters = sampled.counters;
+            this.networkData = sampled;
+            this.rateOutput = combined;
+            this.rateSampledAt = Date.now();
+            const root = this.rootNode;
+            const net = root && root.querySelector('.tgeek-network-live');
+            if (net) {
+                const pveLine = combined.split('\n').find(line => line.startsWith('TGEEK_PVE\t'));
+                let pveData = null;
+                try { pveData = pveLine ? JSON.parse(pveLine.slice(10)) : null; } catch (e) {}
+                net.replaceChildren(snapshotStatus({stale:this.dataStale,error:this.dataError,sampledAt:this.dataSampledAt}),
+                    this.rateControls(), ...networkCards(sampled, false, pveData));
+            }
+            const lan = root && root.querySelector('.tgeek-lan-compact');
+            if (lan) lan.replaceWith(devicePanel(combined, this.flowState, false));
+        }).catch(() => {
+            this.rateError = true;
+        }).finally(() => {
+            this.rateBusy = false;
+            this.updateRateControls();
+        });
+    },
+
 
 
     renderExtras() {
@@ -1089,6 +1149,7 @@ return baseclass.extend({
     },
     render(result, hardware, hardwareOnly) {
         if (this.ratePoll) { poll.remove(this.ratePoll); this.ratePoll = null; }
+        if (this.localCpuPoll) { poll.remove(this.localCpuPoll); this.localCpuPoll = null; }
         this.hardwareData = hardware || {};
         const stale = !!(result && result.stale);
         this.dataStale = stale;
@@ -1106,6 +1167,9 @@ return baseclass.extend({
         // Initial full snapshot or latest successfully sampled CPU snapshot.
         // A LuCI re-render must not reset the core list back to empty values.
         const fullCpuValid = !stale && parseLocalCpu(output).complete;
+        const snapshotAt = Number(result && result.sampledAt) || 0;
+        const temperatureFresh = snapshotAt > 0 && snapshotAt !== this.lastTemperatureSampleAt;
+        if (temperatureFresh) this.lastTemperatureSampleAt = snapshotAt;
         if (fullCpuValid) {
             this.localCpuLast = output;
             this.localCpuLastAt = now;
@@ -1121,7 +1185,7 @@ return baseclass.extend({
             this.pveCpuPoll = null;
         }
         const initialCpu = this.localCpuLast || output;
-        const localCpuNode = usePveCpu ? null : localCpuPanel(initialCpu, !fullCpuValid, this.localCpuTrend, now);
+        const localCpuNode = usePveCpu ? null : localCpuPanel(initialCpu, !fullCpuValid, this.localCpuTrend, now, temperatureFresh);
         this.localCpuNode = localCpuNode;
         if (usePveCpu && this.localCpuPoll) {
             poll.remove(this.localCpuPoll);
@@ -1234,6 +1298,7 @@ return baseclass.extend({
             E('section', { class: 'tgeek-box tgeek-network-live' }, [
                 snapshotStatus(result),
                 E('button', {class:'cbi-button cbi-button-action tgeek-snapshot-refresh', type:'button', click:() => this.refreshSnapshot()}, '手动刷新全量数据'),
+                this.rateControls(),
                 ...(stale ? [E('p', { class: 'tgeek-alert' }, '采集暂不可用；速率暂停，累计值为最近一次有效数据。')] : []),
                 ...networkCards(network, stale, (() => {
                     const line = (output || '').split('\n').find(x => x.startsWith('TGEEK_PVE\t'));
@@ -1247,33 +1312,27 @@ return baseclass.extend({
 
         ]);
 
-        if (!this.ratePoll) {
-            this.ratePoll = () => {
-                if (!root.isConnected) { poll.remove(this.ratePoll); this.ratePoll = null; return Promise.resolve(); }
-                if (document.hidden || this.rateBusy) return Promise.resolve();
-                this.rateBusy = true;
-                return fs.exec(readRates, []).then(response => {
-                    if (!response || response.code !== 0 || !response.stdout || !response.stdout.includes('TGEEK_TIME\t')) return;
-                    const combined = mergeFastSample(this.lastGoodOutput || output || '', response.stdout);
-                    const sampled = networkSample(combined, this.counters);
-                    if (!sampled.interfaces.length) return;
-                    this.counters = sampled.counters;
-                    this.rateOutput = combined;
-                    const net = root.querySelector('.tgeek-network-live');
-                    if (net) {
-                        const pveLine = combined.split('\n').find(line => line.startsWith('TGEEK_PVE\t'));
-                        let pveData = null;
-                        try { pveData = pveLine ? JSON.parse(pveLine.slice(10)) : null; } catch (e) {}
-                        net.replaceChildren(snapshotStatus({stale:this.dataStale,error:this.dataError,sampledAt:this.dataSampledAt}), ...networkCards(sampled, false, pveData));
-                    }
-                    const lan = root.querySelector('.tgeek-lan-compact');
-                    if (lan) lan.replaceWith(devicePanel(combined, this.flowState, false));
-                }).catch(() => { /* keep the last successful network and station snapshot */ })
-                  .finally(() => { this.rateBusy = false; });
-            };
-            poll.add(this.ratePoll, 3);
-        }
         this.rootNode = root;
+        if (!usePveCpu) {
+            this.localCpuPoll = () => {
+                if (!root.isConnected) { poll.remove(this.localCpuPoll); this.localCpuPoll = null; return Promise.resolve(); }
+                if (document.hidden || this.localCpuBusy) return Promise.resolve();
+                this.localCpuBusy = true;
+                return fs.exec(readCpu, ['--usage-only']).then(response => {
+                    const live = response && response.code === 0 ? (response.stdout || '') : '';
+                    if (!live.includes('TGEEK_CPU\tall\t') || !live.includes('TGEEK_MEM\t')) return;
+                    const combined = mergeCpuSample(this.lastGoodOutput || output || '', live);
+                    const updated = localCpuPanel(combined, false, this.localCpuTrend, Date.now(), false);
+                    const current = root.querySelector('.tgeek-local-cpu');
+                    if (current && current.isConnected) {
+                        current.replaceWith(updated);
+                        this.localCpuNode = updated;
+                    }
+                }).catch(() => { /* retain the last valid CPU and memory readings */ })
+                  .finally(() => { this.localCpuBusy = false; });
+            };
+            poll.add(this.localCpuPoll, 3);
+        }
         return root;
 
     }

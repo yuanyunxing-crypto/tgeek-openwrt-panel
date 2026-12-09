@@ -15,15 +15,22 @@ if not ok or type(data)~='table' then emit({status='unavailable'});return end
 local function text(v) return type(v)=='string' and v:sub(1,256) or '' end
 local devlist=type(data.devlist)=='table' and data.devlist or type(data.devices)=='table' and data.devices or type(data.list)=='table' and data.list or type(data.data)=='table' and (data.data.devlist or data.data.devices) or nil
 if type(devlist)~='table' then emit({status='unavailable'});return end
-local records,seen={},{}
+local records,seen,users,userSeen={},{},{},{}
 for _,dev in pairs(devlist) do
  if type(dev)=='table' then
   local apps=type(dev.applist)=='table' and dev.applist or type(dev.apps)=='table' and dev.apps or type(dev.app_list)=='table' and dev.app_list or {}
   local mac=text(dev.mac or dev.macaddr or dev.mac_address):lower()
   local ip=text(dev.ip or dev.ipaddr or dev.ip_address)
-  local name=text(dev.nickname or dev.hostname or dev.name)
-  if name=='' then name=text(dev.hostname) end
-  if name=='*' then name='' end
+  local nickname=text(dev.nickname or dev.name)
+  local hostname=text(dev.hostname)
+  if hostname=='*' then hostname='' end
+  local name=nickname~='' and nickname or hostname
+  if nickname=='*' then nickname='';name=hostname end
+  local userKey=mac~='' and mac or ip
+  if userKey~='' and not userSeen[userKey] then
+   users[#users+1]={mac=mac,ip=ip,nickname=nickname,hostname=hostname}
+   userSeen[userKey]=true
+  end
   for _,app in pairs(apps) do
    if type(app)=='table' and tonumber(app.id or app.appid or app.app_id) then
     local appid=tonumber(app.id or app.appid or app.app_id)
@@ -38,4 +45,4 @@ for _,dev in pairs(devlist) do
  end
  if #records>=2048 then break end
 end
-emit({status='ok',list=records})
+emit({status='ok',list=records,users=users})
