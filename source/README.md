@@ -1,4 +1,4 @@
-TGEEK Panel 1.9.98 修复版源码。1.9.97 在 OpenWrt 24 上请求 OAF LuCI API 遇到 404；本版将 OAF 7 只读数据改为直接调用本机 fwx.common ubus，不依赖 LuCI legacy-controller 路由注册；OAF 6 自动兼容 appfilter/dev_list。Nikki/OAF 分别采集，短暂失败保留最近 90 秒有效数据并以 3/6/12/24/30 秒退避重试。LuCI 静态脚本采用版本化路径避免命中旧缓存。
+TGEEK Panel 1.9.99 修复版源码。1.9.97 在 OpenWrt 24 上请求 OAF LuCI API 遇到 404；本版将 OAF 7 只读数据改为直接调用本机 fwx.common ubus，不依赖 LuCI legacy-controller 路由注册；OAF 6 自动兼容 appfilter/dev_list。Nikki/OAF 分别采集，短暂失败保留最近 90 秒有效数据并以 3/6/12/24/30 秒退避重试。LuCI 静态脚本采用版本化路径避免命中旧缓存。
 
 # TGEEK Panel source history
 
@@ -22,7 +22,7 @@ PVE 全屏逻辑拓扑将 OpenWrt 放在其他宿主分支下方独占一排，�
 
 1.9.56 修复 ASUS AiMesh API 报告在线但拓扑节点仍灰色的问题。读取当前 ASUS、Xiaomi MiWiFi、Ruijie AC 与 H3C AC 的 AP 状态/地址；AP 管理 MAC 与交换机动态转发表唯一匹配时，按有线 Mesh 上联端口展示。厂商 API 差异仍需要各型号/固件实机核对。
 
-保留无线识别采集与面板展示：终端分为无线��入、有线接入和接入待辨。无线身份与拓扑父级分别判断，AP 暂时未定位也保留当前无线身份。FDB 决定可确认的交换机端口/下游；没有关联表时不凭多个 MAC 或同网段反推 Wi-Fi。
+保留无线识别采集与面板展示：终端分为无线接入、有线接入和接入待辨。无线身份与拓扑父级分别判断，AP 暂时未定位也保留当前无线身份。FDB 决定可确认的交换机端口/下游；没有关联表时不凭多个 MAC 或同网段反推 Wi-Fi。
 
 TP-Link Omada Open API 可按站点只读读取在线客户端。使用 Omada ID、Site ID 与站点只读 Client 应用凭据，控制器 HTTPS 证书须为 OpenWrt 所信任并匹配管理 IP。每站点每轮最多一次认证和两页客户端请求；同一配置复用 60 秒采集缓存。
 
@@ -41,3 +41,5 @@ sh build.sh  # apk-tools v3
 
 OpenWrt 24/IPK、25/APK 共用 all/noarch 源码，目标 x86/64、ARM64。只有本地合成数据、实际解析器与模拟网络命令、隔离包验证；路由器/PVE/systemd、真实浏览器及各品牌设备、ARM64 仍待部署验证。
 
+
+首次采集优化：传感器 CLI 限时 2 秒；尚无有效快照时失败重试间隔为 5 秒，前端 pending 以 1/2/3 秒递增检查，完成后自动补齐硬件、WAN 和设备数据。常规快照周期保持 30 秒。

@@ -48,12 +48,17 @@ case "${1:-}" in
             esac
         fi
 
+        # A first snapshot must recover promptly if an optional reader fails.
+        # Keep the normal 30s refresh cadence once a usable snapshot exists.
+        retry_interval=30
+        [ -s "$sensor_snapshot" ] || retry_interval=5
+
         due=0
         if [ -r "$last_request" ]; then
             read -r last < "$last_request"
             case "$last" in
                 ''|*[!0-9.]* ) due=1 ;;
-                *) if awk -v n="$now" -v l="$last" 'BEGIN { exit !(n>=l && n-l>=30) }'; then due=1; fi ;;
+                *) if awk -v n="$now" -v l="$last" -v i="$retry_interval" 'BEGIN { exit !(n>=l && n-l>=i) }'; then due=1; fi ;;
             esac
         elif [ ! -s "$sensor_snapshot" ]; then
             due=1
@@ -108,7 +113,9 @@ esac
 [ "$#" -eq 0 ] || exit 2
 
 if command -v sensors >/dev/null 2>&1; then
-    sensors 2>/dev/null
+    # sensors is only a compatibility fallback; a stuck chip driver must not
+    # delay WAN/LAN discovery or cause the whole first snapshot to be discarded.
+    timeout 2 sensors 2>/dev/null
     sensor_status=$?
 else
     sensor_status=127
