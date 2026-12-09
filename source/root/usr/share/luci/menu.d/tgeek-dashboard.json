@@ -4,7 +4,7 @@
     "order": 1,
     "action": {
       "type": "view",
-      "path": "tgeek/dashboard"
+      "path": "tgeek/dashboard_1_9_97"
     },
     "depends": {
       "acl": [
@@ -13,3 +13,4 @@
     }
   }
 }
+
