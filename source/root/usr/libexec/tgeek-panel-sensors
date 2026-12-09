@@ -153,17 +153,16 @@ for zone in /sys/class/thermal/thermal_zone*; do
     printf 'TGEEK_TEMP\tthermal_cpu\t%s\t%s\t%s\t\ttemp\n' "${zone##*/}" "$kind" "$value"
 done
 
+# Temperatures and disk SMART are part of the 30-second cached snapshot, not
+# the CPU usage endpoint. This keeps hardware temperature reads out of the
+# higher-cadence CPU sampler.
+if [ -x /usr/libexec/tgeek-panel-disks ]; then
+    /usr/libexec/tgeek-panel-disks
+fi
+
 printf '\nTGEEK_SENSORS_EXIT=%s\n' "$sensor_status"
 read -r sample_time _ < /proc/uptime
 printf 'TGEEK_TIME\t%s\n' "$sample_time"
-
-
-# CPU-only helper is shared by full RPC and the fast CPU refresh endpoint.
-if [ -x /usr/libexec/tgeek-panel-cpu ]; then
-    /usr/libexec/tgeek-panel-cpu
-else
-    printf 'TGEEK_CPU_UNAVAILABLE\nTGEEK_MEM_UNAVAILABLE\n'
-fi
 
 # Find WAN/LAN logical interfaces by firewall zones; support any number and names.
 tgeek_wans= tgeek_lans= tgeek_all=
@@ -377,3 +376,4 @@ if [ "$pve_enabled" = 1 ] && [ -n "$pve_url" ] && [ "${#pve_token}" -ge 32 ]; th
     esac
 fi
 exit 0
+
