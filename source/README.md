@@ -1,4 +1,4 @@
-# TGEEK Panel 1.9.66-r23 修复版源码
+# TGEEK Panel 1.9.66-r24 修复版源码
 
 本源码以 TGEEK Panel 1.9.66-r10 为基线，修复首屏阻塞和重复全量采集，并统一包内版本标记。
 
@@ -14,7 +14,7 @@
 - Wi-Fi 接入介质、AP/Mesh 父级和 AP 上联端口分别记录；只有唯一当前关联才绑定 AP，缺少端口证据时显示“AP 已确认，上联端口待定位”。
 - OAF 先读取本机方法表再选择接口；遇到控制器 404 后切换到本地只读 `ubus appfilter dev_list`，读取设备名与应用记录，后续不再请求缺失的 `/admin/services/oaf/api/...` 路径。
 - 逐核 CPU 采样使用 1 秒计数差，短时缺样保留最近有效读数 15 秒；CPU/内存和逐核数据原位更新，不替换硬件面板。hostapd 客户端计数短时漏采时最多保留 12 秒，并标明最近样本年龄；累计计数仍由后台 `/tmp` 快照维护。
-- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r23`。面板每 5 秒只更新原有数值与状态文本，终端列表仅在成员变化时调整；已接入的 hostapd MAC 计数标为实际计数，conntrack 始终标为估算。
+- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r24`。面板每 5 秒只更新原有数值与状态文本，终端列表仅在成员变化时调整；已接入的 hostapd MAC 计数标为实际计数，conntrack 始终标为估算。
 - IPK 构建输出使用 OpenWrt `opkg` 兼容的 gzip 压缩 tar 外层，包含 `debian-binary`、`data.tar.gz` 与 `control.tar.gz`；Release 工作流会检查容器和内部归档。
 
 ## 设备验证范围
@@ -26,9 +26,9 @@
 - OpenWrt 24.10：`sh build-ipk.sh /tmp`
 - OpenWrt 25.x：`sh build.sh`（需要 apk-tools v3）
 
-包名为 `luci-app-tgeek-panel_1.9.66-23_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r23.apk`。
+包名为 `luci-app-tgeek-panel_1.9.66-24_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r24.apk`。
 
-Release 安装文档：`TGEEK-Panel-1.9.66-r23-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
+Release 安装文档：`TGEEK-Panel-1.9.66-r24-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
 
 - 首屏并行读取已有接口、终端、CPU/内存/温度快照；网卡首个快照尚未生成时，仍显示可用的 CPU 与终端缓存，并将缺少的新样本标为等待后台采样。
 

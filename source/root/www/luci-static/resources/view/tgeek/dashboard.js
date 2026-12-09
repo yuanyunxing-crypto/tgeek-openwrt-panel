@@ -336,6 +336,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
         // Keep independently refreshed modules mounted across hardware updates.
         const extras = E('div', {class:'tgeek-panel tgeek-persistent-modules'}, [topology.render(), ...panel.renderExtras()]);
         const temperatures = E('div', {class:'tgeek-inventory-temperatures'}, [panel.diskDetails(data[0])]);
+        panel.diskTemperatureNode = temperatures;
         const uptimeNode = E('span', {class:'tgeek-system-uptime'}, formatUptime(uptimeValue(data[0], (data[1] || {}).uptime_seconds)));
         const inventoryNode = inventory(data[1] || {}, temperatures, uptimeNode);
         const root = E('div', {class:'tgeek-dashboard tgeek-layout-compact'}, [E('style', {}, css), inventoryNode, slot, extras]);

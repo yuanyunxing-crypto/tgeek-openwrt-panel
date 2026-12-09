@@ -1706,12 +1706,19 @@ return baseclass.extend({
         // of the full sensor snapshot. This lets OpenWrt 25 show host CPU without a
         // manual full refresh and keeps slow PVE responses out of the network heartbeat.
         if (!this.pveCpuPoll) {
+            let detachedSince = 0;
             this.pveCpuPoll = () => {
                 if (!root.isConnected) {
+                    if (!detachedSince) detachedSince = Date.now();
+                    // LuCI may register the poll before attaching the returned DOM.
+                    // Give the initial mount a short grace period before cleaning up.
+                    if (Date.now() - detachedSince < 3000)
+                        return Promise.resolve();
                     poll.remove(this.pveCpuPoll);
                     this.pveCpuPoll = null;
                     return Promise.resolve();
                 }
+                detachedSince = 0;
                 if (document.visibilityState === 'hidden' || this.pveCpuBusy)
                     return Promise.resolve();
                 this.pveCpuBusy = true;
@@ -1735,14 +1742,28 @@ return baseclass.extend({
                             this.localCpuPoll = null;
                         }
                     }
+                    // PVE host NVMe temperature lives in this response too. The
+                    // dashboard inventory was created before the async response,
+                    // so refresh that small temperature node in place.
+                    const diskTemperatureNode = this.diskTemperatureNode;
+                    if (diskTemperatureNode && diskTemperatureNode.isConnected)
+                        diskTemperatureNode.replaceChildren(this.diskDetails({ output: latest, stale: false }));
                 }).catch(() => { /* keep the latest CPU panel while the exporter is unavailable */ })
                   .finally(() => { this.pveCpuBusy = false; });
             };
             poll.add(this.pveCpuPoll, 5);
             // LuCI attaches the returned root after render() completes.
-            window.setTimeout(() => {
-                if (root.isConnected && this.pveCpuPoll) this.pveCpuPoll();
-            }, 250);
+            let mountAttempts = 0;
+            const startPvePoll = () => {
+                if (!this.pveCpuPoll) return;
+                if (root.isConnected) {
+                    this.pveCpuPoll();
+                    return;
+                }
+                if (++mountAttempts < 20)
+                    window.setTimeout(startPvePoll, 100);
+            };
+            window.setTimeout(startPvePoll, 0);
         }
 
         // This read endpoint starts a bounded server-side refresh only when its
