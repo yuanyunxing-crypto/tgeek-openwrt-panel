@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r19
+name: Build and publish TGEEK Panel 1.9.66-r20
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-19_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-20_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -49,35 +49,35 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r19.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r19.apk
+            cp luci-app-tgeek-panel-1.9.66-r20.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r20.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r19-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r19-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r20-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r20-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-19_all.ipk luci-app-tgeek-panel-1.9.66-r19.apk TGEEK-Panel-1.9.66-r19-Source.tar.gz TGEEK-Panel-1.9.66-r19-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-20_all.ipk luci-app-tgeek-panel-1.9.66-r20.apk TGEEK-Panel-1.9.66-r20-Source.tar.gz TGEEK-Panel-1.9.66-r20-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r19
+          tag=v1.9.66-r20
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-19_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r19.apk \
-              dist/TGEEK-Panel-1.9.66-r19-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r19-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-20_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r20.apk \
+              dist/TGEEK-Panel-1.9.66-r20-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r20-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r19" \
-              --notes "Based on 1.9.66-r18. On the first dashboard read, independently trigger a CPU/memory/temperature capture when the /tmp snapshot is missing or at least five seconds old. Keep it asynchronous so rendering never waits. Continue backend snapshots and frontend in-place updates at about five seconds, with no dashboard-wide rerender or scroll jump. Per-device conntrack rates remain bounded estimates." \
-              dist/luci-app-tgeek-panel_1.9.66-19_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r19.apk \
-              dist/TGEEK-Panel-1.9.66-r19-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r19-Install.md \
+              --title "TGEEK Panel 1.9.66-r20" \
+              --notes "Based on 1.9.66-r19. Keep the dashboard mounted and use a lightweight two-second frontend heartbeat to read /tmp snapshots, updating existing values in place. Resume with an immediate snapshot read when the page becomes visible. The router continues sampling traffic, hostapd, CPU, memory and temperature about every five seconds; the first visit triggers CPU capture when missing or stale without blocking render. No whole-page refresh." \
+              dist/luci-app-tgeek-panel_1.9.66-20_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r20.apk \
+              dist/TGEEK-Panel-1.9.66-r20-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r20-Install.md \
               dist/SHA256SUMS
           fi

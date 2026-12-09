@@ -1408,7 +1408,7 @@ return baseclass.extend({
         const sampled = cache && Number(cache[1]) > 0 ? new Date(Number(cache[1]) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : null;
         const age = cache ? Number(cache[2]) : null;
         const message = this.rateError ? '后台快照读取失败；保留上次数据。' :
-            sampled ? '后台每 5 秒采样 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
+            sampled ? '后台每 5 秒采样 · 前端每 2 秒同步 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
             '等待后台接口、CPU 与温度快照…';
         return E('div', {class:'tgeek-rate-controls'}, [
             E('small', {class:'tgeek-rate-status'}, message)
@@ -1419,6 +1419,35 @@ return baseclass.extend({
         const controls = this.rootNode && this.rootNode.querySelector('.tgeek-rate-controls');
         const status = controls && controls.querySelector('.tgeek-rate-status');
         if (status) status.textContent = this.rateControls().textContent;
+    },
+
+    stopRateHeartbeat() {
+        if (this.rateTimer) clearTimeout(this.rateTimer);
+        this.rateTimer = null;
+        if (this.rateVisibilityHandler)
+            document.removeEventListener('visibilitychange', this.rateVisibilityHandler);
+        this.rateVisibilityHandler = null;
+    },
+
+    startRateHeartbeat(root) {
+        this.stopRateHeartbeat();
+        const sync = () => {
+            if (!root.isConnected) {
+                this.stopRateHeartbeat();
+                return;
+            }
+            this.refreshRates().finally(() => {
+                if (root.isConnected)
+                    this.rateTimer = setTimeout(sync, 2000);
+                else this.stopRateHeartbeat();
+            });
+        };
+        this.rateVisibilityHandler = () => {
+            if (document.visibilityState === 'visible' && root.isConnected)
+                this.refreshRates();
+        };
+        document.addEventListener('visibilitychange', this.rateVisibilityHandler);
+        this.rateTimer = setTimeout(sync, 0);
     },
 
     refreshRates() {
@@ -1496,7 +1525,7 @@ return baseclass.extend({
         ];
     },
     render(result, hardware, hardwareOnly) {
-        if (this.ratePoll) { poll.remove(this.ratePoll); this.ratePoll = null; }
+        this.stopRateHeartbeat();
         if (this.localCpuPoll) { poll.remove(this.localCpuPoll); this.localCpuPoll = null; }
         if (this.devicePoll) { poll.remove(this.devicePoll); this.devicePoll = null; }
         this.hardwareData = hardware || {};
@@ -1664,17 +1693,7 @@ return baseclass.extend({
         ]);
 
         this.rootNode = root;
-        this.ratePoll = () => {
-            if (!root.isConnected) {
-                poll.remove(this.ratePoll);
-                this.ratePoll = null;
-                return Promise.resolve();
-            }
-            if (document.hidden) return Promise.resolve();
-            return this.refreshRates();
-        };
-        this.refreshRates();
-        poll.add(this.ratePoll, 5);
+        this.startRateHeartbeat(root);
 
         // This read endpoint starts a bounded server-side refresh only when its
         // 30-second snapshot has expired; rendering never waits for the scan.
@@ -1705,7 +1724,7 @@ return baseclass.extend({
         };
         poll.add(this.devicePoll, 15);
         // CPU, memory, temperature and traffic are read from atomic /tmp snapshots.
-        // The 5-second poll updates existing text/progress nodes in place.
+        // A lightweight snapshot heartbeat updates existing text/progress nodes in place.
         return root;
 
     }
