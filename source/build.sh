@@ -7,6 +7,7 @@ if [ "$(id -u)" != 0 ]; then
     exit 1
 fi
 cd "$(dirname "$0")"
+chmod 755 root/usr/libexec/tgeek-overview-oaf
 chmod 600 root/etc/tgeek-panel/*.json
 # Build using apk-tools v3 with root/fakeroot ownership.
 apk mkpkg --info 'name:luci-app-tgeek-panel' --info 'version:1.9.98-r1' \
