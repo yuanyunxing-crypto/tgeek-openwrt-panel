@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.97
+name: Build and publish TGEEK Panel 1.9.98
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.97-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.98-1_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -35,34 +35,34 @@ jobs:
             tar -xOf "$ipk" ./data.tar.gz | gzip -t
             data=/tmp/tgeek-panel-data.tar.gz
             tar -xOf "$ipk" ./data.tar.gz > "$data"
-            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect ./usr/libexec/tgeek-panel-flows ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-translation-optimize ./usr/libexec/rpcd/tgeek.wireless; do
+            for f in ./usr/libexec/tgeek-panel-topology ./usr/libexec/tgeek-topology-collect ./usr/libexec/tgeek-panel-flows ./usr/libexec/tgeek-panel-sensors ./usr/libexec/tgeek-panel-translation-optimize ./usr/libexec/tgeek-overview-oaf ./usr/libexec/rpcd/tgeek.wireless; do
               entry=$(tar -tvzf "$data" "$f")
               case "$entry" in -rwxr-xr-x*) ;; *) echo "Missing executable mode on $f"; exit 1 ;; esac
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.97-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.98-r1.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.97-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.98-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.97-1_all.ipk luci-app-tgeek-panel-1.9.97-r1.apk TGEEK-Panel-1.9.97-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.98-1_all.ipk luci-app-tgeek-panel-1.9.98-r1.apk TGEEK-Panel-1.9.98-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.9.97 >/dev/null 2>&1; then
-            echo "TGEEK Panel 1.9.97 already published; leaving the existing release untouched."
+          if gh release view v1.9.98 >/dev/null 2>&1; then
+            echo "TGEEK Panel 1.9.98 already published; leaving the existing release untouched."
             exit 0
           fi
-          gh release create v1.9.97 \
+          gh release create v1.9.98 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.97" \
-            --notes "Fix the monitoring refresh path: probe OAF and Nikki independently, retry transient failures with bounded backoff, preserve recent valid frames and show safe API error classes. Keep 24/IPK and 25/APK artifacts on the same source version; version LuCI asset paths to avoid stale browser JS." \
-            dist/luci-app-tgeek-panel_1.9.97-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.97-r1.apk \
-            dist/TGEEK-Panel-1.9.97-Source.tar.gz \
+            --title "TGEEK Panel 1.9.98" \
+            --notes "Fix the OpenWrt 24 OAF API 404 by reading OAF 7 data through the local read-only fwx.common ubus API, with OAF 6 appfilter.dev_list fallback. Keep Nikki and OAF refresh independent, retry transient failures with bounded backoff, and publish matching OpenWrt 24 IPK and OpenWrt 25 APK." \
+            dist/luci-app-tgeek-panel_1.9.98-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.98-r1.apk \
+            dist/TGEEK-Panel-1.9.98-Source.tar.gz \
             dist/SHA256SUMS
           if gh release view v1.9.20 >/dev/null 2>&1; then
             gh release delete v1.9.20 --yes --cleanup-tag
