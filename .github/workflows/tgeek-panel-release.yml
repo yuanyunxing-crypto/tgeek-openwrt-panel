@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r15
+name: Build and publish TGEEK Panel 1.9.66-r16
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-15_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-16_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -49,35 +49,35 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r15.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r15.apk
+            cp luci-app-tgeek-panel-1.9.66-r16.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r16.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r15-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r15-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r16-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r16-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-15_all.ipk luci-app-tgeek-panel-1.9.66-r15.apk TGEEK-Panel-1.9.66-r15-Source.tar.gz TGEEK-Panel-1.9.66-r15-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-16_all.ipk luci-app-tgeek-panel-1.9.66-r16.apk TGEEK-Panel-1.9.66-r16-Source.tar.gz TGEEK-Panel-1.9.66-r16-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r15
+          tag=v1.9.66-r16
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-15_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r15.apk \
-              dist/TGEEK-Panel-1.9.66-r15-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r15-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-16_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r16.apk \
+              dist/TGEEK-Panel-1.9.66-r16-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r16-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r15" \
-              --notes "Based on 1.9.66-r14: serve only RAM snapshots to LuCI, lazily start a detached backend sampler on first read, stop it after 15 seconds without panel reads, and update interface/hostapd rates every 5 seconds. Read full snapshots every 15 seconds to refresh clearly labeled conntrack estimates; keep RAM totals for up to 30 days and clear them on reboot. IPK/APK and source are built and inspected by this workflow." \
-              dist/luci-app-tgeek-panel_1.9.66-15_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r15.apk \
-              dist/TGEEK-Panel-1.9.66-r15-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r15-Install.md \
+              --title "TGEEK Panel 1.9.66-r16" \
+              --notes "Based on 1.9.66-r15: keep the 5-second router-side sampler and /tmp snapshots. LuCI updates existing interface/device text nodes without replacing cards or the device panel; it rebuilds the device list only when membership changes. Hostapd/AP MAC-level client counters are displayed as actual rates, conntrack values remain labeled estimates, and wired/external-AP clients without MAC counters remain unavailable. IPK/APK and source are built and inspected by this workflow." \
+              dist/luci-app-tgeek-panel_1.9.66-16_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r16.apk \
+              dist/TGEEK-Panel-1.9.66-r16-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r16-Install.md \
               dist/SHA256SUMS
           fi

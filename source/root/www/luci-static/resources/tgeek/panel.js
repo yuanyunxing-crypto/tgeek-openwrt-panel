@@ -365,15 +365,15 @@ function mergeCpuSample(base, fast) {
         .join('\n');
 }
 
-function snapshotStatus(result) {
+function snapshotStatusText(result) {
     if (!result || !result.sampledAt)
-        return E('small', {class:'tgeek-meta tgeek-snapshot-status'}, '首次全量采集进行中；当前显示可用的快速接口数据');
+        return '首次全量采集进行中；当前显示可用的快速接口数据';
     const time = new Date(result.sampledAt * 1000).toLocaleString('zh-CN', {hour12:false});
-    return E('small', {class:'tgeek-meta tgeek-snapshot-status'},
-        '全量数据采样：' + time + ' · ' + (result.error ? '更新失败，保留上次有效数据' : result.stale ? '已过期，后台更新中' : '缓存有效'));
+    return '全量数据采样：' + time + ' · ' + (result.error ? '更新失败，保留上次有效数据' : result.stale ? '已过期，后台更新中' : '缓存有效');
 }
-
-
+function snapshotStatus(result) {
+    return E('small', {class:'tgeek-meta tgeek-snapshot-status'}, snapshotStatusText(result));
+}
 
 function networkTable(headers, rows) {
 
@@ -392,12 +392,13 @@ function networkTable(headers, rows) {
 function deviceRates(output, state) {
     const sample = output.match(/^TGEEK_DEVICE_SAMPLE\t([^\t\n]+)\t(\d+(?:\.\d+)?)$/m);
     const rates = new Map();
-    const counters = new Map();
+    const counters = new Map(state.counters || []);
+    const counterSources = new Map(state.counterSources || []);
     const status = output.match(/^TGEEK_DEVICE_STATUS\t(complete|partial)\t(\d+)$/m);
     const wifiSample = output.match(/^TGEEK_WIFI_SAMPLE\t(\d+(?:\.\d+)?)$/m);
     const conntrackReady = !!sample && !!status && status[1] === 'complete' && !output.includes('TGEEK_DEVICE_UNAVAILABLE');
     if (!conntrackReady && !wifiSample)
-        return { ready: false, elapsed: 0, rates, counters: state.counters, sources: new Map() };
+        return { ready: false, elapsed: 0, rates, counters: state.counters, counterSources: state.counterSources || new Map(), sources: new Map() };
     const epoch = sample ? sample[1] : null, time = sample ? Number(sample[2]) : null;
     const elapsed = conntrackReady && state.epoch === epoch && state.time !== null ? time - state.time : 0;
     const sources = new Map();
@@ -412,6 +413,7 @@ function deviceRates(output, state) {
             const rx = counterBytes(received), tx = counterBytes(sent);
             if (rx === null || tx === null) continue;
             counters.set(mac, [rx, tx]);
+            counterSources.set(mac, 'conntrack累计估算');
             const old = state.counters.get(mac);
             if (elapsed > 0 && elapsed <= 60 && old && rx >= old[0] && tx >= old[1]) {
                 rates.set(mac, [Number(rx - old[0]) / elapsed, Number(tx - old[1]) / elapsed]);
@@ -423,6 +425,7 @@ function deviceRates(output, state) {
         state.epoch = epoch;
         state.time = time;
         state.counters = counters;
+        state.counterSources = counterSources;
     }
     if (wifiSample) {
         const sampleTime=Number(wifiSample[1]),old=state.wifi||{time:null,counters:new Map()};
@@ -451,7 +454,18 @@ function deviceRates(output, state) {
         const received = counterBytes(rx), sent = counterBytes(tx);
         if (mac && received !== null && sent !== null) displayCounters.set(mac, [received, sent]);
     }
-    return { ready: true, elapsed, rates, counters: displayCounters, sources };
+    const displaySources = new Map(counterSources);
+    for (const line of output.split('\n')) {
+        if (!line.startsWith('TGEEK_WIFI_TOTAL\t')) continue;
+        const [, mac, rx, tx] = line.split('\t');
+        const received = counterBytes(rx), sent = counterBytes(tx);
+        if (mac && received !== null && sent !== null) {
+            displayCounters.set(mac, [received, sent]);
+            displaySources.set(mac, 'hostapd AP累计计数');
+        }
+    }
+    state.counterSources = displaySources;
+    return { ready: true, elapsed, rates, counters: displayCounters, counterSources: displaySources, sources };
 }
 
 function lanDevices(output, flowState, stale) {
@@ -477,8 +491,8 @@ function lanDevices(output, flowState, stale) {
         if (hostname) names.set(key, hostname.slice(0,64));
         devices.set(key,d);
     }
-    const { ready, elapsed, rates, counters, sources = new Map() } = stale ?
-        { ready: false, elapsed: 0, rates: new Map(), counters: flowState.counters, sources:new Map() } :
+    const { ready, elapsed, rates, counters, counterSources = new Map(), sources = new Map() } = stale ?
+        { ready: false, elapsed: 0, rates: new Map(), counters: flowState.counters, counterSources:flowState.counterSources || new Map(), sources:new Map() } :
         deviceRates(output, flowState);
     const ranked = [...devices.values()].map(device => {
         const delta = rates.get(device.mac);
@@ -491,7 +505,7 @@ function lanDevices(output, flowState, stale) {
         const total = counters.get(device.mac) || flowState.counters.get(device.mac);
         return { name: names.get(device.mac) || '—', ip: [...device.ips].filter(x => x.indexOf(':') < 0).concat([...device.ips].filter(x => x.indexOf(':') >= 0)).join(', '),
             mac: device.mac, status, down: speed[0], up: speed[1], totalRx: total ? formatBytes(total[0]) : '—',
-            totalTx: total ? formatBytes(total[1]) : '—', speedSource:sources.get(device.mac)||'', activity: delta ? delta[0] + delta[1] : 0 };
+            totalTx: total ? formatBytes(total[1]) : '—', totalSource:total?counterSources.get(device.mac)||'累计计数':'', speedSource:sources.get(device.mac)||'', activity: delta ? delta[0] + delta[1] : 0 };
     });
     ranked.sort((a,b) => a.activity === b.activity ? a.mac.localeCompare(b.mac) : (a.activity > b.activity ? -1 : 1));
     return { rows: ranked, ready, elapsed, online: ranked.filter(d => d.status === '在线').length };
@@ -519,10 +533,10 @@ function networkCards(network, stale, pveData) {
         E('small', {}, 'WAN ' + unique.size + ' 条 · 自动发现')
     ]);
     const rateHeader = E('div', { class: 'tgeek-traffic-rates' }, [
-        E('div', {}, [E('small', {}, '↓ 下载'), E('strong', {}, down === null ? '—' : formatRate(down))]),
-        E('div', {}, [E('small', {}, '↑ 上传'), E('strong', {}, up === null ? '—' : formatRate(up))])
+        E('div', {}, [E('small', {}, '↓ 下载'), E('strong', {class:'tgeek-wan-aggregate-down'}, down === null ? '—' : formatRate(down))]),
+        E('div', {}, [E('small', {}, '↑ 上传'), E('strong', {class:'tgeek-wan-aggregate-up'}, up === null ? '—' : formatRate(up))])
     ]);
-    const aggregate = E('p', { class: 'tgeek-meta' }, network.wanTotals ?
+    const aggregate = E('p', { class: 'tgeek-meta tgeek-wan-total' }, network.wanTotals ?
         'WAN 合计下载 ' + formatBytes(network.wanTotals[0]) + ' · 合计上传 ' + formatBytes(network.wanTotals[1]) :
         'WAN 流量暂不可用');
     const cards = network.details.filter(d => !d.isWan || (d.l3 && unique.get(d.l3) === d)).map(d => {
@@ -531,17 +545,17 @@ function networkCards(network, stale, pveData) {
         const duration = online && Number.isFinite(d.age) && d.age >= 0 ?
             Math.floor(d.age / 86400) + '天 ' + Math.floor(d.age % 86400 / 3600) + '小时 ' +
             Math.floor(d.age % 3600 / 60) + '分钟' : '—';
-        return E('section', { class: 'tgeek-net-card' }, [
+        return E('section', { class: 'tgeek-net-card', 'data-ifname': d.name }, [
             E('div', { class: 'tgeek-card-heading' }, [E('h4', {}, role + ' · ' + (d.l3 || d.name)),
                 E('small', {}, online ? '已连接' : '未连接')]),
             E('div',{class:'tgeek-net-mini'},[
-                E('b',{class:'tgeek-down'},'↓ '+(!stale&&Number.isFinite(d.down)?formatRate(d.down*125000):'—')),
-                E('b',{class:'tgeek-up'},'↑ '+(!stale&&Number.isFinite(d.upload)?formatRate(d.upload*125000):'—'))]),
+                E('b',{class:'tgeek-down tgeek-if-down'},'↓ '+(!stale&&Number.isFinite(d.down)?formatRate(d.down*125000):'—')),
+                E('b',{class:'tgeek-up tgeek-if-up'},'↑ '+(!stale&&Number.isFinite(d.upload)?formatRate(d.upload*125000):'—'))]),
             E('small',{class:'tgeek-net-subline'},(d.ipv4||d.l3||d.name)+' · '+duration),
             compactFold('net-'+d.name,'接口详情 · 累计 / 链路',[
             E('div', { class: 'tgeek-net-grid' }, [
-                                E('div', {}, [E('small', {}, '累计接收'), E('b', {}, formatBytes(d.rx))]),
-                E('div', {}, [E('small', {}, '累计发送'), E('b', {}, formatBytes(d.tx))]),
+                                E('div', {}, [E('small', {}, '累计接收'), E('b', {class:'tgeek-if-total-rx'}, formatBytes(d.rx))]),
+                E('div', {}, [E('small', {}, '累计发送'), E('b', {class:'tgeek-if-total-tx'}, formatBytes(d.tx))]),
                 ...(pveData ? [E('div', {}, [E('small', {}, 'VirtIO 配置限速'), E('b', {}, (() => {
                     const mac = d.linkBase && d.linkBase.mac;
                     const vmLinks = Array.isArray(pveData.vm_links) ? pveData.vm_links : [];
@@ -602,7 +616,7 @@ function devicePanel(output, state, stale) {
         E('div',{class:'tgeek-card-heading'},[E('h3',{},'局域网设备'),
             E('small',{},'在线 '+data.online+' / 已发现 '+rows.length+' · 活跃优先')]),
         ...(top.length?[E('div',{class:'tgeek-lan-list'},top.map(d=>compactFold('lan-'+d.mac,
-            E('span',{class:'tgeek-lan-row'},[
+            E('span',{class:'tgeek-lan-row','data-mac':d.mac},[
                 E('span',{class:'tgeek-lan-name'},[E('strong',{},d.name==='—'?(d.ip.split(',')[0]||d.mac):d.name),
                     ...(d.name!=='—'&&d.name!==(d.ip.split(',')[0]||d.mac)?[E('small',{},d.ip.split(',')[0]||d.mac)]:[])]),
                 E('span',{class:'tgeek-status '+(d.status==='在线'?'is-up':d.status==='离线'?'is-down':'')},d.status),
@@ -610,7 +624,9 @@ function devicePanel(output, state, stale) {
                 E('span',{class:'tgeek-lan-volume'},[E('b',{class:'tgeek-up'},'↑ '+d.up),E('small',{},d.speedSource || '暂无设备级速率数据')])
             ]),[
                 E('div',{class:'tgeek-lan-detail'},[
-                    E('small',{},'地址：'+d.ip),E('small',{},'MAC：'+d.mac)])
+                    E('small',{'data-field':'address'},'地址：'+d.ip),E('small',{'data-field':'mac'},'MAC：'+d.mac),
+                    E('small',{'data-field':'total-rx'},'累计接收：'+d.totalRx+(d.totalSource?' · '+d.totalSource:'')),
+                    E('small',{'data-field':'total-tx'},'累计发送：'+d.totalTx+(d.totalSource?' · '+d.totalSource:''))])
             ])))]:[E('small',{},'当前没有可用的设备发现记录。')]),
         compactFold('lan-scope','在线判断与统计说明',[
             E('small',{},'在线需近期 REACHABLE/PERMANENT 或新流量；租约/STALE 不代表在线，离线需 FAILED 证据。'),
@@ -619,6 +635,84 @@ function devicePanel(output, state, stale) {
     ]);
 }
 
+
+function updateNetworkPanel(root, network, stale) {
+    const wan = network.details.filter(item => item.isWan && item.up === 'true');
+    const down = wan.length && wan.every(item => item.down !== null) ?
+        wan.reduce((sum,item) => sum + item.down, 0) * 125000 : null;
+    const up = wan.length && wan.every(item => item.upload !== null) ?
+        wan.reduce((sum,item) => sum + item.upload, 0) * 125000 : null;
+    const total = root.querySelector('.tgeek-wan-total');
+    if (total) total.textContent = network.wanTotals ?
+        'WAN 合计下载 ' + formatBytes(network.wanTotals[0]) + ' · 合计上传 ' + formatBytes(network.wanTotals[1]) :
+        'WAN 流量暂不可用';
+    const aggregateDown = root.querySelector('.tgeek-wan-aggregate-down');
+    const aggregateUp = root.querySelector('.tgeek-wan-aggregate-up');
+    if (aggregateDown) aggregateDown.textContent = down === null ? '—' : formatRate(down);
+    if (aggregateUp) aggregateUp.textContent = up === null ? '—' : formatRate(up);
+    const cards = Array.from(root.querySelectorAll('.tgeek-net-card[data-ifname]'));
+    const byName = new Map(cards.map(card => [card.getAttribute('data-ifname'), card]));
+    for (const d of network.details) {
+        const card = byName.get(d.name);
+        if (!card) continue;
+        const headingStatus = card.querySelector('.tgeek-card-heading small');
+        if (headingStatus) headingStatus.textContent = d.up === 'true' ? '已连接' : '未连接';
+        const subline = card.querySelector('.tgeek-net-subline');
+        if (subline) {
+            const duration = d.up === 'true' && Number.isFinite(d.age) && d.age >= 0 ?
+                Math.floor(d.age / 86400) + '天 ' + Math.floor(d.age % 86400 / 3600) + '小时 ' + Math.floor(d.age % 3600 / 60) + '分钟' : '—';
+            subline.textContent = (d.ipv4 || d.l3 || d.name) + ' · ' + duration;
+        }
+        const down = card.querySelector('.tgeek-if-down');
+        const up = card.querySelector('.tgeek-if-up');
+        const rx = card.querySelector('.tgeek-if-total-rx');
+        const tx = card.querySelector('.tgeek-if-total-tx');
+        if (down) down.textContent = '↓ ' + (!stale && Number.isFinite(d.down) ? formatRate(d.down * 125000) : '—');
+        if (up) up.textContent = '↑ ' + (!stale && Number.isFinite(d.upload) ? formatRate(d.upload * 125000) : '—');
+        if (rx) rx.textContent = formatBytes(d.rx);
+        if (tx) tx.textContent = formatBytes(d.tx);
+    }
+}
+function updateLanDevicePanel(root, output, state, stale) {
+    const panel = root.querySelector('.tgeek-lan-compact');
+    if (!panel) return false;
+    const data = lanDevices(output, state, stale);
+    const current = Array.from(panel.querySelectorAll('.tgeek-lan-row[data-mac]'));
+    if (current.length !== data.rows.length) return false;
+    const byMac = new Map(current.map(row => [row.getAttribute('data-mac'), row]));
+    if (data.rows.some(device => !byMac.has(device.mac))) return false;
+    const heading = panel.querySelector('.tgeek-card-heading small');
+    if (heading) heading.textContent = '在线 ' + data.online + ' / 已发现 ' + data.rows.length + ' · 活跃优先';
+    for (const d of data.rows) {
+        const row = byMac.get(d.mac);
+        const status = row.querySelector('.tgeek-status');
+        if (status) {
+            status.className = 'tgeek-status ' + (d.status === '在线' ? 'is-up' : d.status === '离线' ? 'is-down' : '');
+            status.textContent = d.status;
+        }
+        const volumes = row.querySelectorAll('.tgeek-lan-volume');
+        if (volumes[0]) {
+            const b = volumes[0].querySelector('b'), small = volumes[0].querySelector('small');
+            if (b) b.textContent = '↓ ' + d.down;
+            if (small) small.textContent = d.speedSource || '暂无设备级速率数据';
+        }
+        if (volumes[1]) {
+            const b = volumes[1].querySelector('b'), small = volumes[1].querySelector('small');
+            if (b) b.textContent = '↑ ' + d.up;
+            if (small) small.textContent = d.speedSource || '暂无设备级速率数据';
+        }
+        const details = row.closest('details');
+        const address = details && details.querySelector('[data-field="address"]');
+        const mac = details && details.querySelector('[data-field="mac"]');
+        const totalRx = details && details.querySelector('[data-field="total-rx"]');
+        const totalTx = details && details.querySelector('[data-field="total-tx"]');
+        if (address) address.textContent = '地址：' + d.ip;
+        if (mac) mac.textContent = 'MAC：' + d.mac;
+        if (totalRx) totalRx.textContent = '累计接收：' + d.totalRx + (d.totalSource ? ' · ' + d.totalSource : '');
+        if (totalTx) totalTx.textContent = '累计发送：' + d.totalTx + (d.totalSource ? ' · ' + d.totalSource : '');
+    }
+    return true;
+}
 
 function trafficGraph(samples) {
 
@@ -1120,7 +1214,8 @@ return baseclass.extend({
 
     updateRateControls() {
         const controls = this.rootNode && this.rootNode.querySelector('.tgeek-rate-controls');
-        if (controls && controls.isConnected) controls.replaceWith(this.rateControls());
+        const status = controls && controls.querySelector('.tgeek-rate-status');
+        if (status) status.textContent = this.rateControls().textContent;
     },
 
     refreshRates() {
@@ -1133,12 +1228,15 @@ return baseclass.extend({
                 throw new Error('后台快照读取失败');
             this.rateOutput = response.stdout;
             this.fastRateOutput = response.stdout;
-            const emptyCache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
+            const cache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
+            this.rateSampledAt = cache && Number(cache[1]) > 0 ? Number(cache[1]) * 1000 : null;
+            const root = this.rootNode;
             if (!response.stdout.includes('TGEEK_TIME\t')) {
-                this.rateSampledAt = emptyCache && Number(emptyCache[1]) > 0 ? Number(emptyCache[1]) * 1000 : null;
-                const emptyRoot = this.rootNode;
-                const emptyNet = emptyRoot && emptyRoot.querySelector('.tgeek-network-live');
-                if (emptyNet) emptyNet.replaceChildren(this.rateControls(), E('small', {class:'tgeek-meta'}, '等待首个接口采样快照'));
+                this.updateRateControls();
+                const status = root && root.querySelector('.tgeek-snapshot-status');
+                if (status) status.textContent = snapshotStatusText({
+                    sampledAt:this.dataSampledAt, stale:this.dataStale, error:this.dataError
+                });
                 return;
             }
             const combined = mergeFastSample(this.lastGoodOutput || '', response.stdout);
@@ -1147,19 +1245,18 @@ return baseclass.extend({
             this.counters = sampled.counters;
             this.networkData = sampled;
             this.rateOutput = combined;
-            const cache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
-            this.rateSampledAt = cache && Number(cache[1]) > 0 ? Number(cache[1]) * 1000 : null;
-            const root = this.rootNode;
             const net = root && root.querySelector('.tgeek-network-live');
             if (net) {
-                const pveLine = combined.split('\n').find(line => line.startsWith('TGEEK_PVE\t'));
-                let pveData = null;
-                try { pveData = pveLine ? JSON.parse(pveLine.slice(10)) : null; } catch (e) {}
-                net.replaceChildren(snapshotStatus({stale:this.dataStale,error:this.dataError,sampledAt:this.dataSampledAt}),
-                    this.rateControls(), ...networkCards(sampled, false, pveData));
+                const status = net.querySelector('.tgeek-snapshot-status');
+                if (status) status.textContent = snapshotStatusText({
+                    sampledAt:this.dataSampledAt, stale:this.dataStale, error:this.dataError
+                });
+                updateNetworkPanel(net, sampled, false);
             }
-            const lan = root && root.querySelector('.tgeek-lan-compact');
-            if (lan) lan.replaceWith(devicePanel(combined, this.flowState, false));
+            if (root && !updateLanDevicePanel(root, combined, this.flowState, false)) {
+                const lan = root.querySelector('.tgeek-lan-compact');
+                if (lan) lan.replaceWith(devicePanel(combined, this.flowState, false));
+            }
         }).catch(() => {
             this.rateError = true;
         }).finally(() => {
@@ -1373,17 +1470,18 @@ return baseclass.extend({
             this.deviceSnapshotBusy = true;
             return this.load().then(result => {
                 const sampledAt = Number(result && result.sampledAt) || 0;
+                this.dataStale = !!(result && result.stale);
+                this.dataError = !!(result && result.error);
+                const status = root.querySelector('.tgeek-snapshot-status');
+                if (status) status.textContent = snapshotStatusText(result || { error:true });
                 if (!sampledAt || sampledAt <= (Number(this.dataSampledAt) || 0)) return;
                 this.lastGoodOutput = result.output || this.lastGoodOutput;
                 this.dataSampledAt = sampledAt;
-                this.dataStale = !!result.stale;
-                this.dataError = !!result.error;
-                const status = root.querySelector('.tgeek-snapshot-status');
-                if (status) status.replaceWith(snapshotStatus(result));
-                const lan = root.querySelector('.tgeek-lan-compact');
-                if (lan) lan.replaceWith(devicePanel(
-                    mergeFastSample(this.lastGoodOutput || '', this.fastRateOutput || ''),
-                    this.flowState, !!result.stale));
+                const combined = mergeFastSample(this.lastGoodOutput || '', this.fastRateOutput || '');
+                if (!updateLanDevicePanel(root, combined, this.flowState, !!result.stale)) {
+                    const lan = root.querySelector('.tgeek-lan-compact');
+                    if (lan) lan.replaceWith(devicePanel(combined, this.flowState, !!result.stale));
+                }
             }).catch(() => { /* retain the last valid device counters */ })
               .finally(() => { this.deviceSnapshotBusy = false; });
         };
