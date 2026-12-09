@@ -1,4 +1,4 @@
-TGEEK Panel 1.9.101 修复版源码。1.9.97 在 OpenWrt 24 上请求 OAF LuCI API 遇到 404；本版将 OAF 7 只读数据改为直接调用本机 fwx.common ubus，不依赖 LuCI legacy-controller 路由注册；OAF 6 自动兼容 appfilter/dev_list。Nikki/OAF 分别采集，短暂失败保留最近 90 秒有效数据并以 3/6/12/24/30 秒退避重试。LuCI 静态脚本采用版本化路径避免命中旧缓存。
+TGEEK Panel 1.9.102 修复版源码。 浏览器开启缓存时仍通过 ubus RPC 获取动态数据，并用全新版本化模块路径避开旧脚本；流量报告首次缺失时后台立即启动扫描，前端最多 30 秒短间隔检查；PVE 虚拟机本机内存纳入快照并可独立刷新。1.9.97 在 OpenWrt 24 上请求 OAF LuCI API 遇到 404；本版将 OAF 7 只读数据改为直接调用本机 fwx.common ubus，不依赖 LuCI legacy-controller 路由注册；OAF 6 自动兼容 appfilter/dev_list。Nikki/OAF 分别采集，短暂失败保留最近 90 秒有效数据并以 3/6/12/24/30 秒退避重试。LuCI 静态脚本采用版本化路径避免命中旧缓存。
 
 # TGEEK Panel source history
 
@@ -44,4 +44,4 @@ OpenWrt 24/IPK、25/APK 共用 all/noarch 源码，目标 x86/64、ARM64。只�
 
 首次采集优化：传感器 CLI 限时 2 秒；尚无有效快照时失败重试间隔为 5 秒，前端 pending 以 1/2/3 秒递增检查，完成后自动补齐硬件、WAN 和设备数据。常规快照周期保持 30 秒。
 
-缓存与拓扑热修：安装升级不再清空所有 LuCI indexcache；使用 LuCI 内置文件列表哈希重新索引。修复拓扑模块语法异常：仓库 1.9.98/1.9.99 版本化脚本内容为非文本二进制。1.9.101 使用全新版本化文件名，并由通用的正常拓扑、交换机和无线源码生成；CI 在构建前运行 node --check。
+缓存与拓扑热修：安装升级不再清空所有 LuCI indexcache；使用 LuCI 内置文件列表哈希重新索引。本版新增 topology_1_9_102.js 等全新路径，使用正常通用源码构建，不再引用损坏的 1.9.98/1.9.99 版本化模块。

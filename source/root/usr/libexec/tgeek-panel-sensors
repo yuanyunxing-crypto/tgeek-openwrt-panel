@@ -170,6 +170,17 @@ fi
 printf '\nTGEEK_SENSORS_EXIT=%s\n' "$sensor_status"
 read -r sample_time _ < /proc/uptime
 printf 'TGEEK_TIME\t%s\n' "$sample_time"
+# Include guest-local memory in the shared snapshot. PVE host metrics may arrive
+# later or be unavailable; the OpenWrt VM's own /proc/meminfo remains authoritative.
+awk '
+  /^MemTotal:/ { total=$2 }
+  /^MemAvailable:/ { available=$2; found=1 }
+  END {
+    if (total>0 && found && available>=0 && available<=total)
+      printf "TGEEK_MEM\t%.2f\n",100*(total-available)/total
+    else print "TGEEK_MEM_UNAVAILABLE"
+  }
+' /proc/meminfo
 
 # Find WAN/LAN logical interfaces by firewall zones; support any number and names.
 tgeek_wans= tgeek_lans= tgeek_all=

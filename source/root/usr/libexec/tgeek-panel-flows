@@ -157,6 +157,8 @@ elif [ "$conntrack_count" -le 50000 ]; then
 else
     scan_interval=30
 fi
+# When the report is absent (first visit or runtime cache reset), start the first scan now.
+[ -r "$report" ] || scan_interval=0
 [ $((now - last)) -ge "$scan_interval" ] || exit 0
 
 umask 077
@@ -171,3 +173,4 @@ if mkdir "$request_lock" 2>/dev/null; then
     ) >/dev/null 2>&1 </dev/null &
 fi
 exit 0
+
