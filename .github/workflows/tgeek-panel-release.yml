@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.99
+name: Build and publish TGEEK Panel 1.9.100
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
             apk add --no-cache apk-tools tar lua5.1
             find root -type f | while read f; do case "$f" in *.lua) luac5.1 -p "$f" ;; esac; done
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.99-1_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.100-1_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -41,28 +41,28 @@ jobs:
             done
             rm -f "$data"
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.99-r1.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.100-r1.apk /work/dist/
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.99-Source.tar.gz source
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.100-Source.tar.gz source
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.99-1_all.ipk luci-app-tgeek-panel-1.9.99-r1.apk TGEEK-Panel-1.9.99-Source.tar.gz > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.100-1_all.ipk luci-app-tgeek-panel-1.9.100-r1.apk TGEEK-Panel-1.9.100-Source.tar.gz > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.9.99 >/dev/null 2>&1; then
-            echo "TGEEK Panel 1.9.99 already published; leaving the existing release untouched."
+          if gh release view v1.9.100 >/dev/null 2>&1; then
+            echo "TGEEK Panel 1.9.100 already published; leaving the existing release untouched."
             exit 0
           fi
-          gh release create v1.9.99 \
+          gh release create v1.9.100 \
             --target "$GITHUB_SHA" \
-            --title "TGEEK Panel 1.9.99" \
-            --notes "Fix first-visit dashboard data readiness: bound the optional sensors command to 2 seconds, retry a missing first snapshot after 5 seconds, and check pending data in the browser at 1/2/3 second intervals. Preserve the normal 30-second snapshot cadence. Also retain the OpenWrt 24 OAF API 404 fix via local read-only fwx.common ubus (with OAF 6 fallback) and publish matching OpenWrt 24 IPK and OpenWrt 25 APK." \
-            dist/luci-app-tgeek-panel_1.9.99-1_all.ipk \
-            dist/luci-app-tgeek-panel-1.9.99-r1.apk \
-            dist/TGEEK-Panel-1.9.99-Source.tar.gz \
+            --title "TGEEK Panel 1.9.100" \
+            --notes "Fix first-visit dashboard data readiness: bound the optional sensors command to 2 seconds, retry a missing first snapshot after 5 seconds, and check pending data in the browser at 1/2/3 second intervals. Preserve the normal 30-second snapshot cadence. Stop purging all LuCI index caches after package installation, since LuCI rebuilds by its menu/controller file hash. Reuse the deployed 1.9.98 topology module to avoid the reported 1.9.99 parse error. Retain the OpenWrt 24 OAF API 404 fix via local read-only fwx.common ubus (with OAF 6 fallback); publish matching OpenWrt 24 IPK and OpenWrt 25 APK." \
+            dist/luci-app-tgeek-panel_1.9.100-1_all.ipk \
+            dist/luci-app-tgeek-panel-1.9.100-r1.apk \
+            dist/TGEEK-Panel-1.9.100-Source.tar.gz \
             dist/SHA256SUMS
           if gh release view v1.9.20 >/dev/null 2>&1; then
             gh release delete v1.9.20 --yes --cleanup-tag

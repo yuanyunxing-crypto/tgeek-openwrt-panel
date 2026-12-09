@@ -34,7 +34,7 @@ return baseclass.extend({
    const row=(label,input)=>E('label',{style:'display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:9px 0'},[E('span',{style:'min-width:110px'},label),input]);
    const vr=row('API 类型',vendor),hr=row('使用 HTTPS',https),ur=row('登录账号',user),pr=row('登录密码',password),cr=row('只读团体名',community),kr=row('SSH 私钥文件',key);
    const controllerRow=row('Omada ID',controller),siteRow=row('Site ID',site);
-   const meshCredentialsRow=row('Mesh 子节点认��',E('span',{},[meshCredentials,'复用主 Mesh 账号，只对控制器返回的私有管理 IP 发只读查询']));
+   const meshCredentialsRow=row('Mesh 子节点认证',E('span',{},[meshCredentials,'复用主 Mesh 账号，只对控制器返回的私有管理 IP 发只读查询']));
    const controls=[vr,hr,ur,pr,cr,kr,controllerRow,siteRow,meshCredentialsRow];
    const mode=()=>{for(const r of controls)r.style.display='none';const omada=kind.value==='omada';ur.children[0].textContent=omada?'Client ID':'登录账号';pr.children[0].textContent=omada?'Client Secret':'登录密码';for(const r of omada?[ur,pr,controllerRow,siteRow]:kind.value==='http'?[vr,hr,ur,pr,...(['auto','linksys'].includes(vendor.value)?[meshCredentialsRow]:[])]:kind.value==='snmp'?[cr]:[ur,kr])r.style.display='flex';note.textContent=omada?'在 Omada 控制器创建仅有目标站点查看权限的 Client 应用。使用受 OpenWrt 信任、与管理 IP 匹配的 HTTPS 证书。':kind.value==='ssh'?'SSH 需本机 OpenSSH 客户端及已配置的只读密钥、主机密钥；仅执行当前无线客户端查询。':kind.value==='snmp'?'读取 H3C 当前无线关联 MAC；不写交换机 / AC，不开启原本关闭的服务。':'读取主 Mesh 当前客户端表；型号无需填写，自动识别失败时可指定华硕或领势。';};
    kind.addEventListener('change',()=>{port.value=kind.value==='omada'?'8043':kind.value==='snmp'?'161':kind.value==='ssh'?'22':https.checked?'443':'80';if(kind.value==='omada'&&user.value==='admin')user.value='';mode();});

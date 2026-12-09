@@ -1,6 +1,5 @@
 #!/bin/sh
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
-rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*.json
 if [ -x /usr/libexec/tgeek-panel-translation-optimize ]; then
     # 1.9.90's rewritten zh-cn handler returned HTTP 500 on this 24.10.5 device.
     # Restore LuCI's native streaming implementation instead of patching core LuCI.
@@ -10,7 +9,7 @@ if [ -x /usr/libexec/tgeek-panel-translation-optimize ]; then
         echo 'Could not safely restore LuCI translation handler; existing controller left untouched.'
     fi
 fi
-echo 'TGEEK Panel 1.9.97 installed.'
+echo 'TGEEK Panel 1.9.100 installed.'
 echo 'Automatic topology is integrated into the main panel; optional SNMP targets stay local.'
 echo 'Open Wireless identification in the topology card to connect a local Mesh/AC read-only source.'
 echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.'

@@ -1,661 +1,7 @@
-'use strict';
-'require baseclass';
-'require fs';
-'require poll';
-
-const arr=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
-const text=v=>typeof v==='string'?v.slice(0,240):'';
-const records=v=>arr(v).filter(x=>typeof x==='object'&&!Array.isArray(x));
-const deviceIconGroups=[
- ["ç”µè„‘ä¸ç§»åŠ¨è®¾å¤‡",[
-  ["computer", "ç”µè„‘", "computer"],
-  ["windows", "Windows ç”µè„‘", "windows"],
-  ["mac", "Mac ç”µè„‘", "mac"],
-  ["laptop", "ç¬”è®°æœ¬", "laptop"],
-  ["phone", "æ‰‹æœº", "phone"],
-  ["tablet", "å¹³æ¿", "tablet"],
-  ["watch", "æ™ºèƒ½æ‰‹è¡¨", "watch"],
-  ["band", "æ™ºèƒ½æ‰‹ç¯", "watch"],
-  ["reader", "ç”µå­é˜…è¯»å™¨", "tablet"],
-]],
- ["æœåŠ¡å™¨ã€ç½‘ç»œä¸åŠå…¬",[
-  ["server", "æœåŠ¡å™¨", "server"],
-  ["nas", "NAS", "nas"],
-  ["hypervisor", "è™šæ‹ŸåŒ–å®¿ä¸»æœº", "server"],
-  ["router", "è·¯ç”±å™¨", "router"],
-  ["switch", "äº¤æ¢æœº", "switch"],
-  ["wifi", "æ— çº¿ AP", "wifi"],
-  ["mesh", "Mesh èŠ‚ç‚¹", "wifi"],
-  ["modem", "å…‰çŒ« / Modem", "router"],
-  ["firewall", "é˜²ç«å¢™ç½‘å…³", "router"],
-  ["iot_gateway", "æ™ºèƒ½å®¶å±…ç½‘å…³", "router"],
-  ["printer", "æ‰“å°æœº", "printer"],
-  ["scanner", "æ‰«æä»ª", "printer"],
-  ["ups", "UPS ç”µæº", "battery"],
-  ["kiosk", "æ”¶é“¶ç»ˆç«¯ / POS", "computer"],
-]],
- ["å¤§å‹å®¶ç”µ",[
-  ["fridge", "å†°ç®±", "fridge"],
-  ["washer", "æ´—è¡£æœº", "washer"],
-  ["dryer", "çƒ˜å¹²æœº", "washer"],
-  ["dishwasher", "æ´—ç¢—æœº", "washer"],
-  ["air_conditioner", "ç©ºè°ƒ", "air"],
-  ["water_heater", "çƒ­æ°´å™¨", "heater"],
-  ["oven", "çƒ¤ç®±", "oven"],
-  ["microwave", "å¾®æ³¢ç‚‰", "oven"],
-  ["hood", "æ²¹çƒŸæœº", "air"],
-  ["water_purifier", "å‡€æ°´å™¨", "drop"],
-]],
- ["æ¸…æ´ä¸ç¯å¢ƒ",[
-  ["robot_vacuum", "æ‰«åœ°æœºå™¨äºº", "robot"],
-  ["vacuum", "å¸å°˜å™¨", "robot"],
-  ["air_purifier", "ç©ºæ°”å‡€åŒ–å™¨", "air"],
-  ["humidifier", "åŠ æ¹¿å™¨", "drop"],
-  ["dehumidifier", "é™¤æ¹¿æœº", "drop"],
-  ["fan", "ç”µé£æ‰‡", "fan"],
-  ["thermostat", "æ¸©æ§å™¨", "thermometer"],
-  ["pet_feeder", "å® ç‰©å–‚é£Ÿå™¨", "device"],
-  ["ir_remote", "çº¢å¤–é¥æ§å™¨", "phone"],
-]],
- ["æ™ºèƒ½ç”¨ç”µä¸ç…§æ˜",[
-  ["plug", "æ™ºèƒ½æ’åº§", "plug"],
-  ["power_strip", "æ™ºèƒ½æ’æ’", "plug"],
-  ["wall_switch", "æ™ºèƒ½å¢™å£å¼€å…³", "relay"],
-  ["relay", "æ™ºèƒ½ç»§ç”µå™¨", "relay"],
-  ["light", "æ™ºèƒ½ç¯å…·", "light"],
-  ["curtain", "æ™ºèƒ½çª—å¸˜", "curtain"],
-  ["energy_meter", "æ™ºèƒ½ç”µè¡¨", "meter"],
-  ["ev_charger", "æ±½è½¦å……ç”µæ¡©", "battery"],
-  ["inverter", "å…‰ä¼é€†å˜å™¨", "meter"],
-]],
- ["ä¼ æ„Ÿå™¨",[
-  ["sensor", "æ™ºèƒ½æ„Ÿåº”å™¨", "sensor"],
-  ["motion", "äººä½“ / å­˜åœ¨ä¼ æ„Ÿå™¨", "sensor"],
-  ["contact", "é—¨çª—ä¼ æ„Ÿå™¨", "door"],
-  ["climate", "æ¸©æ¹¿åº¦ä¼ æ„Ÿå™¨", "thermometer"],
-  ["leak", "æ°´æµ¸ä¼ æ„Ÿå™¨", "drop"],
-  ["smoke", "çƒŸé›¾æŠ¥è­¦å™¨", "sensor"],
-  ["gas", "ç‡ƒæ°”æŠ¥è­¦å™¨", "sensor"],
-  ["air_quality", "ç©ºæ°”è´¨é‡ä¼ æ„Ÿå™¨", "sensor"],
-  ["lux", "å…‰ç…§ä¼ æ„Ÿå™¨", "light"],
-  ["vibration", "éœ‡åŠ¨ä¼ æ„Ÿå™¨", "sensor"],
-]],
- ["å®‰é˜²ä¸é—¨ç¦",[
-  ["camera", "æ‘„åƒå¤´", "camera"],
-  ["nvr", "å½•åƒæœº NVR / DVR", "nas"],
-  ["access_control", "é—¨ç¦æ§åˆ¶å™¨", "door"],
-  ["lock", "æ™ºèƒ½é—¨é”", "lock"],
-  ["doorbell", "å¯è§†é—¨é“ƒ", "bell"],
-  ["intercom", "å¯¹è®²æœº", "phone"],
-  ["siren", "æŠ¥è­¦ä¸»æœº / è­¦ç¬›", "bell"],
-  ["garage", "è½¦åº“é—¨æ§åˆ¶å™¨", "door"],
-]],
- ["å½±éŸ³ä¸å¨±ä¹",[
-  ["tv", "ç”µè§†", "tv"],
-  ["tv_box", "ç”µè§†ç›’å­", "device"],
-  ["projector", "æŠ•å½±ä»ª", "camera"],
-  ["speaker", "æ™ºèƒ½éŸ³ç®±", "speaker"],
-  ["game_console", "æ¸¸æˆä¸»æœº", "game"],
-  ["av_receiver", "åŠŸæ”¾ / AV æ¥æ”¶æœº", "speaker"],
-  ["display", "å•†æ˜¾ / æ’­æ”¾ç»ˆç«¯", "tv"],
-]],
- ["å…¶ä»–",[
-  ["device", "é€šç”¨è®¾å¤‡", "device"],
-  ["other_appliance", "å…¶ä»–æ™ºèƒ½å®¶ç”µ", "device"],
-  ["other_iot", "å…¶ä»–ç‰©è”ç½‘è®¾å¤‡", "sensor"],
-]],
-];
-const deviceIcons=Object.fromEntries(deviceIconGroups.flatMap(([,items])=>items.map(([key,label])=>[key,label])));
-const deviceGlyphs=Object.fromEntries(deviceIconGroups.flatMap(([,items])=>items.map(([key,,glyph])=>[key,glyph])));
-function deviceMac(value){
- const mac=text(value).toLowerCase();
- return /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/.test(mac)?mac:'';
-}
-function mediumInfo(n,now=Date.now()/1000){
- const i=n.info||{};
- if(n.link==='remembered'||Number.isFinite(i.last_attachment_at)){
-  const last=i.last_attachment_medium;
-  return {state:'unknown',label:last==='wireless'?'ä¸Šæ¬¡ä¸ºæ— çº¿æ¥å…¥':last==='wired'?'ä¸Šæ¬¡ä¸ºæœ‰çº¿æ¥å…¥':'ä¸Šæ¬¡é“¾è·¯',
-   badge:last==='wireless'?'Wi-Fi Â· ä¸Šæ¬¡':last==='wired'?'æœ‰çº¿ Â· ä¸Šæ¬¡':'ä¸Šæ¬¡é“¾è·¯',color:'#8591a2',historical:true};
- }
- const at=i.medium_at??i.association_at;
- const stale=Number.isFinite(at)&&(at>now||now-at>90);
- let state='unknown';
- if(!stale&&!i.medium_conflict){
-  if(['wireless','wired'].includes(i.connection_medium))state=i.connection_medium;
-  else if(n.kind==='client'&&(n.link==='wireless'||i.observed_wireless_link))state='wireless';
- }
- return {state,label:state==='wireless'?'æ— çº¿æ¥å…¥':state==='wired'?'æœ‰çº¿æ¥å…¥':'æ¥å…¥å¾…è¾¨',
-  badge:state==='wireless'?'Wi-Fi':state==='wired'?'æœ‰çº¿':'å¾…è¾¨',
-  color:state==='wireless'?'#437ac2':state==='wired'?'#3e9272':'#8591a2',stale};
-}
-const kinds={hypervisor:'PVE åŒæœºç‰©ç†ä¸»æœº',vm_router:'OpenWrt è™šæ‹Ÿæœº',vm:'è™šæ‹Ÿæœº / LXC',vm_nic:'è™šæ‹Ÿç½‘å¡',host_bridge:'PVE è™šæ‹Ÿç½‘æ¡¥',host_vlan:'PVE VLAN',host_port:'PVE ç‰©ç†ç½‘å£',host_interface:'PVE ä¸»æœºæ¥å£',docker_service:'Docker é€»è¾‘ç»„ä»¶',wan_group:'WAN ä¸Šè”',upstream:'äº’è”ç½‘ / ä¸Šè”ç½‘ç»œ',docker_network:'Docker ç½‘ç»œ',container:'Docker å®¹å™¨ç«¯ç‚¹',switch_vlan:'äº¤æ¢æœº VLAN',switch:'äº¤æ¢æœº',switch_port:'äº¤æ¢æœºæ¥å£',router:'è·¯ç”±å™¨',bridge:'æœ¬æœºç½‘æ¡¥',vlan:'VLAN',port:'ç½‘ç»œç«¯å£',interface:'é€»è¾‘æ¥å£',virtual:'è™šæ‹Ÿæ¥å£',tunnel:'éš§é“æ¥å£',wifi:'æ— çº¿ AP',network_device:'LLDP é‚»å±…',client:'ç»ˆç«¯',group:'è‡ªåŠ¨å‘ç°åˆ†ç»„'};
-const states={fdb_observed:'å½“å‰è½¬å‘è¡¨è®°å½• Â· åœ¨çº¿æœªç¡®è®¤',history_only:'ç¦»çº¿æˆ–æš‚æ— æ´»åŠ¨è®°å½• Â· ä¸Šæ¬¡é“¾è·¯',web_fdb_only:'Web MAC è¡¨å¿«ç…§ Â· åœ¨çº¿æœªç¡®è®¤',static_only:'é™æ€ç»‘å®š Â· åœ¨çº¿æœªç¡®è®¤',lease_only:'DHCP ç§Ÿçº¦æœ‰æ•ˆ Â· æš‚æ— åœ¨çº¿è¯æ®',route_estimate:'å½“å‰é»˜è®¤è·¯ç”±å€™é€‰',sampled:'æœ¬è½®å¯è¯»',local:'æœ¬æœº',up:'æ¥å£å·²è¿æ¥',down:'æ¥å£æœªè¿æ¥',associated:'æ— çº¿å…³è”è®°å½•',associated_unverified:'æœ¬æœºæ— çº¿å·²å…³è”ï¼Œæœªç¡®è®¤æˆæƒ',asus_unverified:'ASUS åœ¨çº¿æ ‡è®°å¾…ç¡®è®¤',recent:'é‚»å±…è¡¨è¿‘æœŸåº”ç­”',neighbor:'æœ¬æœº LLDP é€šå‘Š',web_online:'Web é¡µé¢æœ‰å“åº”',web_offline:'Web é¡µé¢æœªå“åº”',unavailable:'å·²é…ç½® Â· SNMP æœªè¯»é€š',unknown:'çŠ¶æ€æœªç¡®è®¤'};
-const internetStates={online:'å¤–ç½‘æ£€æµ‹å·²è¿é€š',failed:'å¤–ç½‘æ£€æµ‹æœªæˆåŠŸ',unavailable:'å¤–ç½‘æ£€æµ‹ä¸å¯ç”¨',no_address:'ç¼ºå°‘å¯ç”¨æºåœ°å€',pending:'ç­‰å¾…åç»­æ£€æµ‹',not_checked:'å¤–ç½‘å°šæœªæ£€æµ‹',link_down:'æ¥å£æœªè¿æ¥',no_route:'æœªå‘ç°é»˜è®¤è·¯ç”±',stale:'å¤–ç½‘æ£€æµ‹å·²è¿‡æœŸ'};
-function internetLinks(info,snapshot,now=Date.now()/1000){
- return records(info.internet_links).slice(0,64).map(row=>{
-  let r={...row};
-  const check=records(snapshot&&snapshot.interfaces).find(c=>text(c.device)===text(r.device)&&c.family===r.family&&typeof c.signature==='string'&&c.signature===r.signature);
-  if(check&&r.up!==false&&r.default_route&&check.status==='pending'&&!Number.isFinite(check.checked_at)&&Number.isFinite(snapshot.sampled_at)&&snapshot.sampled_at<=now&&now-snapshot.sampled_at<=120){r.status='pending';r.reason=check.reason;}
-  else if(check&&r.up!==false&&r.default_route&&Number.isFinite(check.checked_at)&&check.checked_at<=now&&['online','failed','unavailable','no_address','pending','stale'].includes(check.status)){
-   for(const k of ['status','checked_at','reason','source','public_ip','local_ip','owner','owner_address','owner_at','owner_source','owner_basis','asn'])r[k]=check[k];
-  }
-  if(r.up===false)r.status='link_down';
-  else if(!r.default_route)r.status='no_route';
-  else if(Number.isFinite(r.checked_at)&&(r.checked_at>now||now-r.checked_at>120))r.status='stale';
-  if(!internetStates[r.status])r.status='not_checked';
-  return r;
- });
-}
-function internetSummary(info,now=Date.now()/1000){
- const rows=internetLinks(info,null,now),online=rows.filter(r=>r.status==='online').length;
- const probeStatus=online===rows.length&&online?'å¤–ç½‘æ£€æµ‹å·²è¿é€š':online?'å¤–ç½‘éƒ¨åˆ†å·²è¿é€š':rows.some(r=>r.status==='stale')?'å¤–ç½‘æ£€æµ‹å·²è¿‡æœŸ':rows.some(r=>['failed','unavailable','no_address'].includes(r.status))?'å¤–ç½‘æ£€æµ‹æœªæˆåŠŸ':'å¤–ç½‘å°šæœªæ£€æµ‹';
- const connected=rows.filter(r=>r.up===true),ready=connected.filter(r=>r.default_route);
- const devices=[...new Set(rows.map(r=>text(r.device)))],upDevices=new Set(connected.map(r=>text(r.device)));
- const status=ready.length?(upDevices.size===devices.length?'ä¸Šè”å·²è¿æ¥':'éƒ¨åˆ†ä¸Šè”å·²è¿æ¥'):connected.length?'æ¥å£å·²è¿æ¥ Â· æ— é»˜è®¤è·¯ç”±':rows.length&&rows.every(r=>r.up===false)?'ä¸Šè”æœªè¿æ¥':'ä¸Šè”çŠ¶æ€æœªæä¾›';
- const live=rows.filter(r=>r.status!=='stale'),v4=live.find(r=>r.family===4&&text(r.public_ip)),v6=live.find(r=>r.family===6&&text(r.public_ip));
- const first=v4||v6,assigned=rows.flatMap(r=>arr(r.addresses).map(text));
- const address=first?'å…¬ç½‘ '+text(first.public_ip):assigned.length?'æ¥å£ '+assigned[0].split('/')[0]:'åœ°å€æœªæä¾›';
- const localOwners=[...new Set(rows.map(r=>text(r.wan_operator)).filter(Boolean))],owners=[...new Set(live.map(r=>text(r.owner)).filter(Boolean))];
- const operator=localOwners.length?localOwners.join(' / '):!first&&text(info.operator)?text(info.operator):owners.length?'æ£€æµ‹å½’å± '+owners.join(' / '):'åœ°å€åº“æœªæ”¶å½•';
- const names=[...new Set(rows.flatMap(r=>arr(r.logical).map(text)).filter(Boolean))];
- return {rows,status,probeStatus,address,owner:operator,wan:(names.join('/')||'æ¥å£')+' Â· '+devices.join('/'),color:ready.length&&upDevices.size===devices.length?'#4fa77b':connected.length?'#d59b40':status==='ä¸Šè”æœªè¿æ¥'?'#c86a6a':'#aeb7c3'};
-}
-function normalizeNodes(data){
- const map=new Map();
- for(const n of records(data&&data.nodes).slice(0,192))if(text(n.id)&&!map.has(n.id))map.set(n.id,{...n,id:text(n.id),label:text(n.label)||text(n.id),info:n.info&&typeof n.info==='object'?{...n.info}:{}});
- if(!map.has('router'))map.set('router',{id:'router',kind:'router',label:'OpenWrt Â· èµ„æ–™å¾…æ›´æ–°',state:'unknown',info:{}});
- for(const n of map.values()){
-  if(n.id==='router'){n.parent=null;continue;}
-  let p=text(n.parent),seen=new Set([n.id]),depth=0;
-  while(p&&p!=='router'){
-   if(!map.has(p)||seen.has(p)||++depth>32){n.parent='router';n.link='reachability';break;}seen.add(p);p=text(map.get(p).parent);
-  }
-  if(!n.parent||!map.has(n.parent))n.parent='router';
- }
- map.get('router').info.attachment_edges=records(data&&data.attachment_edges).slice(0,192).filter(e=>text(e.from)&&text(e.to)).map(e=>({from:text(e.from),to:text(e.to),label:text(e.label)}));
- return [...map.values()];
-}
-function pveNicLinks(nodes){
- const root=nodes.find(n=>n.id==='router'),vm=nodes.find(n=>n.id===root?.info.openwrt_node&&n.kind==='vm_router');
- if(!vm)return [];
- const bridges=new Map(nodes.filter(n=>n.kind==='host_bridge').map(n=>[n.id,n]));
- const edges=records(root.info.attachment_edges);
- return nodes.filter(n=>n.info.pve_local===true&&text(n.info.pve_net)&&text(n.info.pve_bridge)&&text(n.device)).map(n=>{
-  const bridge=bridges.get('pve:if:'+n.info.pve_bridge);
-  const observed=!!bridge&&edges.some(e=>e.from===bridge.id&&e.to===n.id);
-  const ports=nodes.filter(p=>p.kind==='host_port'&&bridge&&p.parent===bridge.id&&arr(bridge.info.members).includes(p.label));
-  const interfaces=nodes.filter(p=>p.info.pve_local===true&&arr(p.logical).length&&
-   (p.id===n.id||arr(p.info.carrier_devices).includes(n.device)));
-  return {n,bridge,observed,ports,interfaces,vm};
- }).sort((a,b)=>Number(a.n.info.pve_net.slice(3))-Number(b.n.info.pve_net.slice(3)));
-}
-function pveNicPath(row){
- const i=row.n.info;
- return i.pve_bridge+' / '+i.pve_net+(i.pve_vlan?' Â· PVE VLAN '+i.pve_vlan:'')+' â†’ '+row.n.device;
-}
-function placementKey(node){
- if(node?.kind==='switch'&&/^switch:(?:\d{1,3}\.){3}\d{1,3}$/.test(node.id))return node.id.replace(':','@');
- if(node?.kind==='client')return deviceMac(node.info?.mac);
- if(node?.kind==='wifi')return deviceMac(node.info?.mac)||deviceMac(node.info?.chassis_id);
- return '';
-}
-function attachmentTarget(node,child){
- if(!node||node.id===child?.id)return false;
- if(node.kind==='client'&&node.info.manual_icon==='switch')return true;
- // Offline APs remain valid historical attachment targets; mesh nodes may select an AP parent.
- return (node.state!=='unavailable'||node.kind==='switch'||node.kind==='wifi')&&node.info.role!=='uplink'&&
-  ['router','vm_router','bridge','vlan','port','interface','switch','switch_port','switch_vlan','wifi','network_device','host_bridge','host_port'].includes(node.kind);
-}
-function mergeLocatedAddresses(nodes){
- const configured=new Map(),located=new Map(),aliases=new Map();
- const addresses=n=>[...new Set(arr(n.info.addresses).map(text).filter(a=>/^(?:\d{1,3}\.){3}\d{1,3}$/.test(a)))];
- const index=(map,ip,node)=>map.set(ip,map.has(ip)?null:node);
- for(const n of nodes){
-  if(n.kind==='switch'&&placementKey(n))index(configured,n.id.slice(7),n);
-  else if((n.kind==='client'||n.kind==='wifi')&&n.info.manual_parent)
-   for(const ip of addresses(n))index(located,ip,n);
- }
- for(const n of nodes)if(n.kind==='client'){
-  const ips=addresses(n);
-  const winners=new Set(ips.map(ip=>configured.has(ip)?configured.get(ip):located.get(ip)).filter(Boolean));
-  if(winners.size!==1)continue;
-  const target=[...winners][0];
-  if(target===n||target.kind!=='switch'&&n.info.manual_parent)continue;
-  aliases.set(n.id,target.id);
-  target.info.addresses=[...new Set([...arr(target.info.addresses),...arr(n.info.addresses)])];
- }
- for(const n of nodes){
-  if(aliases.has(n.parent)&&aliases.get(n.parent)!==n.id)n.parent=aliases.get(n.parent);
-  if(aliases.has(n.info.manual_parent))n.info.manual_parent=aliases.get(n.info.manual_parent);
- }
- return nodes.filter(n=>!aliases.has(n.id));
-}
-function projectNodes(input,logicalView){
- let nodes=mergeLocatedAddresses(input.map(n=>({...n,info:{...n.info}})));
- // Keep current concurrent shared-access groups; expand stale/legacy groups.
- const legacyShared=nodes.filter(n=>n.info?.shared_downstream&&!(n.info?.concurrent_inference&&Number(n.info.active_clients)>1));
- for(const group of legacyShared){for(const child of nodes)if(child.parent===group.id){child.parent=group.parent;child.info.shared_downstream_id=null;} }
- nodes=nodes.filter(n=>!legacyShared.some(g=>g.id===n.id));
- const map=new Map(nodes.map(n=>[n.id,n]));
- const add=n=>{if(!map.has(n.id)){nodes.push(n);map.set(n.id,n);}return map.get(n.id);};
- const carriers=new Set(),children=id=>nodes.filter(n=>n.parent===id),ownerRoot=map.get('router')?.info.openwrt_node||'router';
- const guest=map.get(ownerRoot)?.kind==='vm_router';
- const interfaces=nodes.filter(n=>(n.device||n.info.role)&&
-  (arr(n.logical).length&&guest&&n.info.pve_local||!n.info.docker_carrier&&(arr(n.logical).length||n.info.role&&!n.info.carrier_role)));
- const carrierOwners=new Map();
- for(const n of interfaces)for(const d of arr(n.info.carrier_devices||n.info.physical_ports)){const ids=carrierOwners.get('if:'+d)||new Set();ids.add(n.id);carrierOwners.set('if:'+d,ids);}
- const trunks=new Set([...carrierOwners].filter(([id,ids])=>ids.size>1).map(([id])=>id));
- for(const n of nodes){
-  if(n.kind==='switch'&&map.get(n.parent)?.kind==='group'&&map.has(n.info.management_access)){
-   n.parent=n.info.management_access;n.link='reachability';n.evidence='ç®¡ç†åœ°å€æ‰€åœ¨æ¥å…¥ç½‘ç»œï¼Œç‰©ç†ä¸Šè”ç«¯å£æœªç¡®è®¤ï¼›'+text(n.evidence);
-  }
-  if(n.kind==='client'&&!n.info.ap_association&&n.link!=='wireless'&&n.link!=='remembered'&&map.has(n.info.switch_port)){n.parent=map.has(n.info.forwarding_parent)?n.info.forwarding_parent:map.has(n.info.shared_downstream_id)?n.info.shared_downstream_id:n.info.switch_port;n.link='learned';}
- }
- if(logicalView){
-  for(const n of interfaces){
-   const preserve=nodes.some(p=>trunks.has(p.id)&&arr(n.info.carrier_devices||n.info.physical_ports).includes(p.device))||n.info.pve_local===true;
-   if(guest&&n.info.pve_local&&arr(n.logical).length)n.parent=ownerRoot;
-   else if(!preserve){if(n.parent!==ownerRoot)carriers.add(n.parent);n.parent=ownerRoot;}n.link='membership';
-   if(!guest&&n.info.role==='uplink')add({id:'view:upstream:'+n.id,parent:n.id,kind:'upstream',label:text(n.info.operator)||'äº’è”ç½‘ / ä¸Šè”ç½‘ç»œ',state:'route_estimate',link:'route',info:{operator:n.info.operator,operator_source:n.info.operator_source,operator_at:n.info.operator_at,addresses:arr(n.info.public_addresses)},evidence:(text(n.info.role_evidence)||'å½“å‰æ¥å£ä¸Šè”ä¾æ®')+'ï¼›åœ°å€å½’å±ä»…ä¾›å‚è€ƒï¼Œä¸æ˜¯è¿æ¥å‡ºå£è§‚æµ‹'});
-  }
-  for(const n of nodes)if(n.kind==='tunnel'){n.parent=ownerRoot;n.link='membership';}
-  const docker=nodes.filter(n=>n.kind==='docker_network');
-  if(docker.length){
-   add({id:'view:docker',parent:ownerRoot,kind:'docker_service',label:'Docker',state:'sampled',link:'membership',info:{sources:['æœ¬æœº Docker ç½‘ç»œæ¸…å•']},evidence:'å®¿ä¸»é€»è¾‘ç»„ä»¶ï¼›å¤–ç½‘å‡ºå£ç”±ç›®æ ‡ã€è·¯ç”±ä¸ä»£ç†å†³å®š'});
-   for(const n of docker){const original=n.parent;if((map.get(original)?.device||map.get(original)?.kind==='bridge')&&(!guest||!arr(map.get(original)?.logical).length))carriers.add(original);n.info.sampled_parent=original;n.parent='view:docker';if(!guest&&original!=='router'&&map.get(original)?.device&&docker.filter(d=>(d.info.sampled_parent||d.parent)===original).length===1)for(const c of children(original))if(c.kind!=='docker_network')c.parent=n.id;}
-  }
-  // A physical NIC with one logical owner can attach its observed downstreams
-  // to that owner. A trunk with several logical owners is never guessed.
-  const owners=new Map();
-  for(const n of interfaces)for(const d of arr(n.info.physical_ports)){const a=owners.get('if:'+d)||[];a.push(n.id);owners.set('if:'+d,a);}
-  for(const [id,ids]of owners)if(ids.length===1&&id!==ids[0]){for(const child of children(id))if(child.id!==ids[0]&&!interfaces.includes(child)){child.parent=ids[0];}carriers.add(id);}
-  const vlanOwners=new Map();
-  for(const sw of nodes.filter(n=>n.kind==='switch'))for(const a of records(sw.info.local_attachments)){
-   const owners=interfaces.filter(n=>arr(n.info.physical_ports).some(d=>'if:'+d===a.local_interface));
-   for(const vid of arr(a.vlans)){let matched=owners.filter(n=>arr(n.info.transport_vlans).includes(vid));if(!matched.length)matched=owners.filter(n=>!arr(n.info.transport_vlans).length);const id=sw.id+':vlan:'+vid,v=map.get(id);if(v&&matched.length===1){const by=vlanOwners.get(id)||new Set();by.add(matched[0].id);vlanOwners.set(id,by);}}
-  }
-  for(const [id,owners]of vlanOwners)if(owners.size===1){const v=map.get(id),owner=map.get([...owners][0]);v.info.access_role=owner.info.role;v.info.local_interface=owner.label;
-   if(owner.info.role==='uplink'){v.info.switch_chassis=v.parent;v.info.chassis_label=map.get(v.parent)?.label;v.parent=owner.id;v.link='learned';v.evidence='äº¤æ¢æœºåŠ¨æ€ FDB åœ¨æ­¤ VLAN å­¦ä¹ æœ¬æœº WAN MACï¼›åŒä¸€æœºç®±çš„é€»è¾‘åˆ‡ç‰‡ï¼Œä¸è¡¨ç¤ºæ•´å°äº¤æ¢æœºå±äº WAN';}
-  }
-  for(const n of nodes.slice())if(n.kind==='client'&&!n.info.ap_association&&!map.has(n.info.forwarding_parent)&&n.link!=='wireless'&&n.link!=='remembered'&&map.has(n.info.logical_vlan_parent)&&map.has(n.info.switch_port)){
-   const original=map.get(n.info.switch_port),vid=n.info.logical_vlan_parent,id='view:'+vid+':port:'+original.id;
-   add({...original,id,parent:vid,info:{...original.info,vlan:n.info.vlan},link:'membership'});n.parent=id;
-  }
- }else{
-  // Physical display resolves virtual PPP/VLAN ownership onto device-backed NICs.
-  for(const n of interfaces)if(arr(n.info.physical_ports).length===1){
-   const id='if:'+n.info.physical_ports[0],physical=map.get(id);
-   if(physical&&id!==n.id&&!trunks.has(id)){physical.info.aliases=[...arr(physical.info.aliases),n.label];physical.info.role=physical.info.role||n.info.role;
-    for(const child of children(n.id))if(child.id!==id)child.parent=id;
-    if(physical.parent===n.id)physical.parent=ownerRoot;
-    physical.info.public_addresses=[...arr(physical.info.public_addresses),...arr(n.info.public_addresses)];physical.info.operator=physical.info.operator||n.info.operator;physical.info.operator_source=n.info.operator_source;
-    if(arr(n.info.internet_links).length)physical.info.internet_links=[...arr(physical.info.internet_links),...arr(n.info.internet_links)];
-    carriers.add(n.id);
-   }
-  }
- }
- if(!logicalView)for(const n of interfaces)if(arr(n.info.physical_ports).some(d=>trunks.has('if:'+d))&&n.info.role==='uplink'){
-  add({id:'view:upstream:'+n.id,parent:n.id,kind:'upstream',label:'äº’è”ç½‘ / ä¸Šè”ç½‘ç»œ',state:'route_estimate',link:'route',info:{internet_links:arr(n.info.internet_links)},evidence:'å…±ç”¨ç‰©ç†å£ä¸Šçš„ç‹¬ç«‹é€»è¾‘ä¸Šè”ï¼›VLAN æ¥è‡ªå†…æ ¸ä¸ netifd'});
- }
- if(!logicalView)for(const n of nodes.slice())if(n.info.physical&&!trunks.has(n.id)&&(n.info.role==='uplink'||arr(n.info.port_roles).includes('uplink'))){
-  add({id:'view:upstream:'+n.id,parent:n.id,kind:'upstream',label:text(n.info.operator)||'äº’è”ç½‘ / ä¸Šè”ç½‘ç»œ',state:'route_estimate',link:'route',info:{operator:n.info.operator,addresses:arr(n.info.public_addresses)},evidence:'æœ¬æœºæ¥å£çš„å½“å‰é»˜è®¤è·¯ç”±ï¼›ä¸æ˜¯æŸæ¡è¿æ¥çš„å®é™…å‡ºå£'});
- }
- for(const n of nodes)if(n.kind==='upstream'&&arr(map.get(n.parent)?.info.internet_links).length){
-  n.info.internet_links=arr(map.get(n.parent).info.internet_links);n.info.operator=n.info.operator||map.get(n.parent).info.operator;
-  n.label='äº’è”ç½‘ / ä¸Šè”ç½‘ç»œ';n.evidence+='ï¼›ä¸Šè”è¿æ¥çŠ¶æ€æ¥è‡ªæœ¬æœºæ¥å£ä¸å½“å‰è·¯ç”±ï¼›å¤–ç½‘å¯è®¿é—®æ€§å¦çœ‹ HTTPS æ£€æµ‹ï¼Œåœ°å€åº“åŒ¹é…ä»…ä¸ºè¿è¥å•†å‚è€ƒ';
- }
- // The logical tree belongs to OpenWrt. Show each confirmed carrier on
- // its interface card; the physical view keeps observed bridge links.
- for(const row of pveNicLinks(nodes)){
-  const {n,bridge,observed,interfaces,vm}=row;
-  const path={net:n.info.pve_net,device:n.device,label:pveNicPath(row),observed};
-  n.info.pve_path=path.label;
-  n.info.pve_owner=vm.label;
-  n.info.pve_attachment_observed=observed;
-  if(logicalView){
-   for(const iface of interfaces)iface.info.pve_mappings=[...arr(iface.info.pve_mappings),path];
-   if(interfaces.length!==1||interfaces[0].id===n.id)continue;
-   const iface=interfaces[0];
-   if(arr(iface.info.carrier_devices).length!==1)continue;
-   for(const child of children(n.id))if(['switch','wifi','network_device','client','group'].includes(child.kind)){
-    child.parent=iface.id;
-   }
-   carriers.add(n.id);
-   continue;
-  }
-  if(!observed||n.parent!==ownerRoot)continue;
-  n.parent=bridge.id;n.link='membership';
-  carriers.delete(n.id);
-  for(const iface of interfaces)if(iface.id!==n.id&&iface.parent===ownerRoot&&arr(iface.info.carrier_devices).length===1){
-   iface.parent=n.id;iface.link='membership';
-  }
- }
- if(logicalView&&guest){
-  for(const vm of nodes.filter(n=>n.kind==='vm'&&n.info.pve_vm)){
-   vm.parent='router';vm.link='hosting';
-   vm.info.vm_bridges=[...new Set(children(vm.id).filter(n=>n.kind==='vm_nic').map(n=>text(n.info.bridge)).filter(Boolean))];
-  }
-  const wan=interfaces.filter(n=>n.info.pve_local&&(n.info.role==='uplink'||
-   n.kind!=='tunnel'&&arr(n.logical).some(name=>/^wan\d*$/.test(name))));
-  for(const n of wan)if(n.info.role!=='uplink'){
-   n.info.role='uplink';
-   n.info.role_evidence='OpenWrt å·²é…ç½®çš„ WAN æ¥å£åï¼›å½“å‰ä¸Šè”çŠ¶æ€çœ‹æ¥å£ä¸è·¯ç”±';
-  }
-  if(wan.length){
-   const group=add({id:'view:wan-group',parent:ownerRoot,kind:'wan_group',label:'WAN ä¸Šè”',link:'membership',
-    state:'local',info:{},evidence:'OpenWrt å½“å‰æ¥å£åŠä¸Šè”è§’è‰²'});
-   for(const n of wan){n.parent=group.id;n.link='membership';}
-   add({id:'view:internet',parent:group.id,kind:'upstream',label:'äº’è”ç½‘',link:'route',edgeHidden:true,
-    state:'route_estimate',info:{wan_sources:wan.map(n=>n.id),internet_links:wan.flatMap(n=>arr(n.info.internet_links))},
-    evidence:'å„ WAN æ¥å…¥çš„ä¸Šæ¸¸ç½‘ç»œï¼›è¿é€šçŠ¶æ€ä»¥å„æ¥å£æ£€æµ‹ç»“æœä¸ºå‡†'});
-  }
- }
- // Fold a management-only interface into the host card. Keep physical
- // ports, bridges, shared addresses and interfaces that carry graph links.
- const host=map.get('router'),management=map.get('pve:if:'+host?.info.management_device);
- if(management?.kind==='host_interface'&&management.parent===host.id&&arr(management.info.addresses).length===1&&
-    !arr(management.info.members).length&&!records(host.info.attachment_edges).some(e=>e.from===management.id||e.to===management.id)){
-  carriers.add(management.id);
- }
- // Apply manual placement after the automatic layout relationships.
- for(const n of nodes)if((n.kind==='client'||n.kind==='wifi'||n.kind==='switch')&&n.info.manual_parent){
-  const target=map.get(n.info.manual_parent);
-  if(!attachmentTarget(target,n))continue;
-  const seen=new Set([n.id]);
-  let owner=target;
-  while(owner&&!seen.has(owner.id)&&(owner.state!=='unavailable'||owner.kind==='switch')){seen.add(owner.id);owner=map.get(owner.parent);}
-  if(owner)continue;
-  if(n.kind==='client'&&n.link==='wireless')n.info.observed_wireless_link=true;
-  n.parent=target.id;n.link='inference';n.info.manual_parent_label=target.label;
-  for(const id of seen){const ancestor=map.get(id);if(ancestor&&ancestor.id!==n.id)ancestor.info.manual_attachment_group=true;}
- }
- // Only remove empty redundant carriers. Never remove the router or descendants.
- for(let i=0;i<8;i++){
-  const drop=new Set(nodes.filter(n=>n.id!=='router'&&carriers.has(n.id)&&!children(n.id).length).map(n=>n.id));
-  if(!drop.size)break;nodes=nodes.filter(n=>!drop.has(n.id));
- }
- return nodes;
-}
-function clientCardAddress(node){
- if(node.kind!=='client')return '';
- const addresses=arr(node.info.addresses).map(text).filter(Boolean);
- if(addresses.includes(node.label))return '';
- return addresses.find(address=>/^\d+(?:\.\d+){3}$/.test(address))
-  ||addresses.find(address=>address.includes(':')&&!/^fe80:/i.test(address))||addresses[0]||'';
-}
-const cardWidth=112,cardHeight=68,cardTop=26;
-function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false){
- const nodes=projectNodes(input,logicalView),map=new Map(nodes.map(n=>[n.id,n])),keep=new Set(['router']);
- const attachedPorts=new Set(nodes.flatMap(n=>records(n.info.local_attachments).map(a=>a.switch_port)));
- const q=query.trim().toLowerCase(),suppressed=new Set(),unlocated=new Set(),idlePorts=new Set();
- for(const n of nodes){
-  if(n.kind==='switch'&&n.state==='unavailable'&&!n.info.manual_attachment_group&&!n.info.historic_branch)unlocated.add(n.id);
-  if(n.kind==='switch_port'&&!attachedPorts.has(n.id)&&!nodes.some(c=>c.parent===n.id))idlePorts.add(n.id);
-  if(!logicalView&&n.kind==='switch_vlan')suppressed.add(n.id);
-  if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group&&!n.info.lease_group&&!n.info.web_snapshot&&!n.info.manual_attachment_group&&!n.info.historic_branch)unlocated.add(n.id);
-  if(!showVirtual&&!q&&(n.kind==='virtual'&&!n.info.pve_path||!logicalView&&['tunnel','docker_network','container'].includes(n.kind)))suppressed.add(n.id);
- }
- for(let i=0;i<32;i++)for(const n of nodes){if(suppressed.has(n.parent))suppressed.add(n.id);if(unlocated.has(n.parent))unlocated.add(n.id);}
- for(const n of nodes){
-  if(suppressed.has(n.id)||unlocated.has(n.id)||!q&&idlePorts.has(n.id)||hideClients&&n.kind==='client'&&n.info.manual_icon!=='switch')continue;
-  if(!q||[n.label,n.id,n.info.mac,n.info.pve_net,n.info.pve_bridge,...records(n.info.pve_mappings).map(m=>m.label),n.info.manual_camera?'æ‘„åƒå¤´ camera':'',deviceIcons[n.info.manual_icon],n.info.reader_address,n.info.management_device,...arr(n.info.addresses)].join(' ').toLowerCase().includes(q)){
-   let p=n;const seen=new Set();while(p&&!seen.has(p.id)){keep.add(p.id);seen.add(p.id);p=map.get(p.parent);}
-  }
- }
- const internet=map.get('view:internet');
- if(internet){
-  const sources=arr(internet.info.wan_sources);
-  if(q&&keep.has(internet.id))for(const id of sources)keep.add(id);
-  if(sources.some(id=>keep.has(id)))keep.add(internet.id);
- }
- let visible=nodes.filter(n=>keep.has(n.id));
- for(let i=0;i<8;i++){
-  const parents=new Set(visible.map(n=>n.parent));
-  const next=visible.filter(n=>n.kind!=='group'||parents.has(n.id));
-  if(next.length===visible.length)break;visible=next;
- }
- const children=new Map();
- for(const n of visible)if(n.parent){const a=children.get(n.parent)||[];a.push(n);children.set(n.parent,a);}
- const rank=(n,pve)=>n.kind==='vm_router'&&pve?-2:n.kind==='vm'&&pve?-1:
-  n.info.role==='access'||pve&&arr(n.logical).includes('lan')?0:
-  n.info.role==='uplink'||n.kind==='wan_group'?1:n.kind==='docker_service'?2:n.kind==='tunnel'?3:4;
- for(const [id,siblings]of children){
-  const kind=map.get(id)?.kind,pve=['hypervisor','vm_router'].includes(kind);
-  siblings.sort((x,y)=>(kind==='wan_group'?Number(x.kind==='upstream')-Number(y.kind==='upstream'):
-   id==='router'||pve?rank(x,pve)-rank(y,pve):0)||(order.get(x.id)||0)-(order.get(y.id)||0));
- }
- const pitch=cardWidth+8,gutter=12,levelStep=cardHeight+12,rowGap=12,weights=new Map();
- function count(n,seen=new Set()){
-  if(seen.has(n.id))return 0;
-  seen.add(n.id);
-  const weight=1+(children.get(n.id)||[]).reduce((sum,child)=>sum+count(child,seen),0);
-  weights.set(n.id,weight);
-  return weight;
- }
- const root=map.get('router');
- count(root);
- function measure(n,budget,allowExpand=true){
-  const source=children.get(n.id)||[];
-  if(!source.length)return {n,rows:[],width:pitch,height:cardHeight};
-  const limit=Math.max(pitch,budget-(source.length>1?gutter:0));
-  const bareRouter=logicalView&&n===root&&n.kind==='router'&&
-   source.some(child=>child.info.role==='uplink'||child.kind==='docker_service'||child.kind==='tunnel');
-  const wideLan=logicalView&&(n.kind==='vm_router'||bareRouter)&&source.length>1
-   ?source.find(child=>child.info.role!=='uplink'&&arr(child.logical).includes('lan')&&children.has(child.id)):null;
-  // The guest shares the host's tree, but gets the full canvas width
-  // below the other host branches in fullscreen.
-  const fullRowGuest=fullscreen&&logicalView&&n.kind==='hypervisor'&&source.length>1
-   ?source.find(child=>child.kind==='vm_router'):null;
-  const separated=wideLan||fullRowGuest;
-  const peers=separated?source.filter(child=>child!==separated):source;
-  const height=rows=>rows.reduce((sum,row)=>sum+row.height,0)+Math.max(0,rows.length-1)*rowGap;
-  function pack(items,width){
-   const largest=Math.max(...items.map(child=>weights.get(child.id)));
-   const share=logicalView&&(bareRouter||['vm_router','hypervisor'].includes(n.kind))&&width>=items.length*pitch;
-   let budgets;
-   if(share){
-    const slots=Math.floor(width/pitch)-items.length;
-    const demand=items.map(child=>Math.sqrt(weights.get(child.id))-1);
-    const total=demand.reduce((sum,value)=>sum+value,0);
-    const quota=demand.map((value,i)=>({i,exact:total?slots*value/total:0}));
-    budgets=quota.map(q=>1+Math.floor(q.exact));
-    const remainder=slots+items.length-budgets.reduce((sum,value)=>sum+value,0);
-    if(total)for(const q of quota.sort((a,b)=>(b.exact%1)-(a.exact%1)).slice(0,remainder))budgets[q.i]++;
-   }
-   const boxes=items.map((item,i)=>{
-    const suggested=budgets?budgets[i]*pitch:Math.round(width*Math.sqrt(weights.get(item.id)/largest)/pitch)*pitch;
-    const switchBranch=item.kind==='switch'||item.info.manual_icon==='switch';
-    const terminals=switchBranch?(children.get(item.id)||[]).filter(kid=>!children.has(kid.id)).length:0;
-    const leafWidth=terminals>1?terminals*pitch+gutter:0;
-    return measure(item,Math.min(width,Math.max(pitch,suggested,leafWidth)),allowExpand);
-   });
-   const localBranch=n.kind==='switch'||n.kind==='wifi'||n.info.manual_icon==='switch'||n.info.role==='access';
-   const mustWrap=boxes.reduce((sum,box)=>sum+box.width,0)>width;
-   if(localBranch&&mustWrap)boxes.sort((a,b)=>Number(a.rows.length>0)-Number(b.rows.length>0));
-   const rows=[];
-   for(const child of boxes){
-    let row;
-    if(child.n.id!=='view:internet'){
-     row=rows.find(row=>row.width+child.width<=width&&row.height>=child.height);
-     const last=rows[rows.length-1];
-     if(!row&&last&&last.width+child.width<=width)row=last;
-    }
-    if(!row){row={kids:[],width:0,height:0};rows.push(row);}
-    row.kids.push(child);
-    row.width+=child.width;
-    row.height=Math.max(row.height,child.height);
-   }
-   // A branch can initially receive a narrow weight-based budget even
-   // when neighbouring branches leave room unused on its row.
-   if(allowExpand)for(const row of rows){
-    for(const [i,child]of row.kids.entries()){
-     const spare=width-row.width;
-     if(spare<gutter||!child.wrap||
-      (child.n.kind!=='switch'&&child.n.info.manual_icon!=='switch'))continue;
-     const expanded=measure(child.n,child.width+spare,false);
-     if(expanded.width>child.width+spare||expanded.height>=child.height)continue;
-     row.kids[i]=expanded;
-     row.width+=expanded.width-child.width;
-     row.height=Math.max(...row.kids.map(kid=>kid.height));
-    }
-   }
-   return rows;
-  }
-  let rows=pack(bareRouter?source:peers,limit);
-  if(wideLan){
-   const branch=measure(wideLan,limit,allowExpand);
-   if(!bareRouter)rows.push({kids:[branch],width:branch.width,height:branch.height});
-   // Prefer a shorter side-by-side view when there is room for a wide LAN
-   // and the other branches fit next to it in a single row.
-   const minimumLan=pitch*(weights.get(wideLan.id)>=7?5:3);
-   const maxLan=Math.min(limit-peers.length*pitch,branch.width);
-   for(let width=maxLan;width>=minimumLan;width-=pitch){
-    const lan=measure(wideLan,width,allowExpand);
-    if(fullscreen&&n.kind==='vm_router'&&lan.width<branch.width*.75)continue;
-    const other=pack(peers,limit-lan.width);
-    if(other.length!==1||lan.width+other[0].width>limit)continue;
-    const row={kids:[lan,...other[0].kids],width:lan.width+other[0].width,height:Math.max(lan.height,other[0].height)};
-    if(row.height<height(rows)||(row.height===height(rows)&&(rows.length>1||row.width>rows[0].width)))rows=[row];
-   }
-  }
-  if(fullRowGuest){
-   const branch=measure(fullRowGuest,limit,allowExpand);
-   rows.push({kids:[branch],width:branch.width,height:branch.height});
-  }
-  const wrap=rows.length>1;
-  return {n,rows,wrap,width:Math.max(...rows.map(row=>row.width))+(wrap?gutter:0),
-   height:levelStep+height(rows)};
- }
- const tree=measure(root,Math.max(pitch+gutter,availableWidth-40)),positioned=new Map();
- function place(box,left,top,parent){
-  const n={...box.n,x:left+box.width/2,y:top+cardTop,zone:'main'};
-  if(parent&&parent.wrap){const bus=parent.left+6,join=n.y-cardTop-9;n.edge='M '+parent.x+' '+(parent.y+cardHeight-cardTop)+' L '+bus+' '+(parent.y+cardHeight-cardTop)+' L '+bus+' '+join+' L '+n.x+' '+join+' L '+n.x+' '+(n.y-cardTop);}
-  positioned.set(n.id,n);
-  let rowTop=top+levelStep;
-  const inset=box.wrap?gutter:0;
-  for(const row of box.rows){
-   let childLeft=left+inset+(box.width-inset-row.width)/2;
-   for(const child of row.kids){
-    place(child,childLeft,rowTop,{...n,left,wrap:box.wrap});
-    childLeft+=child.width;
-   }
-   rowTop+=row.height+rowGap;
-  }
- }
- place(tree,20,36);
- const extraEdges=[];if(!logicalView)for(const sw of nodes.filter(n=>n.kind==='switch'))for(const a of records(sw.info.local_attachments))if(positioned.has(a.local_interface)&&positioned.has(a.switch_port))extraEdges.push({from:a.local_interface,to:a.switch_port,label:'åŠ¨æ€ç«¯å£ä¸‹æ¸¸'+(arr(a.vlans).length?' Â· VLAN '+arr(a.vlans).join('/'):'')});
- for(const e of records(map.get('router')?.info.attachment_edges))if(positioned.has(e.from)&&positioned.has(e.to)&&map.get(e.to)?.parent!==e.from&&!(logicalView&&(map.get(e.to)?.info.pve_path||map.get(e.to)?.kind==='vm_nic'))&&!(map.get(e.to)?.kind==='vm_nic'&&map.get(map.get(e.to)?.parent)?.parent===e.from))extraEdges.push(e);
- if(positioned.has('view:internet'))for(const from of arr(internet.info.wan_sources)){
-  if(positioned.has(from))extraEdges.push({from,to:'view:internet',label:positioned.get(from).label+' Â· ä¸Šæ¸¸ç½‘ç»œ'});
- }
- return {extraEdges,nodes:[...positioned.values()],width:Math.max(320,tree.width+40),height:Math.max(240,tree.height+54),map:positioned,zones:[{x:8,y:8,width:tree.width+24,height:tree.height+38,label:logicalView?'é€»è¾‘æ¥å…¥ Â· æŒ‰çœŸå®é‡‡é›†å…³ç³»å±•å¼€':'ç‰©ç†æ¥å£ä¸ç«¯å£ä¸‹æ¸¸ Â· æŒ‰è¯æ®å±•å¼€'}],hiddenVirtual:suppressed.size,hiddenUnlocated:unlocated.size,hiddenIdlePorts:idlePorts.size};
-}
-// Fit the arrangement to the viewport at native card size. Use scrolling
-// if the viewport is too small to display the resulting layout.
-function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,fullscreen=false){
- const w=Math.max(1,width-22),h=Math.max(180,height-18);
- let best;
- for(const factor of [1.45,1.3,1.15,1,.92,.84,.76,.68]){
-  const budget=Math.max(212,w*factor);
-  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView,fullscreen);
-  const overflow=Math.max(0,layout.width-w);
-  const unused=Math.max(0,w-layout.width);
-  const score=(overflow?10000+overflow*4:0)+layout.height+Math.max(0,layout.height-h)*.35+unused*.5;
-  if(!best||score<best.score)best={layout,zoom:1,budget,score};
- }
- return best;
-}
-function previewLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,screenWidth,screenHeight,fullscreen=false){
- const minimumZoom=.85;
- const usable=Math.max(1,width-22);
- if(logicalView&&screenWidth>900){
-  // Use one desktop canvas for both views. Only the outer scale changes.
-  const choice=adaptiveLayout(nodes,query,hideClients,order,screenWidth-64,screenHeight-160,showVirtual,true,true);
-  return fullscreen?choice:{...choice,zoom:Math.min(.95,usable/choice.layout.width)};
- }
- if(fullscreen)return adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,true);
- const targetWidth=Math.max(width,screenWidth-64);
- const targetHeight=Math.max(height,screenHeight-160);
- const fit=(w,h)=>adaptiveLayout(nodes,query,hideClients,order,w,h,showVirtual,logicalView);
- const reference=fit(targetWidth,targetHeight);
- const choice=reference.layout.width*minimumZoom<=usable
-  ?reference:fit(usable/minimumZoom+22,targetHeight);
- return {...choice,zoom:Math.max(minimumZoom,Math.min(.95,usable/choice.layout.width))};
-}
-function svg(tag,attrs,children){
- const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
- for(const [key,value]of Object.entries(attrs||{}))n.setAttribute(key,String(value));
- for(const child of children||[])n.appendChild(typeof child==='string'?document.createTextNode(child):child);
- return n;
-}
-const iconPaths={switch:'M2 8h28v16H2z M6 12h3v3H6z M12 12h3v3h-3z M18 12h3v3h-3z M24 12h3v3h-3z M6 20h20',device:'M10 3h12l5 8v15H5V11z M11 16h10 M11 21h10',phone:'M9 2h14v28H9z M13 6h6 M14 26h4',tablet:'M5 2h22v28H5z M15 26h2',laptop:'M6 4h20v17H6z M2 25h28l-3-4H5z',computer:'M3 4h26v19H3z M16 23v6 M9 29h14',nas:'M5 3h22v26H5z M9 7h14v7H9z M9 18h14v7H9z M11 11h1 M11 22h1',server:'M4 3h24v26H4z M8 7h16v6H8z M8 18h16v6H8z',printer:'M8 3h16v8H8z M4 11h24v13h-5 M9 24H4 M9 19h14v11H9z',tv:'M2 5h28v20H2z M10 29h12 M16 25v4',camera:'M5 8h19v14H5z M24 12l6-4v14l-6-4 M9 25h11',upstream:'M8 25h17a6 6 0 0 0 1-12 10 10 0 0 0-19-2 7 7 0 0 0 1 14z',router:'M3 8h26v14H3z M8 13h3m4 0h3m4 0h3 M8 22v4m16-4v4',bridge:'M2 9h28v13H2z M7 14h3m4 0h3m4 0h3 M7 18h3m4 0h3m4 0h3',port:'M8 3h16v23H8z M11 7h10v8H11z M11 20h10',vlan:'M16 2L29 9v14l-13 7L3 23V9z M3 9l13 7 13-7 M16 16v14',wifi:'M3 10q13-12 26 0 M7 15q9-8 18 0 M12 20q4-4 8 0 M16 25h0',client:'M3 4h26v19H3z M16 23v6 M9 29h14',network_device:'M2 9h28v13H2z M7 15h3m4 0h3m4 0h3',group:'M4 4h9v7H4z M20 20h9v7h-9z M4 20h9v7H4z M8 11v5h16v4 M8 16v4',interface:'M6 6h20v20H6z M11 11h10v10H11z',tunnel:'M2 17q0-14 14-14t14 14 M5 17v12m22-12v12 M11 18h10v10H11z',virtual:'M5 4h22v23H5z M9 9h14m-14 5h14m-14 5h14'};
-const supplementalIconPaths={
- windows:"M3 4h26v19H3z M16 23v6 M9 29h14 M9 9h14v9H9z M16 9v9 M9 13h14",
- mac:"M3 4h26v21H3z M3 19h26 M8 29h16 M16 25v4 M15 22h2",
- watch:"M12 2h8v5 M12 25v5h8v-5 M9 7h14v18H9z M16 11v5l3 2",
- fridge:"M7 3h18v25H7z M7 12h18 M11 7v2 M11 16v5",
- washer:"M4 3h24v25H4z M4 9h24 M8 6h4 M22 6h2 M22 18a6 6 0 1 1-12 0a6 6 0 1 1 12 0",
- air:"M3 5h26v13H3z M6 14h20 M9 21v5m7-5v7m7-7v5",
- heater:"M6 8h20v19H6z M10 4v4m12-4v4 M16 13q-4 5-4 7a4 4 0 0 0 8 0q0-2-4-7z",
- oven:"M3 6h26v20H3z M6 10h15v12H6z M24 12h2m-2 5h2",
- drop:"M16 3q-9 10-9 16a9 9 0 0 0 18 0q0-6-9-16z M12 20q0 4 4 4",
- robot:"M28 16a12 12 0 1 1-24 0a12 12 0 1 1 24 0 M21 11a5 5 0 1 1-10 0a5 5 0 1 1 10 0 M11 23h10",
- fan:"M16 13q-9-9-11-2t8 6 M19 16q9-9 2-11t-6 8 M16 19q9 9 11 2t-8-6 M13 16q-9 9-2 11t6-8",
- thermometer:"M13 19V6a3 3 0 0 1 6 0v13a5 5 0 1 1-6 0z M16 11v12 M22 9h4m-4 5h3",
- plug:"M11 4v7m10-7v7 M8 11h16v6l-5 5h-6l-5-5z M16 22v7",
- relay:"M6 3h20v26H6z M10 10h12v12H10z M13 14h6",
- light:"M10 23h12m-10 4h8 M12 23v-4a8 8 0 1 1 8 0v4",
- curtain:"M3 4h26 M5 4v23h9l2-8-2-15 M27 4v23h-9l-2-8 2-15",
- meter:"M5 4h22v24H5z M9 17a7 7 0 0 1 14 0 M16 17l4-5 M10 22h12",
- battery:"M5 8h23v16H5z M28 13h2v6h-2 M17 10l-5 7h5l-2 5",
- sensor:"M24 16a8 8 0 1 1-16 0a8 8 0 1 1 16 0 M16 16h0 M4 8l3 3m21-3-3 3 M4 24l3-3m21 3-3-3",
- door:"M5 28h22 M9 28V4h14v24 M18 16h2",
- lock:"M8 14h16v14H8z M11 14V9a5 5 0 0 1 10 0v5 M16 19v4",
- bell:"M6 23h20l-3-4v-7a7 7 0 0 0-14 0v7z M13 26q3 4 6 0",
- speaker:"M7 3h18v26H7z M18 9a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M21 20a5 5 0 1 1-10 0a5 5 0 1 1 10 0",
- game:"M8 10h16l5 10q1 6-4 4l-5-5h-8l-5 5q-5 2-4-4z M8 15h6m-3-3v6 M20 14h1m3 3h1",
-};
-function makeIcon(kind){return svg('path',{d:supplementalIconPaths[deviceGlyphs[kind]]||iconPaths[kind==='hypervisor'||kind==='vm'||kind==='vm_router'?'server':kind==='vm_nic'||kind==='host_port'?'port':kind==='host_bridge'?'bridge':kind==='host_vlan'?'vlan':kind==='switch_vlan'?'vlan':kind==='docker_network'||kind==='docker_service'?'bridge':kind==='switch_port'?'port':deviceGlyphs[kind]||kind]||iconPaths.client,fill:'none',stroke:'#3864a6','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round'});}
-return baseclass.extend({
- render(){
-  if(this.root)return this.root;
-  this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.readPending=null;this.timedOutRead=false;this.pendingRetry=null;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
-  this.cameraLabels=new Set();this.deviceLabels={};this.cameraReady=false;this.cameraEditing=false;
-  this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{class:'tgeek-nettop-status',role:'status'});this.zoomLabel=E('span',{},'100%');
-  this.search=E('input',{type:'search',placeholder:'æœç´¢åç§°ã€ç±»å‹ã€IPã€MAC','aria-label':'æœç´¢æ‹“æ‰‘è®¾å¤‡',input:e=>{this.query=e.target.value;this.draw(true);}});
-  this.pauseButton=E('button',{class:'cbi-button',click:()=>{this.paused=!this.paused;this.pauseButton.textContent=this.paused?'æ¢å¤åˆ·æ–°':'æš‚åœåˆ·æ–°';}},'æš‚åœåˆ·æ–°');
-  this.modeButton=E('button',{class:'cbi-button',type:'button',click:()=>{this.logicalView=!this.logicalView;this.modeButton.textContent=this.logicalView?'æŸ¥çœ‹ç‰©ç†æ¥å£å›¾':'æŸ¥çœ‹é€»è¾‘æ¥å…¥å›¾';this.draw(true);}},'æŸ¥çœ‹ç‰©ç†æ¥å£å›¾');
-  this.virtualButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',click:()=>{this.showVirtual=!this.showVirtual;this.virtualButton.textContent=this.showVirtual?'æ”¶èµ·è™šæ‹Ÿæ¥å£':'æ˜¾ç¤ºè™šæ‹Ÿæ¥å£';this.virtualButton.setAttribute('aria-pressed',String(this.showVirtual));this.draw(true);}},'æ˜¾ç¤ºè™šæ‹Ÿæ¥å£');
-  this.fullscreenButton=E('button',{class:'cbi-button tgeek-nettop-enter',type:'button','aria-pressed':'false',click:()=>this.toggleFullscreen()},'å…¨å±æŸ¥çœ‹');
-  this.foldButton=E('button',{class:'cbi-button',click:()=>{this.hideClients=!this.hideClients;this.foldButton.textContent=this.hideClients?'å±•å¼€ç»ˆç«¯':'æ”¶èµ·ç»ˆç«¯';this.draw(true);}},'æ”¶èµ·ç»ˆç«¯');
-  this.internetButton=E('button',{class:'cbi-button',type:'button','aria-pressed':'false',title:'å¼€å¯åæ¯åˆ†é’Ÿå‘ Cloudflare/ipify å‘èµ·æŒ‡å®š WAN çš„ HTTPS æ£€æµ‹ï¼Œå¹¶å‘ RIPEstat æŸ¥è¯¢åœ°å€å½’å±ï¼›é¡µé¢éšè—ã€æŠ˜å æˆ–æš‚åœæ—¶åœæ­¢ã€‚',click:()=>{this.internetEnabled=!this.internetEnabled;this.internetButton.setAttribute('aria-pressed',String(this.internetEnabled));this.internetButton.textContent=this.internetEnabled?'åœæ­¢è”ç½‘æ£€æµ‹':'è”ç½‘æ£€æµ‹';if(this.internetEnabled)this.checkInternet();}},'è”ç½‘æ£€æµ‹');
-  this.switchButton=E('button',{class:'cbi-button',type:'button',click:()=>this.openSwitches()},'äº¤æ¢æœºè¯†åˆ«');
-  this.wirelessButton=E('button',{class:'cbi-button',type:'button',click:()=>this.openWireless()},'æ— çº¿è¯†åˆ«');
-  this.pveSummary=E('div',{class:'tgeek-nettop-pve'});
-  this.mediumSummary=E('small',{class:'tgeek-nettop-legend'});
-  this.fullscreenTools=E('button',{class:'cbi-button',type:'button','aria-expanded':'false',click:()=>{
-   this.setFullscreenTools(this.fullscreenTools.getAttribute('aria-expanded')!=='true');
-  }},'å·¥å…·å’Œè¯´æ˜');
-  this.fullscreenExit=E('button',{class:'cbi-button',type:'button',click:()=>this.exitFullscreen()},'é€€å‡ºå…¨å±');
-  this.detailClose=E('button',{class:'cbi-button',type:'button',click:()=>this.closeNodePopup()},'å…³é—­');
-  this.nodePopup=E('div',{class:'tgeek-nettop-node-popup',hidden:'',click:e=>{if(e.target===this.nodePopup)this.closeNodePopup();}},[
-   this.popupPanel=E('div',{class:'tgeek-nettop-node-panel',role:'dialog','aria-modal':'true','aria-label':'è®¾å¤‡è¯¦æƒ…'},[
-    E('div',{class:'tgeek-nettop-node-header'},[E('strong',{},'è®¾å¤‡è¯¦æƒ…'),this.detailClose])
-   ])
-  ]);
-  this.content=E('div',{class:'tgeek-nettop-content'},[
-   E('div',{class:'tgeek-nettop-fullscreen-bar'},[this.fullscreenTools,this.fullscreenExit]),
-   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'ï¼'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'ï¼‹'),E('button',{class:'cbi-button',click:()=>this.fit()},'é€‚åº”çª—å£'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,this.refreshButton=E('button',{class:'cbi-button',type:'button',click:()=>this.refresh(true)},'åˆ·æ–°'),this.internetButton,this.wirelessButton,this.switchButton]),
-   this.message,this.mediumSummary,this.pveSummary,this.viewport,this.detail,this.nodePopup,
-   E('small',{class:'tgeek-nettop-legend'},'å®çº¿ï¼šæœ¬æœºæ¥å£å½’å±ã€LLDP æˆ–åŠ¨æ€ç«¯å£ä¸‹æ¸¸ï¼›ç‚¹çº¿ï¼šæ— çº¿å…³è”ï¼›è™šçº¿ï¼šç½‘æ®µ/ç®¡ç†æ¥å…¥æ¨æµ‹ã€‚åŠ æ·±çº¿æ¡è¡¨ç¤ºè¯¥æ¥å£é‡‡æ ·æœ‰æµé‡ï¼›ç«¯å£ä¸‹æ¸¸ä¸ç­‰äºç»ˆç«¯ç‰©ç†ç›´è¿ã€‚'),
-   E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'æ¥æºä¸è¯†åˆ«èŒƒå›´'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.33-Install.md#äº¤æ¢æœºè¯†åˆ«',target:'_blank',rel:'noopener noreferrer'},'äº¤æ¢æœºåªè¯»æ¥å…¥è¯´æ˜ï¼ˆæ— éœ€æ‰‹åŠ¨é…ç½®å±‚çº§ï¼‰')])]);
-  this.details=E('details',{open:''},[this.heading=E('summary',{},'ç½‘ç»œæ‹“æ‰‘ Â· è‡ªåŠ¨å‘ç°'),this.content]);
-  this.root=E('section',{class:'tgeek-nettop'},[
-   E('style',{},'.tgeek-nettop{border:1px solid var(--border-color-medium, #d4dce7);background:var(--background-color-high, transparent);color:var(--text-color-highest, inherit);border-radius:10px;padding:12px;margin:10px 0;font-size:12px;min-width:0}.tgeek-nettop-fullscreen{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:var(--background-color-high, #fff);color:var(--text-color-highest, #334155);z-index:2147483647;overflow:auto}.tgeek-nettop-fullscreen::backdrop{background:var(--background-color-high, #fff)}.tgeek-nettop-fullscreen>.tgeek-nettop{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;margin:0}.tgeek-nettop-fullscreen>.tgeek-nettop>details[open]{display:block;height:100%;min-height:0}.tgeek-nettop-fullscreen .tgeek-nettop-content{height:calc(100dvh - 74px);display:flex;flex-direction:column;min-height:0;width:100%}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{flex:1 1 0;height:0!important;min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:90px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-notes{max-height:100px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-toolbar{flex-shrink:0;max-height:24dvh;overflow:auto;margin:4px 0;gap:5px}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{min-height:50px}.tgeek-nettop-fullscreen .tgeek-nettop-legend{max-height:32px;overflow:auto;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-detail{max-height:min(90px,15dvh)}.tgeek-nettop summary{cursor:pointer;font-weight:600;font-size:14px}.tgeek-nettop-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}.tgeek-nettop-toolbar input{max-width:280px;min-width:0;width:min(100%,280px);box-sizing:border-box;flex:1 1 180px}.tgeek-nettop-toolbar button{max-width:100%;white-space:normal}.tgeek-nettop-toolbar button{font-size:12px}.tgeek-nettop-viewport{height:var(--tgeek-nettop-height,calc(100vh - 240px));height:var(--tgeek-nettop-height,calc(100dvh - 240px));min-height:280px;width:100%;min-width:0;box-sizing:border-box;overflow:auto;position:relative;border:1px solid var(--border-color-medium, #e0e7f0);border-radius:9px;background:var(--background-color-high, #fff);color:var(--text-color-highest, #334155);overscroll-behavior:contain;scrollbar-gutter:stable;margin:8px 0;touch-action:pan-x pan-y}.tgeek-nettop-content{min-width:0}.tgeek-nettop-pve:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:6px;margin:6px 0;max-height:105px;overflow:auto;flex-shrink:0}.tgeek-nettop-pve>div{border:1px solid var(--border-color-medium, #e0e7f0);border-radius:6px;padding:6px 8px;overflow-wrap:anywhere;background:var(--background-color-medium, transparent);color:var(--text-color-highest, inherit)}.tgeek-nettop-node-panel{overflow:auto;overscroll-behavior:contain}.tgeek-nettop-node-header,.tgeek-nettop-device-editor,.tgeek-nettop .tgeek-nettop-node-panel .tgeek-nettop-detail{flex-shrink:0}.tgeek-nettop-device-editor :is(input,select){max-width:100%}.tgeek-nettop-pve small{display:block;color:var(--text-color-high, #55657a)}.tgeek-nettop-fullscreen .tgeek-nettop-pve{max-height:12dvh;margin:3px 0}.tgeek-nettop-fullscreen .tgeek-nettop-viewport{margin:4px 0}.tgeek-nettop-fullscreen .tgeek-nettop-legend{margin-top:4px}.tgeek-nettop-content>[role="status"]{flex-shrink:0;max-height:36px;overflow:auto}.tgeek-nettop-surface{position:relative;min-width:100%;min-height:100%}.tgeek-nettop-viewport svg{display:block;margin:0;max-width:none!important}.tgeek-nettop-detail{border:1px solid var(--border-color-medium, #e0e7f0);border-radius:8px;padding:9px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}.tgeek-nettop-node-panel{overflow:auto;overscroll-behavior:contain}.tgeek-nettop-node-header,.tgeek-nettop-device-editor,.tgeek-nettop .tgeek-nettop-node-panel .tgeek-nettop-detail{flex-shrink:0}.tgeek-nettop-device-editor :is(input,select){max-width:100%}.tgeek-nettop-detail strong{font-size:13px}.tgeek-nettop-legend{display:block;margin-top:8px;opacity:.8}.tgeek-nettop-notes{margin-top:9px}.tgeek-nettop-notes summary{font-size:12px}.tgeek-nettop-notes small{display:block;margin:5px 0}.tgeek-nettop [data-node]{cursor:pointer;outline:none}.tgeek-nettop [data-node]:focus rect,.tgeek-nettop [data-node]:hover rect{stroke:var(--primary-color-high, #2f5496);stroke-width:2}@media(max-width:650px){.tgeek-nettop-viewport{min-height:260px}.tgeek-nettop-toolbar{gap:5px}}'),this.details]);
-  this.root.appendChild(E('style',{},'.tgeek-nettop-fullscreen-bar,.tgeek-nettop-fullscreen .tgeek-nettop-enter,.tgeek-nettop-node-popup[hidden]{display:none}.tgeek-nettop-fullscreen .tgeek-nettop-fullscreen-bar{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;flex-shrink:0}.tgeek-nettop-fullscreen .tgeek-nettop-content:not(.tgeek-nettop-tools-open) > :is(.tgeek-nettop-toolbar,.tgeek-nettop-status,.tgeek-nettop-legend,.tgeek-nettop-pve,.tgeek-nettop-notes),.tgeek-nettop-content > .tgeek-nettop-detail{display:none}.tgeek-nettop-fullscreen .tgeek-nettop > details > summary{display:none}.tgeek-nettop-node-popup:not([hidden]){position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42)}.tgeek-nettop-node-panel{box-sizing:border-box;width:min(100%,42rem);min-width:0;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;padding:12px;border:1px solid var(--border-color-medium, #d4dce7);border-radius:10px;background:var(--background-color-high, #fff);color:var(--text-color-highest, #334155);box-shadow:0 12px 36px rgba(15,23,42,.2)}.tgeek-nettop-node-header{display:flex;align-items:center;justify-content:space-between;gap:10px}.tgeek-nettop .tgeek-nettop-node-panel .tgeek-nettop-detail{display:flex;flex-direction:column;align-items:flex-start;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overflow-wrap:anywhere}.tgeek-nettop-node-panel{overflow:auto;overscroll-behavior:contain}.tgeek-nettop-node-header,.tgeek-nettop-device-editor,.tgeek-nettop .tgeek-nettop-node-panel .tgeek-nettop-detail{flex-shrink:0}.tgeek-nettop-device-editor :is(input,select){max-width:100%}'));
-  this.observeSize();
-  this.details.addEventListener('toggle',()=>{if(this.details.open&&!document.hidden)this.refresh();});
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíßo}ñ:-jZ.¶›­–)Ş³RwW6R7G&–7Bs°¢w&WV—&R&6V6Æ72s°¢w&WV—&Rg2s°¢w&WV—&RöÆÂs° ¦6öç7B'#×cÓä'&’æ—4'&’‡b“÷bæf–ÇFW"‡ƒÓç‚ÓÖçVÆÂbg‚Ó×VæFVf–æVB“¥µÓ°¦6öç7BFW‡C×cÓçG—VöbcÓÓÒw7G&–ærs÷bç6Æ–6RƒÃ#C“¢rs°¦6öç7B&V6÷&G3×cÓæ'"‡b’æf–ÇFW"‡ƒÓçG—VöbƒÓÓÒvö&¦V7Brbb'&’æ—4'&’‡‚’“°¦6öç7BFWf–6T–6öäw&÷W3Õ°¢².yK^ˆIKˆîz{¾XªŠëîZHr"Å°¢²&6ö×WFW""Â.yK^ˆI"Â&6ö×WFW"%ÒÀ¢²'v–æF÷w2"Â%v–æF÷w2yK^ˆI"Â'v–æF÷w2%ÒÀ¢²&Ö2"Â$Ö2yK^ˆI"Â&Ö2%ÒÀ¢²&ÆF÷"Â.zÉNŠëiÊÂ"Â&ÆF÷%ÒÀ¢²'†öæR"Â.h˜¾iË¢"Â'†öæR%ÒÀ¢²'F&ÆWB"Â.[›>iÛò"Â'F&ÆWB%ÒÀ¢²'vF6‚"Â.i›®ˆ;Şh˜¾Š‚"Â'vF6‚%ÒÀ¢²&&æB"Â.i›®ˆ;Şh˜¾xêò"Â'vF6‚%ÒÀ¢²'&VFW""Â.yK^ZÙ™ˆ^Šû¾Yš‚"Â'F&ÆWB%ÒÀ¥ÕÒÀ¢².iÈŞXªYš8{Ù{¹ÎKˆîX©îXZÂ"Å°¢²'6W'fW""Â.iÈŞXªYš‚"Â'6W'fW"%ÒÀ¢²&æ2"Â$ä2"Â&æ2%ÒÀ¢²&‡—W'f—6÷""Â.‰™®h¹şXÉnZëşK‹¾iË¢"Â'6W'fW"%ÒÀ¢²'&÷WFW""Â.‹zşyKYš‚"Â'&÷WFW"%ÒÀ¢²'7v—F6‚"Â.KªNhÚ.iË¢"Â'7v—F6‚%ÒÀ¢²'v–f’"Â.iz{«ò"Â'v–f’%ÒÀ¢²&ÖW6‚"Â$ÖW6‚ˆ¨.x+’"Â'v–f’%ÒÀ¢²&ÖöFVÒ"Â.XXxÊ²òÖöFVÒ"Â'&÷WFW"%ÒÀ¢²&f—&WvÆÂ"Â.™‹.x¾Z){ÙX[2"Â'&÷WFW"%ÒÀ¢²&–÷EövFWv’"Â.i›®ˆ;ŞZën[^{ÙX[2"Â'&÷WFW"%ÒÀ¢²'&–çFW""Â.h™>XÛiË¢"Â'&–çFW"%ÒÀ¢²'66ææW""Â.hš¾høşKº¢"Â'&–çFW"%ÒÀ¢²'W2"Â%U2yK^k©"Â&&GFW'’%ÒÀ¢²&¶–÷6²"Â.iKn™;n{¸zºòòõ2"Â&6ö×WFW"%ÒÀ¥ÕÒÀ¢².ZJ~Yè¾ZënyKR"Å°¢²&g&–FvR"Â.Xkzë"Â&g&–FvR%ÒÀ¢²'v6†W""Â.kI~Š>iË¢"Â'v6†W"%ÒÀ¢²&G'–W""Â.x9[›.iË¢"Â'v6†W"%ÒÀ¢²&F—6‡v6†W""Â.kI~z)~iË¢"Â'v6†W"%ÒÀ¢²&—%ö6öæF—F–öæW""Â.z›®‹2"Â&—"%ÒÀ¢²'vFW%ö†VFW""Â.x:ŞkNYš‚"Â&†VFW"%ÒÀ¢²&÷fVâ"Â.x:Nzë"Â&÷fVâ%ÒÀ¢²&Ö–7&÷vfR"Â.[êîk:.x(’"Â&÷fVâ%ÒÀ¢²&†ööB"Â.k+x9şiË¢"Â&—"%ÒÀ¢²'vFW%÷W&–f–W""Â.XxkNYš‚"Â&G&÷%ÒÀ¥ÕÒÀ¢².kˆ^kHKˆîxêşZ(2"Å°¢²'&ö&÷E÷f7WVÒ"Â.hš¾YËiË®YšK«¢"Â'&ö&÷B%ÒÀ¢²'f7WVÒ"Â.Y[	Yš‚"Â'&ö&÷B%ÒÀ¢²&—%÷W&–f–W""Â.z›®k	NXxXÉnYš‚"Â&—"%ÒÀ¢²&‡VÖ–F–f–W""Â.Xªk›şYš‚"Â&G&÷%ÒÀ¢²&FV‡VÖ–F–f–W""Â.™šNk›şiË¢"Â&G&÷%ÒÀ¢²&fâ"Â.yK^š8îh˜r"Â&fâ%ÒÀ¢²'F†W&Ö÷7FB"Â.kŠhê~Yš‚"Â'F†W&ÖöÖWFW"%ÒÀ¢²'WEöfVVFW""Â.ZêxšYh.š9şYš‚"Â&FWf–6R%ÒÀ¢²&—%÷&VÖ÷FR"Â.{ª.ZIn˜^hê~Yš‚"Â'†öæR%ÒÀ¥ÕÒÀ¢².i›®ˆ;ŞyJyK^KˆîxZ~iˆâ"Å°¢²'ÇVr"Â.i›®ˆ;Şhù.[ªr"Â'ÇVr%ÒÀ¢²'÷vW%÷7G&—"Â.i›®ˆ;Şhé.hù""Â'ÇVr%ÒÀ¢²'vÆÅ÷7v—F6‚"Â.i›®ˆ;ŞZ)Z8[ÈX[2"Â'&VÆ’%ÒÀ¢²'&VÆ’"Â.i›®ˆ;Ş{º~yK^Yš‚"Â'&VÆ’%ÒÀ¢²&Æ–v‡B"Â.i›®ˆ;ŞxşX[r"Â&Æ–v‡B%ÒÀ¢²&7W'F–â"Â.i›®ˆ;Şz©~[‰‚"Â&7W'F–â%ÒÀ¢²&VæW&w•öÖWFW""Â.i›®ˆ;ŞyK^Š‚"Â&ÖWFW"%ÒÀ¢²&Weö6†&vW""Â.kŞ‹ÚnXX^yK^j’"Â&&GFW'’%ÒÀ¢²&–çfW'FW""Â.XXKÈş˜nXùYš‚"Â&ÖWFW"%ÒÀ¥ÕÒÀ¢².KÊhIşYš‚"Å°¢²'6Vç6÷""Â.i›®ˆ;ŞhIş[©NYš‚"Â'6Vç6÷"%ÒÀ¢²&Ö÷F–öâ"Â.K«®KÙ2òZÙYÊKÊhIşYš‚"Â'6Vç6÷"%ÒÀ¢²&6öçF7B"Â.™zz©~KÊhIşYš‚"Â&Fö÷"%ÒÀ¢²&6Æ–ÖFR"Â.kŠk›ş[ªnKÊhIşYš‚"Â'F†W&ÖöÖWFW"%ÒÀ¢²&ÆV²"Â.kNk[KÊhIşYš‚"Â&G&÷%ÒÀ¢²'6Öö¶R"Â.x9ş™»îhª^ŠÚnYš‚"Â'6Vç6÷"%ÒÀ¢²&v2"Â.xx>k	Nhª^ŠÚnYš‚"Â'6Vç6÷"%ÒÀ¢²&—%÷VÆ—G’"Â.z›®k	N‹J˜xşKÊhIşYš‚"Â'6Vç6÷"%ÒÀ¢²&ÇW‚"Â.XXxZ~KÊhIşYš‚"Â&Æ–v‡B%ÒÀ¢²'f–'&F–öâ"Â.™È~XªKÊhIşYš‚"Â'6Vç6÷"%ÒÀ¥ÕÒÀ¢².Zè™‹.Kˆî™zzh"Å°¢²&6ÖW&"Â.iNX8şZKB"Â&6ÖW&%ÒÀ¢²&çg""Â.[Ù^X8şiË¢åe"òEe""Â&æ2%ÒÀ¢²&66W75ö6öçG&öÂ"Â.™zzhhê~X‹nYš‚"Â&Fö÷"%ÒÀ¢²&Æö6²"Â.i›®ˆ;Ş™z™H"Â&Æö6²%ÒÀ¢²&Fö÷&&VÆÂ"Â.XúşŠxn™z™82"Â&&VÆÂ%ÒÀ¢²&–çFW&6öÒ"Â.ZûŠë.iË¢"Â'†öæR%ÒÀ¢²'6—&Vâ"Â.hª^ŠÚnK‹¾iË¢òŠÚnzÉ²"Â&&VÆÂ%ÒÀ¢²&v&vR"Â.‹Ún[©>™zhê~X‹nYš‚"Â&Fö÷"%ÒÀ¥ÕÒÀ¢².[Û™û>KˆîZ‹K™"Å°¢²'Gb"Â.yK^Šxb"Â'Gb%ÒÀ¢²'Geö&÷‚"Â.yK^Šxny¹.ZÙ"Â&FWf–6R%ÒÀ¢²'&ö¦V7F÷""Â.h©^[ÛKº¢"Â&6ÖW&%ÒÀ¢²'7V¶W""Â.i›®ˆ;Ş™û>zë"Â'7V¶W"%ÒÀ¢²&vÖUö6öç6öÆR"Â.k‹hˆşK‹¾iË¢"Â&vÖR%ÒÀ¢²&e÷&V6V—fW""Â.X©şiKâòbhê^iKniË¢"Â'7V¶W"%ÒÀ¢²&F—7Æ’"Â.YXni‹âòi*ŞiKî{¸zºò"Â'Gb%ÒÀ¥ÕÒÀ¢².X[nK¹b"Å°¢²&FWf–6R"Â.˜	®yJŠëîZHr"Â&FWf–6R%ÒÀ¢²&÷F†W%öÆ–æ6R"Â.X[nK¹ni›®ˆ;ŞZënyKR"Â&FWf–6R%ÒÀ¢²&÷F†W%ö–÷B"Â.X[nK¹nxšˆN{ÙŠëîZHr"Â'6Vç6÷"%ÒÀ¥ÕÒÀ¥Ó°¦6öç7BFWf–6T–6öç3Ôö&¦V7Bæg&öÔVçG&–W2†FWf–6T–6öäw&÷W2æfÆDÖ‚…²Æ—FV×5Ò“Óæ—FV×2æÖ‚…¶¶W’ÆÆ&VÅÒ“Óå¶¶W’ÆÆ&VÅÒ’’“°¦6öç7BFWf–6TvÇ—‡3Ôö&¦V7Bæg&öÔVçG&–W2†FWf–6T–6öäw&÷W2æfÆDÖ‚…²Æ—FV×5Ò“Óæ—FV×2æÖ‚…¶¶W’ÂÆvÇ—…Ò“Óå¶¶W’ÆvÇ—…Ò’’“°¦gVæ7F–öâFWf–6TÖ2‡fÇVR—°¢6öç7BÖ3×FW‡B‡fÇVR’çFôÆ÷vW$66R‚“°¢&WGW&âõå³Ó–Öe×³'Òƒó£¥³Ó–Öe×³'Ò—³WÒBòçFW7B†Ö2“öÖ3¢rs°§Ğ¦gVæ7F–öâÖVF—VÔ–æfò†âÆæ÷sÔFFRææ÷r‚’ó—°¢6öç7B“Öâæ–æf÷ÇÇ·Ó°¢–b†âæÆ–æ³ÓÓÒw&VÖVÖ&W&VBwÇÄçVÖ&W"æ—4f–æ—FR†’æÆ7EöGF6†ÖVçEöB’—°¢6öç7BÆ7CÖ’æÆ7EöGF6†ÖVçEöÖVF—VÓ°¢&WGW&â·7FFS¢wVæ¶æ÷vârÆÆ&VÃ¦Æ7CÓÓÒwv—&VÆW72sò~Kˆ®jÊK‹®iz{«şhê^XZRs¦Æ7CÓÓÒwv—&VBsò~Kˆ®jÊK‹®iÈ{«şhê^XZRs¢~Kˆ®jÊ™;î‹zòrÀ¢&FvS¦Æ7CÓÓÒwv—&VÆW72sòuv’Ôf’+rKˆ®jÊs¦Æ7CÓÓÒwv—&VBsò~iÈ{«ò+rKˆ®jÊs¢~Kˆ®jÊ™;î‹zòrÆ6öÆ÷#¢r3ƒS“"rÆ†—7F÷&–6Ã§G'VWÓ°¢Ğ¢6öç7BCÖ’æÖVF—VÕöCóö’æ76ö6–F–öåöC°¢6öç7B7FÆSÔçVÖ&W"æ—4f–æ—FR†B’bb†Cææ÷wÇÆæ÷rÖCã““°¢ÆWB7FFSÒwVæ¶æ÷vâs°¢–b‚7FÆRbb’æÖVF—VÕö6öæfÆ–7B—°¢–b…²wv—&VÆW72rÂwv—&VBuÒæ–æ6ÇVFW2†’æ6öææV7F–öåöÖVF—VÒ’—7FFSÖ’æ6öææV7F–öåöÖVF—VÓ°¢VÇ6R–b†âæ¶–æCÓÓÒv6Æ–VçBrbb†âæÆ–æ³ÓÓÒwv—&VÆW72wÇÆ’æö'6W'fVE÷v—&VÆW75öÆ–æ²’—7FFSÒwv—&VÆW72s°¢Ğ¢&WGW&â·7FFRÆÆ&VÃ§7FFSÓÓÒwv—&VÆW72sò~iz{«şhê^XZRs§7FFSÓÓÒwv—&VBsò~iÈ{«şhê^XZRs¢~hê^XZ^[è^‹ê‚rÀ¢&FvS§7FFSÓÓÒwv—&VÆW72sòuv’Ôf’s§7FFSÓÓÒwv—&VBsò~iÈ{«òs¢~[è^‹ê‚rÀ¢6öÆ÷#§7FFSÓÓÒwv—&VÆW72sòr3C3v3"s§7FFSÓÓÒwv—&VBsòr36S“#s"s¢r3ƒS“"rÇ7FÆWÓ°§Ğ¦6öç7B¶–æG3×¶‡—W'f—6÷#¢udRYÎiË®xšynK‹¾iË¢rÇfÕ÷&÷WFW#¢t÷Våw'B‰™®h¹şiË¢rÇfÓ¢~‰™®h¹şiË¢òÅ„2rÇfÕöæ–3¢~‰™®h¹ş{ÙXÚrÆ†÷7Eö'&–FvS¢udR‰™®h¹ş{ÙjRrÆ†÷7E÷fÆã¢udRdÄârÆ†÷7E÷÷'C¢udRxšyn{ÙXú2rÆ†÷7Eö–çFW&f6S¢udRK‹¾iË®hê^Xú2rÆFö6¶W%÷6W'f–6S¢tFö6¶W"˜¾‹é{¸NK»brÇvåöw&÷W¢utâKˆ®ˆBrÇW7G&VÓ¢~K©.ˆN{ÙòKˆ®ˆN{Ù{¹ÂrÆFö6¶W%öæWGv÷&³¢tFö6¶W"{Ù{¹ÂrÆ6öçF–æW#¢tFö6¶W"ZëYšzºşx+’rÇ7v—F6…÷fÆã¢~KªNhÚ.iË¢dÄârÇ7v—F6ƒ¢~KªNhÚ.iË¢rÇ7v—F6…÷÷'C¢~KªNhÚ.iË®hê^Xú2rÇ&÷WFW#¢~‹zşyKYš‚rÆ'&–FvS¢~iÊÎiË®{ÙjRrÇfÆã¢udÄârÇ÷'C¢~{Ù{¹ÎzºşXú2rÆ–çFW&f6S¢~˜¾‹éhê^Xú2rÇf—'GVÃ¢~‰™®h¹şhê^Xú2rÇGVææVÃ¢~™ª~˜>hê^Xú2rÇv–f“¢~iz{«òrÆæWGv÷&µöFWf–6S¢tÄÄE˜+¾[RrÆ6Æ–VçC¢~{¸zºòrÆw&÷W¢~ˆz®XªXùxëXˆn{¸BwÓ°¦6öç7B7FFW3×¶fF%öö'6W'fVC¢~[Ù>X˜Ş‹ÚÎXùŠŠë[ÙR+rYÊ{«şiÊ®zîŠêBrÆ†—7F÷'•ööæÇ“¢~zk¾{«şh‰ni¨.izkK¾XªŠë[ÙR+rKˆ®jÊ™;î‹zòrÇvV%öfF%ööæÇ“¢uvV"Ô2Š[ú¾xZr+rYÊ{«şiÊ®zîŠêBrÇ7FF–5ööæÇ“¢~™Ùh{¹Zé¢+rYÊ{«şiÊ®zîŠêBrÆÆV6UööæÇ“¢tD„5zyş{ªniÈiX‚+ri¨.izYÊ{«şŠøhÚârÇ&÷WFUöW7F–ÖFS¢~[Ù>X˜Ş›¹ŠêN‹zşyKX	˜’rÇ6×ÆVC¢~iÊÎ‹ÚîXúşŠû²rÆÆö6Ã¢~iÊÎiË¢rÇW¢~hê^Xú>[{.‹ùîhêRrÆF÷vã¢~hê^Xú>iÊ®‹ùîhêRrÆ76ö6–FVC¢~iz{«şX[>ˆNŠë[ÙRrÆ76ö6–FVE÷VçfW&–f–VC¢~iÊÎiË®iz{«ş[{.X[>ˆNûÈÎiÊ®zîŠêNhèiØ2rÆ7W5÷VçfW&–f–VC¢t5U2YÊ{«şj~Šë[è^zîŠêBrÇ&V6VçC¢~˜+¾[^Š‹ùiÉş[©NzÙBrÆæV–v†&÷#¢~iÊÎiË¢ÄÄE˜	®Y¢rÇvV%ööæÆ–æS¢uvV"š^™Ú.iÈY8Ş[©BrÇvV%ööffÆ–æS¢uvV"š^™Ú.iÊ®Y8Ş[©BrÇVæf–Æ&ÆS¢~[{.˜XŞ{Úâ+r4äÕiÊ®Šû¾˜	¢rÇVæ¶æ÷vã¢~x«nhiÊ®zîŠêBwÓ°¦6öç7B–çFW&æWE7FFW3×¶öæÆ–æS¢~ZIn{Ùj8kX¾[{.‹ùî˜	¢rÆf–ÆVC¢~ZIn{Ùj8kX¾iÊ®h‰X©òrÇVæf–Æ&ÆS¢~ZIn{Ùj8kX¾KˆŞXúşyJ‚rÆæõöFG&W73¢~{Ë®[	XúşyJk©YËYØrÇVæF–æs¢~zØ[è^Yî{ºŞj8kX²rÆæ÷Eö6†V6¶VC¢~ZIn{Ù[	®iÊ®j8kX²rÆÆ–æµöF÷vã¢~hê^Xú>iÊ®‹ùîhêRrÆæõ÷&÷WFS¢~iÊ®Xùxë›¹ŠêN‹zşyKrÇ7FÆS¢~ZIn{Ùj8kX¾[{.‹ø~iÉòwÓ°¦gVæ7F–öâ–çFW&æWDÆ–æ·2†–æfòÇ6æ6†÷BÆæ÷sÔFFRææ÷r‚’ó—°¢&WGW&â&V6÷&G2†–æfòæ–çFW&æWEöÆ–æ·2’ç6Æ–6RƒÃcB’æÖ‡&÷sÓç°¢ÆWB#×²ââç&÷wÓ°¢6öç7B6†V6³×&V6÷&G2‡6æ6†÷Bbg6æ6†÷Bæ–çFW&f6W2’æf–æB†3ÓçFW‡B†2æFWf–6R“ÓÓ×FW‡B‡"æFWf–6R’bf2æfÖ–Ç“ÓÓ×"æfÖ–Ç’bgG—Vöb2ç6–væGW&SÓÓÒw7G&–ærrbf2ç6–væGW&SÓÓ×"ç6–væGW&R“°¢–b†6†V6²bg"çWÓÖfÇ6Rbg"æFVfVÇE÷&÷WFRbf6†V6²ç7FGW3ÓÓÒwVæF–ærrbbçVÖ&W"æ—4f–æ—FR†6†V6²æ6†V6¶VEöB’bdçVÖ&W"æ—4f–æ—FR‡6æ6†÷Bç6×ÆVEöB’bg6æ6†÷Bç6×ÆVEöCÃÖæ÷rbfæ÷r×6æ6†÷Bç6×ÆVEöCÃÓ#—·"ç7FGW3ÒwVæF–ærs·"ç&V6öãÖ6†V6²ç&V6öã·Ğ¢VÇ6R–b†6†V6²bg"çWÓÖfÇ6Rbg"æFVfVÇE÷&÷WFRbdçVÖ&W"æ—4f–æ—FR†6†V6²æ6†V6¶VEöB’bf6†V6²æ6†V6¶VEöCÃÖæ÷rbe²vöæÆ–æRrÂvf–ÆVBrÂwVæf–Æ&ÆRrÂvæõöFG&W72rÂwVæF–ærrÂw7FÆRuÒæ–æ6ÇVFW2†6†V6²ç7FGW2’—°¢f÷"†6öç7B²öb²w7FGW2rÂv6†V6¶VEöBrÂw&V6öârÂw6÷W&6RrÂwV&Æ–5ö—rÂvÆö6Åö—rÂv÷væW"rÂv÷væW%öFG&W72rÂv÷væW%öBrÂv÷væW%÷6÷W&6RrÂv÷væW%ö&6—2rÂv6âuÒ—%¶µÓÖ6†V6µ¶µÓ°¢Ğ¢–b‡"çWÓÓÖfÇ6R—"ç7FGW3ÒvÆ–æµöF÷vâs°¢VÇ6R–b‚"æFVfVÇE÷&÷WFR—"ç7FGW3Òvæõ÷&÷WFRs°¢VÇ6R–b„çVÖ&W"æ—4f–æ—FR‡"æ6†V6¶VEöB’bb‡"æ6†V6¶VEöCææ÷wÇÆæ÷r×"æ6†V6¶VEöCã#’—"ç7FGW3Òw7FÆRs°¢–b‚–çFW&æWE7FFW5·"ç7FGW5Ò—"ç7FGW3Òvæ÷Eö6†V6¶VBs°¢&WGW&â#°¢Ò“°§Ğ¦gVæ7F–öâ–çFW&æWE7VÖÖ'’†–æfòÆæ÷sÔFFRææ÷r‚’ó—°¢6öç7B&÷w3Ö–çFW&æWDÆ–æ·2†–æfòÆçVÆÂÆæ÷r’ÆöæÆ–æS×&÷w2æf–ÇFW"‡#Óç"ç7FGW3ÓÓÒvöæÆ–æRr’æÆVæwFƒ°¢6öç7B&ö&U7FGW3ÖöæÆ–æSÓÓ×&÷w2æÆVæwF‚bföæÆ–æSò~ZIn{Ùj8kX¾[{.‹ùî˜	¢s¦öæÆ–æSò~ZIn{Ù˜:Xˆn[{.‹ùî˜	¢s§&÷w2ç6öÖR‡#Óç"ç7FGW3ÓÓÒw7FÆRr“ò~ZIn{Ùj8kX¾[{.‹ø~iÉòs§&÷w2ç6öÖR‡#Óå²vf–ÆVBrÂwVæf–Æ&ÆRrÂvæõöFG&W72uÒæ–æ6ÇVFW2‡"ç7FGW2’“ò~ZIn{Ùj8kX¾iÊ®h‰X©òs¢~ZIn{Ù[	®iÊ®j8kX²s°¢6öç7B6öææV7FVC×&÷w2æf–ÇFW"‡#Óç"çWÓÓ×G'VR’Ç&VG“Ö6öææV7FVBæf–ÇFW"‡#Óç"æFVfVÇE÷&÷WFR“°¢6öç7BFWf–6W3Õ²ââææWr6WB‡&÷w2æÖ‡#ÓçFW‡B‡"æFWf–6R’’•ÒÇWFWf–6W3ÖæWr6WB†6öææV7FVBæÖ‡#ÓçFW‡B‡"æFWf–6R’’“°¢6öç7B7FGW3×&VG’æÆVæwFƒò‡WFWf–6W2ç6—¦SÓÓÖFWf–6W2æÆVæwFƒò~Kˆ®ˆN[{.‹ùîhêRs¢~˜:XˆnKˆ®ˆN[{.‹ùîhêRr“¦6öææV7FVBæÆVæwFƒò~hê^Xú>[{.‹ùîhêR+riz›¹ŠêN‹zşyKs§&÷w2æÆVæwF‚bg&÷w2æWfW'’‡#Óç"çWÓÓÖfÇ6R“ò~Kˆ®ˆNiÊ®‹ùîhêRs¢~Kˆ®ˆNx«nhiÊ®hùKé²s°¢6öç7BÆ—fS×&÷w2æf–ÇFW"‡#Óç"ç7FGW2ÓÒw7FÆRr’ÇcCÖÆ—fRæf–æB‡#Óç"æfÖ–Ç“ÓÓÓBbgFW‡B‡"çV&Æ–5ö—’’ÇccÖÆ—fRæf–æB‡#Óç"æfÖ–Ç“ÓÓÓbbgFW‡B‡"çV&Æ–5ö—’“°¢6öç7Bf—'7C×cGÇÇcbÆ76–væVC×&÷w2æfÆDÖ‡#Óæ'"‡"æFG&W76W2’æÖ‡FW‡B’“°¢6öç7BFG&W73Öf—'7Cò~XZÎ{Ùr·FW‡B†f—'7BçV&Æ–5ö—“¦76–væVBæÆVæwFƒò~hê^Xú2r¶76–væVE³Òç7Æ—B‚ròr•³Ó¢~YËYØiÊ®hùKé²s°¢6öç7BÆö6Ä÷væW'3Õ²ââææWr6WB‡&÷w2æÖ‡#ÓçFW‡B‡"çvåö÷W&F÷"’’æf–ÇFW"„&ööÆVâ’•ÒÆ÷væW'3Õ²ââææWr6WB†Æ—fRæÖ‡#ÓçFW‡B‡"æ÷væW"’’æf–ÇFW"„&ööÆVâ’•Ó°¢6öç7B÷W&F÷#ÖÆö6Ä÷væW'2æÆVæwFƒöÆö6Ä÷væW'2æ¦ö–â‚ròr“¢f—'7BbgFW‡B†–æfòæ÷W&F÷"“÷FW‡B†–æfòæ÷W&F÷"“¦÷væW'2æÆVæwFƒò~j8kX¾[Ù.[âr¶÷væW'2æ¦ö–â‚ròr“¢~YËYØ[©>iÊ®iKn[ÙRs°¢6öç7BæÖW3Õ²ââææWr6WB‡&÷w2æfÆDÖ‡#Óæ'"‡"æÆöv–6Â’æÖ‡FW‡B’’æf–ÇFW"„&ööÆVâ’•Ó°¢&WGW&â·&÷w2Ç7FGW2Ç&ö&U7FGW2ÆFG&W72Æ÷væW#¦÷W&F÷"Çvã¢†æÖW2æ¦ö–â‚ròr—ÇÂ~hê^Xú2r’²r+rr¶FWf–6W2æ¦ö–â‚ròr’Æ6öÆ÷#§&VG’æÆVæwF‚bgWFWf–6W2ç6—¦SÓÓÖFWf–6W2æÆVæwFƒòr3Ffsv"s¦6öææV7FVBæÆVæwFƒòr6CS–#Cs§7FGW3ÓÓÒ~Kˆ®ˆNiÊ®‹ùîhêRsòr63ƒffs¢r6V#v32wÓ°§Ğ¦gVæ7F–öâæ÷&ÖÆ—¦TæöFW2†FF—°¢6öç7BÖÖæWrÖ‚“°¢f÷"†6öç7Bâöb&V6÷&G2†FFbfFFææöFW2’ç6Æ–6RƒÃ“"’––b‡FW‡B†âæ–B’bbÖæ†2†âæ–B’–Öç6WB†âæ–BÇ²ââæâÆ–C§FW‡B†âæ–B’ÆÆ&VÃ§FW‡B†âæÆ&VÂ—ÇÇFW‡B†âæ–B’Æ–æfó¦âæ–æfòbgG—Vöbâæ–æfóÓÓÒvö&¦V7Bs÷²ââæâæ–æf÷Ó§·×Ò“°¢–b‚Öæ†2‚w&÷WFW"r’–Öç6WB‚w&÷WFW"rÇ¶–C¢w&÷WFW"rÆ¶–æC¢w&÷WFW"rÆÆ&VÃ¢t÷Våw'B+r‹XNii[è^i»NikrÇ7FFS¢wVæ¶æ÷vârÆ–æfó§·×Ò“°¢f÷"†6öç7BâöbÖçfÇVW2‚’—°¢–b†âæ–CÓÓÒw&÷WFW"r—¶âç&VçCÖçVÆÃ¶6öçF–çVS·Ğ¢ÆWB×FW‡B†âç&VçB’Ç6VVãÖæWr6WB…¶âæ–EÒ’ÆFWFƒÓ°¢v†–ÆR‡bgÓÒw&÷WFW"r—°¢–b‚Öæ†2‡—ÇÇ6VVâæ†2‡—ÇÂ²¶FWFƒã3"—¶âç&VçCÒw&÷WFW"s¶âæÆ–æ³Òw&V6†&–Æ—G’s¶'&V³·×6VVâæFB‡“·×FW‡B†ÖævWB‡’ç&VçB“°¢Ğ¢–b‚âç&VçGÇÂÖæ†2†âç&VçB’–âç&VçCÒw&÷WFW"s°¢Ğ¢ÖævWB‚w&÷WFW"r’æ–æfòæGF6†ÖVçEöVFvW3×&V6÷&G2†FFbfFFæGF6†ÖVçEöVFvW2’ç6Æ–6RƒÃ“"’æf–ÇFW"†SÓçFW‡B†Ræg&öÒ’bgFW‡B†RçFò’’æÖ†SÓâ‡¶g&öÓ§FW‡B†Ræg&öÒ’ÇFó§FW‡B†RçFò’ÆÆ&VÃ§FW‡B†RæÆ&VÂ—Ò’“°¢&WGW&â²ââæÖçfÇVW2‚•Ó°§Ğ¦gVæ7F–öâfTæ–4Æ–æ·2†æöFW2—°¢6öç7B&ö÷CÖæöFW2æf–æB†ãÓæâæ–CÓÓÒw&÷WFW"r’ÇfÓÖæöFW2æf–æB†ãÓæâæ–CÓÓ×&ö÷Còæ–æfòæ÷Vçw'EöæöFRbfâæ¶–æCÓÓÒwfÕ÷&÷WFW"r“°¢–b‚fÒ—&WGW&âµÓ°¢6öç7B'&–FvW3ÖæWrÖ†æöFW2æf–ÇFW"†ãÓæâæ¶–æCÓÓÒv†÷7Eö'&–FvRr’æÖ†ãÓå¶âæ–BÆåÒ’“°¢6öç7BVFvW3×&V6÷&G2‡&ö÷Bæ–æfòæGF6†ÖVçEöVFvW2“°¢&WGW&âæöFW2æf–ÇFW"†ãÓæâæ–æfòçfUöÆö6ÃÓÓ×G'VRbgFW‡B†âæ–æfòçfUöæWB’bgFW‡B†âæ–æfòçfUö'&–FvR’bgFW‡B†âæFWf–6R’’æÖ†ãÓç°¢6öç7B'&–FvSÖ'&–FvW2ævWB‚wfS¦–c¢r¶âæ–æfòçfUö'&–FvR“°¢6öç7Bö'6W'fVCÒ'&–FvRbfVFvW2ç6öÖR†SÓæRæg&öÓÓÓÖ'&–FvRæ–BbfRçFóÓÓÖâæ–B“°¢6öç7B÷'G3ÖæöFW2æf–ÇFW"‡Óçæ¶–æCÓÓÒv†÷7E÷÷'Brbf'&–FvRbgç&VçCÓÓÖ'&–FvRæ–Bbf'"†'&–FvRæ–æfòæÖVÖ&W'2’æ–æ6ÇVFW2‡æÆ&VÂ’“°¢6öç7B–çFW&f6W3ÖæöFW2æf–ÇFW"‡Óçæ–æfòçfUöÆö6ÃÓÓ×G'VRbf'"‡æÆöv–6Â’æÆVæwF‚b`¢‡æ–CÓÓÖâæ–GÇÆ'"‡æ–æfòæ6'&–W%öFWf–6W2’æ–æ6ÇVFW2†âæFWf–6R’’“°¢&WGW&â¶âÆ'&–FvRÆö'6W'fVBÇ÷'G2Æ–çFW&f6W2Çf×Ó°¢Ò’ç6÷'B‚†Æ"“ÓäçVÖ&W"†æâæ–æfòçfUöæWBç6Æ–6Rƒ2’’ÔçVÖ&W"†"æâæ–æfòçfUöæWBç6Æ–6Rƒ2’’“°§Ğ¦gVæ7F–öâfTæ–5F‚‡&÷r—°¢6öç7B“×&÷ræâæ–æfó°¢&WGW&â’çfUö'&–FvR²ròr¶’çfUöæWB²†’çfU÷fÆãòr+rdRdÄâr¶’çfU÷fÆã¢rr’²r(i"r·&÷ræâæFWf–6S°§Ğ¦gVæ7F–öâÆ6VÖVçD¶W’†æöFR—°¢–b†æöFSòæ¶–æCÓÓÒw7v—F6‚rbbõç7v—F6ƒ¢ƒó¥ÆG³Ã7ÕÂâ—³7ÕÆG³Ã7ÒBòçFW7B†æöFRæ–B’—&WGW&âæöFRæ–Bç&WÆ6R‚s¢rÂtr“°¢–b†æöFSòæ¶–æCÓÓÒv6Æ–VçBr—&WGW&âFWf–6TÖ2†æöFRæ–æfóòæÖ2“°¢–b†æöFSòæ¶–æCÓÓÒwv–f’r—&WGW&âFWf–6TÖ2†æöFRæ–æfóòæÖ2—ÇÆFWf–6TÖ2†æöFRæ–æfóòæ6†76—5ö–B“°¢&WGW&ârs°§Ğ¦gVæ7F–öâGF6†ÖVçEF&vWB†æöFRÆ6†–ÆB—°¢–b‚æöFWÇÆæöFRæ–CÓÓÖ6†–ÆCòæ–B—&WGW&âfÇ6S°¢–b†æöFRæ¶–æCÓÓÒv6Æ–VçBrbfæöFRæ–æfòæÖçVÅö–6öãÓÓÒw7v—F6‚r—&WGW&âG'VS°¢òòöffÆ–æR2&VÖ–âfÆ–B†—7F÷&–6ÂGF6†ÖVçBF&vWG3²ÖW6‚æöFW2Ö’6VÆV7Bâ&VçBà¢&WGW&â†æöFRç7FFRÓÒwVæf–Æ&ÆRwÇÆæöFRæ¶–æCÓÓÒw7v—F6‚wÇÆæöFRæ¶–æCÓÓÒwv–f’r’bfæöFRæ–æfòç&öÆRÓÒwWÆ–æ²rb`¢²w&÷WFW"rÂwfÕ÷&÷WFW"rÂv'&–FvRrÂwfÆârÂw÷'BrÂv–çFW&f6RrÂw7v—F6‚rÂw7v—F6…÷÷'BrÂw7v—F6…÷fÆârÂwv–f’rÂvæWGv÷&µöFWf–6RrÂv†÷7Eö'&–FvRrÂv†÷7E÷÷'BuÒæ–æ6ÇVFW2†æöFRæ¶–æB“°§Ğ¦gVæ7F–öâÖW&vTÆö6FVDFG&W76W2†æöFW2—°¢6öç7B6öæf–wW&VCÖæWrÖ‚’ÆÆö6FVCÖæWrÖ‚’ÆÆ–6W3ÖæWrÖ‚“°¢6öç7BFG&W76W3ÖãÓå²ââææWr6WB†'"†âæ–æfòæFG&W76W2’æÖ‡FW‡B’æf–ÇFW"†Óâõâƒó¥ÆG³Ã7ÕÂâ—³7ÕÆG³Ã7ÒBòçFW7B†’’•Ó°¢6öç7B–æFWƒÒ†ÖÆ—ÆæöFR“ÓæÖç6WB†—ÆÖæ†2†—“öçVÆÃ¦æöFR“°¢f÷"†6öç7BâöbæöFW2—°¢–b†âæ¶–æCÓÓÒw7v—F6‚rbgÆ6VÖVçD¶W’†â’––æFW‚†6öæf–wW&VBÆâæ–Bç6Æ–6Rƒr’Æâ“°¢VÇ6R–b‚†âæ¶–æCÓÓÒv6Æ–VçBwÇÆâæ¶–æCÓÓÒwv–f’r’bfâæ–æfòæÖçVÅ÷&VçB¢f÷"†6öç7B—öbFG&W76W2†â’––æFW‚†Æö6FVBÆ—Æâ“°¢Ğ¢f÷"†6öç7BâöbæöFW2––b†âæ¶–æCÓÓÒv6Æ–VçBr—°¢6öç7B—3ÖFG&W76W2†â“°¢6öç7Bv–ææW'3ÖæWr6WB†—2æÖ†—Óæ6öæf–wW&VBæ†2†—“ö6öæf–wW&VBævWB†—“¦Æö6FVBævWB†—’’æf–ÇFW"„&ööÆVâ’“°¢–b‡v–ææW'2ç6—¦RÓÓ–6öçF–çVS°¢6öç7BF&vWCÕ²ââçv–ææW'5Õ³Ó°¢–b‡F&vWCÓÓÖçÇÇF&vWBæ¶–æBÓÒw7v—F6‚rbfâæ–æfòæÖçVÅ÷&VçB–6öçF–çVS°¢Æ–6W2ç6WB†âæ–BÇF&vWBæ–B“°¢F&vWBæ–æfòæFG&W76W3Õ²ââææWr6WB…²ââæ'"‡F&vWBæ–æfòæFG&W76W2’Âââæ'"†âæ–æfòæFG&W76W2•Ò•Ó°¢Ğ¢f÷"†6öç7BâöbæöFW2—°¢–b†Æ–6W2æ†2†âç&VçB’bfÆ–6W2ævWB†âç&VçB’ÓÖâæ–B–âç&VçCÖÆ–6W2ævWB†âç&VçB“°¢–b†Æ–6W2æ†2†âæ–æfòæÖçVÅ÷&VçB’–âæ–æfòæÖçVÅ÷&VçCÖÆ–6W2ævWB†âæ–æfòæÖçVÅ÷&VçB“°¢Ğ¢&WGW&âæöFW2æf–ÇFW"†ãÓâÆ–6W2æ†2†âæ–B’“°§Ğ¦gVæ7F–öâ&ö¦V7DæöFW2†–çWBÆÆöv–6Åf–Wr—°¢ÆWBæöFW3ÖÖW&vTÆö6FVDFG&W76W2†–çWBæÖ†ãÓâ‡²ââæâÆ–æfó§²ââæâæ–æf÷×Ò’’“°¢òò¶VW7W'&VçB6öæ7W'&VçB6†&VBÖ66W72w&÷W3²W‡æB7FÆRöÆVv7’w&÷W2à¢6öç7BÆVv7•6†&VCÖæöFW2æf–ÇFW"†ãÓæâæ–æfóòç6†&VEöF÷vç7G&VÒbb†âæ–æfóòæ6öæ7W'&VçEö–æfW&Væ6RbdçVÖ&W"†âæ–æfòæ7F—fUö6Æ–VçG2“ã’“°¢f÷"†6öç7Bw&÷WöbÆVv7•6†&VB—¶f÷"†6öç7B6†–ÆBöbæöFW2––b†6†–ÆBç&VçCÓÓÖw&÷Wæ–B—¶6†–ÆBç&VçCÖw&÷Wç&VçC¶6†–ÆBæ–æfòç6†&VEöF÷vç7G&VÕö–CÖçVÆÃ·ÒĞ¢æöFW3ÖæöFW2æf–ÇFW"†ãÓâÆVv7•6†&VBç6öÖR†sÓæræ–CÓÓÖâæ–B’“°¢6öç7BÖÖæWrÖ†æöFW2æÖ†ãÓå¶âæ–BÆåÒ’“°¢6öç7BFCÖãÓç¶–b‚Öæ†2†âæ–B’—¶æöFW2çW6‚†â“¶Öç6WB†âæ–BÆâ“·×&WGW&âÖævWB†âæ–B“·Ó°¢6öç7B6'&–W'3ÖæWr6WB‚’Æ6†–ÆG&VãÖ–CÓææöFW2æf–ÇFW"†ãÓæâç&VçCÓÓÖ–B’Æ÷væW%&ö÷CÖÖævWB‚w&÷WFW"r“òæ–æfòæ÷Vçw'EöæöFWÇÂw&÷WFW"s°¢6öç7BwVW7CÖÖævWB†÷væW%&ö÷B“òæ¶–æCÓÓÒwfÕ÷&÷WFW"s°¢6öç7B–çFW&f6W3ÖæöFW2æf–ÇFW"†ãÓâ†âæFWf–6WÇÆâæ–æfòç&öÆR’b`¢†'"†âæÆöv–6Â’æÆVæwF‚bfwVW7Bbfâæ–æfòçfUöÆö6ÇÇÂâæ–æfòæFö6¶W%ö6'&–W"bb†'"†âæÆöv–6Â’æÆVæwF‡ÇÆâæ–æfòç&öÆRbbâæ–æfòæ6'&–W%÷&öÆR’’“°¢6öç7B6'&–W$÷væW'3ÖæWrÖ‚“°¢f÷"†6öç7Bâöb–çFW&f6W2–f÷"†6öç7BBöb'"†âæ–æfòæ6'&–W%öFWf–6W7ÇÆâæ–æfòç‡—6–6Å÷÷'G2’—¶6öç7B–G3Ö6'&–W$÷væW'2ævWB‚v–c¢r¶B—ÇÆæWr6WB‚“¶–G2æFB†âæ–B“¶6'&–W$÷væW'2ç6WB‚v–c¢r¶BÆ–G2“·Ğ¢6öç7BG'Væ·3ÖæWr6WB…²ââæ6'&–W$÷væW'5Òæf–ÇFW"‚…¶–BÆ–G5Ò“Óæ–G2ç6—¦Sã’æÖ‚…¶–EÒ“Óæ–B’“°¢f÷"†6öç7BâöbæöFW2—°¢–b†âæ¶–æCÓÓÒw7v—F6‚rbfÖævWB†âç&VçB“òæ¶–æCÓÓÒvw&÷WrbfÖæ†2†âæ–æfòæÖævVÖVçEö66W72’—°¢âç&VçCÖâæ–æfòæÖævVÖVçEö66W73¶âæÆ–æ³Òw&V6†&–Æ—G’s¶âæWf–FVæ6SÒ~zêynYËYØh˜YÊhê^XZ^{Ù{¹ÎûÈÎxšynKˆ®ˆNzºşXú>iÊ®zîŠêNûÉ²r·FW‡B†âæWf–FVæ6R“°¢Ğ¢–b†âæ¶–æCÓÓÒv6Æ–VçBrbbâæ–æfòæö76ö6–F–öâbfâæÆ–æ²ÓÒwv—&VÆW72rbfâæÆ–æ²ÓÒw&VÖVÖ&W&VBrbfÖæ†2†âæ–æfòç7v—F6…÷÷'B’—¶âç&VçCÖÖæ†2†âæ–æfòæf÷'v&F–æu÷&VçB“öâæ–æfòæf÷'v&F–æu÷&VçC¦Öæ†2†âæ–æfòç6†&VEöF÷vç7G&VÕö–B“öâæ–æfòç6†&VEöF÷vç7G&VÕö–C¦âæ–æfòç7v—F6…÷÷'C¶âæÆ–æ³ÒvÆV&æVBs·Ğ¢Ğ¢–b†Æöv–6Åf–Wr—°¢f÷"†6öç7Bâöb–çFW&f6W2—°¢6öç7B&W6W'fSÖæöFW2ç6öÖR‡ÓçG'Væ·2æ†2‡æ–B’bf'"†âæ–æfòæ6'&–W%öFWf–6W7ÇÆâæ–æfòç‡—6–6Å÷÷'G2’æ–æ6ÇVFW2‡æFWf–6R’—ÇÆâæ–æfòçfUöÆö6ÃÓÓ×G'VS°¢–b†wVW7Bbfâæ–æfòçfUöÆö6Âbf'"†âæÆöv–6Â’æÆVæwF‚–âç&VçCÖ÷væW%&ö÷C°¢VÇ6R–b‚&W6W'fR—¶–b†âç&VçBÓÖ÷væW%&ö÷B–6'&–W'2æFB†âç&VçB“¶âç&VçCÖ÷væW%&ö÷C·ÖâæÆ–æ³ÒvÖVÖ&W'6†—s°¢–b‚wVW7Bbfâæ–æfòç&öÆSÓÓÒwWÆ–æ²r–FB‡¶–C¢wf–Ws§W7G&VÓ¢r¶âæ–BÇ&VçC¦âæ–BÆ¶–æC¢wW7G&VÒrÆÆ&VÃ§FW‡B†âæ–æfòæ÷W&F÷"—ÇÂ~K©.ˆN{ÙòKˆ®ˆN{Ù{¹ÂrÇ7FFS¢w&÷WFUöW7F–ÖFRrÆÆ–æ³¢w&÷WFRrÆ–æfó§¶÷W&F÷#¦âæ–æfòæ÷W&F÷"Æ÷W&F÷%÷6÷W&6S¦âæ–æfòæ÷W&F÷%÷6÷W&6RÆ÷W&F÷%öC¦âæ–æfòæ÷W&F÷%öBÆFG&W76W3¦'"†âæ–æfòçV&Æ–5öFG&W76W2—ÒÆWf–FVæ6S¢‡FW‡B†âæ–æfòç&öÆUöWf–FVæ6R—ÇÂ~[Ù>X˜Şhê^Xú>Kˆ®ˆNKéŞhÚâr’²~ûÉ¾YËYØ[Ù.[îK¸^Ké¾Xø.ˆ>ûÈÎKˆŞiŠş‹ùîhê^X{®Xú>Šx.kX²wÒ“°¢Ğ¢f÷"†6öç7BâöbæöFW2––b†âæ¶–æCÓÓÒwGVææVÂr—¶âç&VçCÖ÷væW%&ö÷C¶âæÆ–æ³ÒvÖVÖ&W'6†—s·Ğ¢6öç7BFö6¶W#ÖæöFW2æf–ÇFW"†ãÓæâæ¶–æCÓÓÒvFö6¶W%öæWGv÷&²r“°¢–b†Fö6¶W"æÆVæwF‚—°¢FB‡¶–C¢wf–Ws¦Fö6¶W"rÇ&VçC¦÷væW%&ö÷BÆ¶–æC¢vFö6¶W%÷6W'f–6RrÆÆ&VÃ¢tFö6¶W"rÇ7FFS¢w6×ÆVBrÆÆ–æ³¢vÖVÖ&W'6†—rÆ–æfó§·6÷W&6W3¥²~iÊÎiË¢Fö6¶W"{Ù{¹Îkˆ^XÙRu×ÒÆWf–FVæ6S¢~ZëşK‹¾˜¾‹é{¸NK»nûÉ¾ZIn{ÙX{®Xú>yKyºîj~8‹zşyKKˆîKº>ynXk>Zé¢wÒ“°¢f÷"†6öç7BâöbFö6¶W"—¶6öç7B÷&–v–æÃÖâç&VçC¶–b‚†ÖævWB†÷&–v–æÂ“òæFWf–6WÇÆÖævWB†÷&–v–æÂ“òæ¶–æCÓÓÒv'&–FvRr’bb‚wVW7GÇÂ'"†ÖævWB†÷&–v–æÂ“òæÆöv–6Â’æÆVæwF‚’–6'&–W'2æFB†÷&–v–æÂ“¶âæ–æfòç6×ÆVE÷&VçCÖ÷&–v–æÃ¶âç&VçCÒwf–Ws¦Fö6¶W"s¶–b‚wVW7Bbf÷&–v–æÂÓÒw&÷WFW"rbfÖævWB†÷&–v–æÂ“òæFWf–6RbfFö6¶W"æf–ÇFW"†CÓâ†Bæ–æfòç6×ÆVE÷&VçGÇÆBç&VçB“ÓÓÖ÷&–v–æÂ’æÆVæwFƒÓÓÓ–f÷"†6öç7B2öb6†–ÆG&Vâ†÷&–v–æÂ’––b†2æ¶–æBÓÒvFö6¶W%öæWGv÷&²r–2ç&VçCÖâæ–C·Ğ¢Ğ¢òò‡—6–6Âä”2v—F‚öæRÆöv–6Â÷væW"6âGF6‚—G2ö'6W'fVBF÷vç7G&V×0¢òòFòF†B÷væW"âG'Væ²v—F‚6WfW&ÂÆöv–6Â÷væW'2—2æWfW"wVW76VBà¢6öç7B÷væW'3ÖæWrÖ‚“°¢f÷"†6öç7Bâöb–çFW&f6W2–f÷"†6öç7BBöb'"†âæ–æfòç‡—6–6Å÷÷'G2’—¶6öç7BÖ÷væW'2ævWB‚v–c¢r¶B—ÇÅµÓ¶çW6‚†âæ–B“¶÷væW'2ç6WB‚v–c¢r¶BÆ“·Ğ¢f÷"†6öç7B¶–BÆ–G5Ööb÷væW'2––b†–G2æÆVæwFƒÓÓÓbf–BÓÖ–G5³Ò—¶f÷"†6öç7B6†–ÆBöb6†–ÆG&Vâ†–B’––b†6†–ÆBæ–BÓÖ–G5³Òbb–çFW&f6W2æ–æ6ÇVFW2†6†–ÆB’—¶6†–ÆBç&VçCÖ–G5³Ó·Ö6'&–W'2æFB†–B“·Ğ¢6öç7BfÆä÷væW'3ÖæWrÖ‚“°¢f÷"†6öç7B7röbæöFW2æf–ÇFW"†ãÓæâæ¶–æCÓÓÒw7v—F6‚r’–f÷"†6öç7Böb&V6÷&G2‡7ræ–æfòæÆö6ÅöGF6†ÖVçG2’—°¢6öç7B÷væW'3Ö–çFW&f6W2æf–ÇFW"†ãÓæ'"†âæ–æfòç‡—6–6Å÷÷'G2’ç6öÖR†CÓâv–c¢r¶CÓÓÖæÆö6Åö–çFW&f6R’“°¢f÷"†6öç7Bf–Böb'"†çfÆç2’—¶ÆWBÖF6†VCÖ÷væW'2æf–ÇFW"†ãÓæ'"†âæ–æfòçG&ç7÷'E÷fÆç2’æ–æ6ÇVFW2‡f–B’“¶–b‚ÖF6†VBæÆVæwF‚–ÖF6†VCÖ÷væW'2æf–ÇFW"†ãÓâ'"†âæ–æfòçG&ç7÷'E÷fÆç2’æÆVæwF‚“¶6öç7B–C×7ræ–B²s§fÆã¢r·f–BÇcÖÖævWB†–B“¶–b‡bbfÖF6†VBæÆVæwFƒÓÓÓ—¶6öç7B'“×fÆä÷væW'2ævWB†–B—ÇÆæWr6WB‚“¶'’æFB†ÖF6†VE³Òæ–B“·fÆä÷væW'2ç6WB†–BÆ'’“·×Ğ¢Ğ¢f÷"†6öç7B¶–BÆ÷væW'5ÖöbfÆä÷væW'2––b†÷væW'2ç6—¦SÓÓÓ—¶6öç7BcÖÖævWB†–B’Æ÷væW#ÖÖævWB…²ââæ÷væW'5Õ³Ò“·bæ–æfòæ66W75÷&öÆSÖ÷væW"æ–æfòç&öÆS·bæ–æfòæÆö6Åö–çFW&f6SÖ÷væW"æÆ&VÃ°¢–b†÷væW"æ–æfòç&öÆSÓÓÒwWÆ–æ²r—·bæ–æfòç7v—F6…ö6†76—3×bç&VçC·bæ–æfòæ6†76—5öÆ&VÃÖÖævWB‡bç&VçB“òæÆ&VÃ·bç&VçCÖ÷væW"æ–C·bæÆ–æ³ÒvÆV&æVBs·bæWf–FVæ6SÒ~KªNhÚ.iË®XªhdD"YÊjÚBdÄâZÚnKšiÊÎiË¢tâÔ>ûÉ¾YÎKˆiË®zëy¨N˜¾‹éXˆ~x˜~ûÈÎKˆŞŠzK®i[NXûKªNhÚ.iË®[îK¨âtâs·Ğ¢Ğ¢f÷"†6öç7BâöbæöFW2ç6Æ–6R‚’––b†âæ¶–æCÓÓÒv6Æ–VçBrbbâæ–æfòæö76ö6–F–öâbbÖæ†2†âæ–æfòæf÷'v&F–æu÷&VçB’bfâæÆ–æ²ÓÒwv—&VÆW72rbfâæÆ–æ²ÓÒw&VÖVÖ&W&VBrbfÖæ†2†âæ–æfòæÆöv–6Å÷fÆå÷&VçB’bfÖæ†2†âæ–æfòç7v—F6…÷÷'B’—°¢6öç7B÷&–v–æÃÖÖævWB†âæ–æfòç7v—F6…÷÷'B’Çf–CÖâæ–æfòæÆöv–6Å÷fÆå÷&VçBÆ–CÒwf–Ws¢r·f–B²s§÷'C¢r¶÷&–v–æÂæ–C°¢FB‡²ââæ÷&–v–æÂÆ–BÇ&VçC§f–BÆ–æfó§²ââæ÷&–v–æÂæ–æfòÇfÆã¦âæ–æfòçfÆçÒÆÆ–æ³¢vÖVÖ&W'6†—wÒ“¶âç&VçCÖ–C°¢Ğ¢ÖVÇ6W°¢òò‡—6–6ÂF—7Æ’&W6öÇfW2f—'GVÂõdÄâ÷væW'6†—öçFòFWf–6RÖ&6¶VBä”72à¢f÷"†6öç7Bâöb–çFW&f6W2––b†'"†âæ–æfòç‡—6–6Å÷÷'G2’æÆVæwFƒÓÓÓ—°¢6öç7B–CÒv–c¢r¶âæ–æfòç‡—6–6Å÷÷'G5³ÒÇ‡—6–6ÃÖÖævWB†–B“°¢–b‡‡—6–6Âbf–BÓÖâæ–BbbG'Væ·2æ†2†–B’—·‡—6–6Âæ–æfòæÆ–6W3Õ²ââæ'"‡‡—6–6Âæ–æfòæÆ–6W2’ÆâæÆ&VÅÓ·‡—6–6Âæ–æfòç&öÆS×‡—6–6Âæ–æfòç&öÆWÇÆâæ–æfòç&öÆS°¢f÷"†6öç7B6†–ÆBöb6†–ÆG&Vâ†âæ–B’––b†6†–ÆBæ–BÓÖ–B–6†–ÆBç&VçCÖ–C°¢–b‡‡—6–6Âç&VçCÓÓÖâæ–B—‡—6–6Âç&VçCÖ÷væW%&ö÷C°¢‡—6–6Âæ–æfòçV&Æ–5öFG&W76W3Õ²ââæ'"‡‡—6–6Âæ–æfòçV&Æ–5öFG&W76W2’Âââæ'"†âæ–æfòçV&Æ–5öFG&W76W2•Ó·‡—6–6Âæ–æfòæ÷W&F÷#×‡—6–6Âæ–æfòæ÷W&F÷'ÇÆâæ–æfòæ÷W&F÷#·‡—6–6Âæ–æfòæ÷W&F÷%÷6÷W&6SÖâæ–æfòæ÷W&F÷%÷6÷W&6S°¢–b†'"†âæ–æfòæ–çFW&æWEöÆ–æ·2’æÆVæwF‚—‡—6–6Âæ–æfòæ–çFW&æWEöÆ–æ·3Õ²ââæ'"‡‡—6–6Âæ–æfòæ–çFW&æWEöÆ–æ·2’Âââæ'"†âæ–æfòæ–çFW&æWEöÆ–æ·2•Ó°¢6'&–W'2æFB†âæ–B“°¢Ğ¢Ğ¢Ğ¢–b‚Æöv–6Åf–Wr–f÷"†6öç7Bâöb–çFW&f6W2––b†'"†âæ–æfòç‡—6–6Å÷÷'G2’ç6öÖR†CÓçG'Væ·2æ†2‚v–c¢r¶B’’bfâæ–æfòç&öÆSÓÓÒwWÆ–æ²r—°¢FB‡¶–C¢wf–Ws§W7G&VÓ¢r¶âæ–BÇ&VçC¦âæ–BÆ¶–æC¢wW7G&VÒrÆÆ&VÃ¢~K©.ˆN{ÙòKˆ®ˆN{Ù{¹ÂrÇ7FFS¢w&÷WFUöW7F–ÖFRrÆÆ–æ³¢w&÷WFRrÆ–æfó§¶–çFW&æWEöÆ–æ·3¦'"†âæ–æfòæ–çFW&æWEöÆ–æ·2—ÒÆWf–FVæ6S¢~X[yJxšynXú>Kˆ®y¨NxºÎz¸¾˜¾‹éKˆ®ˆNûÉµdÄâiÚ^ˆz®Xh^jKˆâæWF–fBwÒ“°¢Ğ¢–b‚Æöv–6Åf–Wr–f÷"†6öç7BâöbæöFW2ç6Æ–6R‚’––b†âæ–æfòç‡—6–6ÂbbG'Væ·2æ†2†âæ–B’bb†âæ–æfòç&öÆSÓÓÒwWÆ–æ²wÇÆ'"†âæ–æfòç÷'E÷&öÆW2’æ–æ6ÇVFW2‚wWÆ–æ²r’’—°¢FB‡¶–C¢wf–Ws§W7G&VÓ¢r¶âæ–BÇ&VçC¦âæ–BÆ¶–æC¢wW7G&VÒrÆÆ&VÃ§FW‡B†âæ–æfòæ÷W&F÷"—ÇÂ~K©.ˆN{ÙòKˆ®ˆN{Ù{¹ÂrÇ7FFS¢w&÷WFUöW7F–ÖFRrÆÆ–æ³¢w&÷WFRrÆ–æfó§¶÷W&F÷#¦âæ–æfòæ÷W&F÷"ÆFG&W76W3¦'"†âæ–æfòçV&Æ–5öFG&W76W2—ÒÆWf–FVæ6S¢~iÊÎiË®hê^Xú>y¨N[Ù>X˜Ş›¹ŠêN‹zşyKûÉ¾KˆŞiŠşiùiÚ‹ùîhê^y¨NZéî™˜^X{®Xú2wÒ“°¢Ğ¢f÷"†6öç7BâöbæöFW2––b†âæ¶–æCÓÓÒwW7G&VÒrbf'"†ÖævWB†âç&VçB“òæ–æfòæ–çFW&æWEöÆ–æ·2’æÆVæwF‚—°¢âæ–æfòæ–çFW&æWEöÆ–æ·3Ö'"†ÖævWB†âç&VçB’æ–æfòæ–çFW&æWEöÆ–æ·2“¶âæ–æfòæ÷W&F÷#Öâæ–æfòæ÷W&F÷'ÇÆÖævWB†âç&VçB’æ–æfòæ÷W&F÷#°¢âæÆ&VÃÒ~K©.ˆN{ÙòKˆ®ˆN{Ù{¹Âs¶âæWf–FVæ6R³Ò~ûÉ¾Kˆ®ˆN‹ùîhê^x«nhiÚ^ˆz®iÊÎiË®hê^Xú>Kˆî[Ù>X˜Ş‹zşyKûÉ¾ZIn{ÙXúşŠëş™zîh
+~XúnyÈ²…EE2j8kX¾ûÈÎYËYØ[©>XË˜XŞK¸^K‹®‹ù‰
+^YXnXø.ˆ2s°¢Ğ¢òòF†RÆöv–6ÂG&VR&VÆöæw2Fò÷Våw'Bâ6†÷rV6‚6öæf—&ÖVB6'&–W"öà¢òò—G2–çFW&f6R6&C²F†R‡—6–6Âf–Wr¶VW2ö'6W'fVB'&–FvRÆ–æ·2à¢f÷"†6öç7B&÷röbfTæ–4Æ–æ·2†æöFW2’—°¢6öç7B¶âÆ'&–FvRÆö'6W'fVBÆ–çFW&f6W2Çf×Ó×&÷s°¢6öç7BFƒ×¶æWC¦âæ–æfòçfUöæWBÆFWf–6S¦âæFWf–6RÆÆ&VÃ§fTæ–5F‚‡&÷r’Æö'6W'fVGÓ°¢âæ–æfòçfU÷Fƒ×F‚æÆ&VÃ°¢âæ–æfòçfUö÷væW#×fÒæÆ&VÃ°¢âæ–æfòçfUöGF6†ÖVçEöö'6W'fVCÖö'6W'fVC°¢–b†Æöv–6Åf–Wr—°¢f÷"†6öç7B–f6Röb–çFW&f6W2––f6Ræ–æfòçfUöÖ–æw3Õ²ââæ'"†–f6Ræ–æfòçfUöÖ–æw2’ÇF…Ó°¢–b†–çFW&f6W2æÆVæwF‚ÓÓÇÆ–çFW&f6W5³Òæ–CÓÓÖâæ–B–6öçF–çVS°¢6öç7B–f6SÖ–çFW&f6W5³Ó°¢–b†'"†–f6Ræ–æfòæ6'&–W%öFWf–6W2’æÆVæwF‚ÓÓ–6öçF–çVS°¢f÷"†6öç7B6†–ÆBöb6†–ÆG&Vâ†âæ–B’––b…²w7v—F6‚rÂwv–f’rÂvæWGv÷&µöFWf–6RrÂv6Æ–VçBrÂvw&÷WuÒæ–æ6ÇVFW2†6†–ÆBæ¶–æB’—°¢6†–ÆBç&VçCÖ–f6Ræ–C°¢Ğ¢6'&–W'2æFB†âæ–B“°¢6öçF–çVS°¢Ğ¢–b‚ö'6W'fVGÇÆâç&VçBÓÖ÷væW%&ö÷B–6öçF–çVS°¢âç&VçCÖ'&–FvRæ–C¶âæÆ–æ³ÒvÖVÖ&W'6†—s°¢6'&–W'2æFVÆWFR†âæ–B“°¢f÷"†6öç7B–f6Röb–çFW&f6W2––b†–f6Ræ–BÓÖâæ–Bbf–f6Rç&VçCÓÓÖ÷væW%&ö÷Bbf'"†–f6Ræ–æfòæ6'&–W%öFWf–6W2’æÆVæwFƒÓÓÓ—°¢–f6Rç&VçCÖâæ–C¶–f6RæÆ–æ³ÒvÖVÖ&W'6†—s°¢Ğ¢Ğ¢–b†Æöv–6Åf–WrbfwVW7B—°¢f÷"†6öç7BfÒöbæöFW2æf–ÇFW"†ãÓæâæ¶–æCÓÓÒwfÒrbfâæ–æfòçfU÷fÒ’—°¢fÒç&VçCÒw&÷WFW"s·fÒæÆ–æ³Òv†÷7F–ærs°¢fÒæ–æfòçfÕö'&–FvW3Õ²ââææWr6WB†6†–ÆG&Vâ‡fÒæ–B’æf–ÇFW"†ãÓæâæ¶–æCÓÓÒwfÕöæ–2r’æÖ†ãÓçFW‡B†âæ–æfòæ'&–FvR’’æf–ÇFW"„&ööÆVâ’•Ó°¢Ğ¢6öç7BvãÖ–çFW&f6W2æf–ÇFW"†ãÓæâæ–æfòçfUöÆö6Âbb†âæ–æfòç&öÆSÓÓÒwWÆ–æ²wÇÀ¢âæ¶–æBÓÒwGVææVÂrbf'"†âæÆöv–6Â’ç6öÖR†æÖSÓâõçvåÆB¢BòçFW7B†æÖR’’’“°¢f÷"†6öç7Bâöbvâ––b†âæ–æfòç&öÆRÓÒwWÆ–æ²r—°¢âæ–æfòç&öÆSÒwWÆ–æ²s°¢âæ–æfòç&öÆUöWf–FVæ6SÒt÷Våw'B[{.˜XŞ{Úîy¨Btâhê^Xú>YŞûÉ¾[Ù>X˜ŞKˆ®ˆNx«nhyÈ¾hê^Xú>Kˆî‹zşyKs°¢Ğ¢–b‡vâæÆVæwF‚—°¢6öç7Bw&÷WÖFB‡¶–C¢wf–Ws§vâÖw&÷WrÇ&VçC¦÷væW%&ö÷BÆ¶–æC¢wvåöw&÷WrÆÆ&VÃ¢utâKˆ®ˆBrÆÆ–æ³¢vÖVÖ&W'6†—rÀ¢7FFS¢vÆö6ÂrÆ–æfó§·ÒÆWf–FVæ6S¢t÷Våw'B[Ù>X˜Şhê^Xú>Xø®Kˆ®ˆNŠy.ˆ›"wÒ“°¢f÷"†6öç7Bâöbvâ—¶âç&VçCÖw&÷Wæ–C¶âæÆ–æ³ÒvÖVÖ&W'6†—s·Ğ¢FB‡¶–C¢wf–Ws¦–çFW&æWBrÇ&VçC¦w&÷Wæ–BÆ¶–æC¢wW7G&VÒrÆÆ&VÃ¢~K©.ˆN{ÙrÆÆ–æ³¢w&÷WFRrÆVFvT†–FFVã§G'VRÀ¢7FFS¢w&÷WFUöW7F–ÖFRrÆ–æfó§·vå÷6÷W&6W3§vâæÖ†ãÓæâæ–B’Æ–çFW&æWEöÆ–æ·3§vâæfÆDÖ†ãÓæ'"†âæ–æfòæ–çFW&æWEöÆ–æ·2’—ÒÀ¢Wf–FVæ6S¢~YBtâhê^XZ^y¨NKˆ®k‹{Ù{¹ÎûÉ¾‹ùî˜	®x«nhKº^YNhê^Xú>j8kX¾{¹>iéÎK‹®XxbwÒ“°¢Ğ¢Ğ¢òòföÆBÖævVÖVçBÖöæÇ’–çFW&f6R–çFòF†R†÷7B6&Bâ¶VW‡—6–6À¢òò÷'G2Â'&–FvW2Â6†&VBFG&W76W2æB–çFW&f6W2F†B6''’w&‚Æ–æ·2à¢6öç7B†÷7CÖÖævWB‚w&÷WFW"r’ÆÖævVÖVçCÖÖævWB‚wfS¦–c¢r¶†÷7Còæ–æfòæÖævVÖVçEöFWf–6R“°¢–b†ÖævVÖVçCòæ¶–æCÓÓÒv†÷7Eö–çFW&f6RrbfÖævVÖVçBç&VçCÓÓÖ†÷7Bæ–Bbf'"†ÖævVÖVçBæ–æfòæFG&W76W2’æÆVæwFƒÓÓÓb`¢'"†ÖævVÖVçBæ–æfòæÖVÖ&W'2’æÆVæwF‚bb&V6÷&G2††÷7Bæ–æfòæGF6†ÖVçEöVFvW2’ç6öÖR†SÓæRæg&öÓÓÓÖÖævVÖVçBæ–GÇÆRçFóÓÓÖÖævVÖVçBæ–B’—°¢6'&–W'2æFB†ÖævVÖVçBæ–B“°¢Ğ¢òòÇ’ÖçVÂÆ6VÖVçBgFW"F†RWFöÖF–2Æ–÷WB&VÆF–öç6†—2à¢f÷"†6öç7BâöbæöFW2––b‚†âæ¶–æCÓÓÒv6Æ–VçBwÇÆâæ¶–æCÓÓÒwv–f’wÇÆâæ¶–æCÓÓÒw7v—F6‚r’bfâæ–æfòæÖçVÅ÷&VçB—°¢6öç7BF&vWCÖÖævWB†âæ–æfòæÖçVÅ÷&VçB“°¢–b‚GF6†ÖVçEF&vWB‡F&vWBÆâ’–6öçF–çVS°¢6öç7B6VVãÖæWr6WB…¶âæ–EÒ“°¢ÆWB÷væW#×F&vWC°¢v†–ÆR†÷væW"bb6VVâæ†2†÷væW"æ–B’bb†÷væW"ç7FFRÓÒwVæf–Æ&ÆRwÇÆ÷væW"æ¶–æCÓÓÒw7v—F6‚r’—·6VVâæFB†÷væW"æ–B“¶÷væW#ÖÖævWB†÷væW"ç&VçB“·Ğ¢–b†÷væW"–6öçF–çVS°¢–b†âæ¶–æCÓÓÒv6Æ–VçBrbfâæÆ–æ³ÓÓÒwv—&VÆW72r–âæ–æfòæö'6W'fVE÷v—&VÆW75öÆ–æ³×G'VS°¢âç&VçC×F&vWBæ–C¶âæÆ–æ³Òv–æfW&Væ6Rs¶âæ–æfòæÖçVÅ÷&VçEöÆ&VÃ×F&vWBæÆ&VÃ°¢f÷"†6öç7B–Böb6VVâ—¶6öç7Bæ6W7F÷#ÖÖævWB†–B“¶–b†æ6W7F÷"bfæ6W7F÷"æ–BÓÖâæ–B–æ6W7F÷"æ–æfòæÖçVÅöGF6†ÖVçEöw&÷W×G'VS·Ğ¢Ğ¢òòöæÇ’&VÖ÷fRV×G’&VGVæFçB6'&–W'2âæWfW"&VÖ÷fRF†R&÷WFW"÷"FW66VæFçG2à¢f÷"†ÆWB“Ó¶“Ãƒ¶’²²—°¢6öç7BG&÷ÖæWr6WB†æöFW2æf–ÇFW"†ãÓæâæ–BÓÒw&÷WFW"rbf6'&–W'2æ†2†âæ–B’bb6†–ÆG&Vâ†âæ–B’æÆVæwF‚’æÖ†ãÓæâæ–B’“°¢–b‚G&÷ç6—¦R–'&V³¶æöFW3ÖæöFW2æf–ÇFW"†ãÓâG&÷æ†2†âæ–B’“°¢Ğ¢&WGW&âæöFW3°§Ğ¦gVæ7F–öâ6Æ–VçD6&DFG&W72†æöFR—°¢–b†æöFRæ¶–æBÓÒv6Æ–VçBr—&WGW&ârs°¢6öç7BFG&W76W3Ö'"†æöFRæ–æfòæFG&W76W2’æÖ‡FW‡B’æf–ÇFW"„&ööÆVâ“°¢–b†FG&W76W2æ–æ6ÇVFW2†æöFRæÆ&VÂ’—&WGW&ârs°¢&WGW&âFG&W76W2æf–æB†FG&W73ÓâõåÆB²ƒó¥ÂåÆB²—³7ÒBòçFW7B†FG&W72’¢ÇÆFG&W76W2æf–æB†FG&W73ÓæFG&W72æ–æ6ÇVFW2‚s¢r’bbõæfSƒ¢ö’çFW7B†FG&W72’—ÇÆFG&W76W5³×ÇÂrs°§Ğ¦6öç7B6&Ev–GFƒÓ"Æ6&D†V–v‡CÓc‚Æ6&EF÷Ó#c°¦gVæ7F–öâÆ–÷WDæöFW2†–çWBÇVW'’Æ†–FT6Æ–VçG2Æ÷&FW"Æf–Æ&ÆUv–GFƒÓ#Ç6†÷uf—'GVÃÖfÇ6RÆÆöv–6Åf–Ws×G'VRÆgVÆÇ67&VVãÖfÇ6R—°¢6öç7BæöFW3×&ö¦V7DæöFW2†–çWBÆÆöv–6Åf–Wr’ÆÖÖæWrÖ†æöFW2æÖ†ãÓå¶âæ–BÆåÒ’’Æ¶VWÖæWr6WB…²w&÷WFW"uÒ“°¢6öç7BGF6†VE÷'G3ÖæWr6WB†æöFW2æfÆDÖ†ãÓç&V6÷&G2†âæ–æfòæÆö6ÅöGF6†ÖVçG2’æÖ†Óæç7v—F6…÷÷'B’’“°¢6öç7B×VW'’çG&–Ò‚’çFôÆ÷vW$66R‚’Ç7W&W76VCÖæWr6WB‚’ÇVæÆö6FVCÖæWr6WB‚’Æ–FÆU÷'G3ÖæWr6WB‚“°¢f÷"†6öç7BâöbæöFW2—°¢–b†âæ¶–æCÓÓÒw7v—F6‚rbfâç7FFSÓÓÒwVæf–Æ&ÆRrbbâæ–æfòæÖçVÅöGF6†ÖVçEöw&÷Wbbâæ–æfòæ†—7F÷&–5ö'&æ6‚—VæÆö6FVBæFB†âæ–B“°¢–b†âæ¶–æCÓÓÒw7v—F6…÷÷'BrbbGF6†VE÷'G2æ†2†âæ–B’bbæöFW2ç6öÖR†3Óæ2ç&VçCÓÓÖâæ–B’––FÆU÷'G2æFB†âæ–B“°¢–b‚Æöv–6Åf–Wrbfâæ¶–æCÓÓÒw7v—F6…÷fÆâr—7W&W76VBæFB†âæ–B“°¢–b†âæ¶–æCÓÓÒvw&÷Wrbfâç&VçCÓÓÒw&÷WFW"rbbâæ–æfòæÖVF—VÕöw&÷Wbbâæ–æfòæÆV6Uöw&÷Wbbâæ–æfòçvV%÷6æ6†÷Bbbâæ–æfòæÖçVÅöGF6†ÖVçEöw&÷Wbbâæ–æfòæ†—7F÷&–5ö'&æ6‚—VæÆö6FVBæFB†âæ–B“°¢–b‚6†÷uf—'GVÂbbbb†âæ¶–æCÓÓÒwf—'GVÂrbbâæ–æfòçfU÷F‡ÇÂÆöv–6Åf–Wrbe²wGVææVÂrÂvFö6¶W%öæWGv÷&²rÂv6öçF–æW"uÒæ–æ6ÇVFW2†âæ¶–æB’’—7W&W76VBæFB†âæ–B“°¢Ğ¢f÷"†ÆWB“Ó¶“Ã3#¶’²²–f÷"†6öç7BâöbæöFW2—¶–b‡7W&W76VBæ†2†âç&VçB’—7W&W76VBæFB†âæ–B“¶–b‡VæÆö6FVBæ†2†âç&VçB’—VæÆö6FVBæFB†âæ–B“·Ğ¢f÷"†6öç7BâöbæöFW2—°¢–b‡7W&W76VBæ†2†âæ–B—ÇÇVæÆö6FVBæ†2†âæ–B—ÇÂbf–FÆU÷'G2æ†2†âæ–B—ÇÆ†–FT6Æ–VçG2bfâæ¶–æCÓÓÒv6Æ–VçBrbfâæ–æfòæÖçVÅö–6öâÓÒw7v—F6‚r–6öçF–çVS°¢–b‚ÇÅ¶âæÆ&VÂÆâæ–BÆâæ–æfòæÖ2Æâæ–æfòçfUöæWBÆâæ–æfòçfUö'&–FvRÂââç&V6÷&G2†âæ–æfòçfUöÖ–æw2’æÖ†ÓÓæÒæÆ&VÂ’Æâæ–æfòæÖçVÅö6ÖW&ò~iNX8şZKB6ÖW&s¢rrÆFWf–6T–6öç5¶âæ–æfòæÖçVÅö–6öåÒÆâæ–æfòç&VFW%öFG&W72Æâæ–æfòæÖævVÖVçEöFWf–6RÂââæ'"†âæ–æfòæFG&W76W2•Òæ¦ö–â‚rr’çFôÆ÷vW$66R‚’æ–æ6ÇVFW2‡’—°¢ÆWBÖã¶6öç7B6VVãÖæWr6WB‚“·v†–ÆR‡bb6VVâæ†2‡æ–B’—¶¶VWæFB‡æ–B“·6VVâæFB‡æ–B“·ÖÖævWB‡ç&VçB“·Ğ¢Ğ¢Ğ¢6öç7B–çFW&æWCÖÖævWB‚wf–Ws¦–çFW&æWBr“°¢–b†–çFW&æWB—°¢6öç7B6÷W&6W3Ö'"†–çFW&æWBæ–æfòçvå÷6÷W&6W2“°¢–b‡bf¶VWæ†2†–çFW&æWBæ–B’–f÷"†6öç7B–Böb6÷W&6W2–¶VWæFB†–B“°¢–b‡6÷W&6W2ç6öÖR†–CÓæ¶VWæ†2†–B’’–¶VWæFB†–çFW&æWBæ–B“°¢Ğ¢ÆWBf—6–&ÆSÖæöFW2æf–ÇFW"†ãÓæ¶VWæ†2†âæ–B’“°¢f÷"†ÆWB“Ó¶“Ãƒ¶’²²—°¢6öç7B&VçG3ÖæWr6WB‡f—6–&ÆRæÖ†ãÓæâç&VçB’“°¢6öç7BæW‡C×f—6–&ÆRæf–ÇFW"†ãÓæâæ¶–æBÓÒvw&÷WwÇÇ&VçG2æ†2†âæ–B’“°¢–b†æW‡BæÆVæwFƒÓÓ×f—6–&ÆRæÆVæwF‚–'&V³·f—6–&ÆSÖæW‡C°¢Ğ¢6öç7B6†–ÆG&VãÖæWrÖ‚“°¢f÷"†6öç7Bâöbf—6–&ÆR––b†âç&VçB—¶6öç7BÖ6†–ÆG&VâævWB†âç&VçB—ÇÅµÓ¶çW6‚†â“¶6†–ÆG&Vâç6WB†âç&VçBÆ“·Ğ¢6öç7B&æ³Ò†âÇfR“Óæâæ¶–æCÓÓÒwfÕ÷&÷WFW"rbgfSòÓ#¦âæ¶–æCÓÓÒwfÒrbgfSòÓ ¢âæ–æfòç&öÆSÓÓÒv66W72wÇÇfRbf'"†âæÆöv–6Â’æ–æ6ÇVFW2‚vÆâr“ó ¢âæ–æfòç&öÆSÓÓÒwWÆ–æ²wÇÆâæ¶–æCÓÓÒwvåöw&÷Wsó¦âæ¶–æCÓÓÒvFö6¶W%÷6W'f–6Rsó#¦âæ¶–æCÓÓÒwGVææVÂsó3£C°¢f÷"†6öç7B¶–BÇ6–&Æ–æw5Ööb6†–ÆG&Vâ—°¢6öç7B¶–æCÖÖævWB†–B“òæ¶–æBÇfSÕ²v‡—W'f—6÷"rÂwfÕ÷&÷WFW"uÒæ–æ6ÇVFW2†¶–æB“°¢6–&Æ–æw2ç6÷'B‚‡‚Ç’“Óâ†¶–æCÓÓÒwvåöw&÷WsôçVÖ&W"‡‚æ¶–æCÓÓÒwW7G&VÒr’ÔçVÖ&W"‡’æ¶–æCÓÓÒwW7G&VÒr“ ¢–CÓÓÒw&÷WFW"wÇÇfS÷&æ²‡‚ÇfR’×&æ²‡’ÇfR“£—ÇÂ†÷&FW"ævWB‡‚æ–B—ÇÃ’Ò†÷&FW"ævWB‡’æ–B—ÇÃ’“°¢Ğ¢6öç7B—F6ƒÖ6&Ev–GF‚³‚ÆwWGFW#Ó"ÆÆWfVÅ7FWÖ6&D†V–v‡B³"Ç&÷tvÓ"ÇvV–v‡G3ÖæWrÖ‚“°¢gVæ7F–öâ6÷VçB†âÇ6VVãÖæWr6WB‚’—°¢–b‡6VVâæ†2†âæ–B’—&WGW&â°¢6VVâæFB†âæ–B“°¢6öç7BvV–v‡CÓ²†6†–ÆG&VâævWB†âæ–B—ÇÅµÒ’ç&VGV6R‚‡7VÒÆ6†–ÆB“Óç7VÒ¶6÷VçB†6†–ÆBÇ6VVâ’Ã“°¢vV–v‡G2ç6WB†âæ–BÇvV–v‡B“°¢&WGW&âvV–v‡C°¢Ğ¢6öç7B&ö÷CÖÖævWB‚w&÷WFW"r“°¢6÷VçB‡&ö÷B“°¢gVæ7F–öâÖV7W&R†âÆ'VFvWBÆÆÆ÷tW‡æC×G'VR—°¢6öç7B6÷W&6SÖ6†–ÆG&VâævWB†âæ–B—ÇÅµÓ°¢–b‚6÷W&6RæÆVæwF‚—&WGW&â¶âÇ&÷w3¥µÒÇv–GFƒ§—F6‚Æ†V–v‡C¦6&D†V–v‡GÓ°¢6öç7BÆ–Ö—CÔÖF‚æÖ‚‡—F6‚Æ'VFvWBÒ‡6÷W&6RæÆVæwFƒãöwWGFW#£’“°¢6öç7B&&U&÷WFW#ÖÆöv–6Åf–WrbfãÓÓ×&ö÷Bbfâæ¶–æCÓÓÒw&÷WFW"rb`¢6÷W&6Rç6öÖR†6†–ÆCÓæ6†–ÆBæ–æfòç&öÆSÓÓÒwWÆ–æ²wÇÆ6†–ÆBæ¶–æCÓÓÒvFö6¶W%÷6W'f–6RwÇÆ6†–ÆBæ¶–æCÓÓÒwGVææVÂr“°¢6öç7Bv–FTÆãÖÆöv–6Åf–Wrbb†âæ¶–æCÓÓÒwfÕ÷&÷WFW"wÇÆ&&U&÷WFW"’bg6÷W&6RæÆVæwFƒã¢÷6÷W&6Ræf–æB†6†–ÆCÓæ6†–ÆBæ–æfòç&öÆRÓÒwWÆ–æ²rbf'"†6†–ÆBæÆöv–6Â’æ–æ6ÇVFW2‚vÆâr’bf6†–ÆG&Vâæ†2†6†–ÆBæ–B’“¦çVÆÃ°¢òòF†RwVW7B6†&W2F†R†÷7Bw2G&VRÂ'WBvWG2F†RgVÆÂ6çf2v–GF€¢òò&VÆ÷rF†R÷F†W"†÷7B'&æ6†W2–âgVÆÇ67&VVâà¢6öç7BgVÆÅ&÷twVW7CÖgVÆÇ67&VVâbfÆöv–6Åf–Wrbfâæ¶–æCÓÓÒv‡—W'f—6÷"rbg6÷W&6RæÆVæwFƒã¢÷6÷W&6Ræf–æB†6†–ÆCÓæ6†–ÆBæ¶–æCÓÓÒwfÕ÷&÷WFW"r“¦çVÆÃ°¢6öç7B6W&FVC×v–FTÆçÇÆgVÆÅ&÷twVW7C°¢6öç7BVW'3×6W&FVC÷6÷W&6Ræf–ÇFW"†6†–ÆCÓæ6†–ÆBÓ×6W&FVB“§6÷W&6S°¢6öç7B†V–v‡C×&÷w3Óç&÷w2ç&VGV6R‚‡7VÒÇ&÷r“Óç7VÒ·&÷ræ†V–v‡BÃ’´ÖF‚æÖ‚ƒÇ&÷w2æÆVæwF‚Ó’§&÷tv°¢gVæ7F–öâ6²†—FV×2Çv–GF‚—°¢6öç7BÆ&vW7CÔÖF‚æÖ‚‚ââæ—FV×2æÖ†6†–ÆCÓçvV–v‡G2ævWB†6†–ÆBæ–B’’“°¢6öç7B6†&SÖÆöv–6Åf–Wrbb†&&U&÷WFW'ÇÅ²wfÕ÷&÷WFW"rÂv‡—W'f—6÷"uÒæ–æ6ÇVFW2†âæ¶–æB’’bgv–GFƒãÖ—FV×2æÆVæwF‚§—F6ƒ°¢ÆWB'VFvWG3°¢–b‡6†&R—°¢6öç7B6Æ÷G3ÔÖF‚æfÆö÷"‡v–GF‚÷—F6‚’Ö—FV×2æÆVæwFƒ°¢6öç7BFVÖæCÖ—FV×2æÖ†6†–ÆCÓäÖF‚ç7'B‡vV–v‡G2ævWB†6†–ÆBæ–B’’Ó“°¢6öç7BF÷FÃÖFVÖæBç&VGV6R‚‡7VÒÇfÇVR“Óç7VÒ·fÇVRÃ“°¢6öç7BV÷FÖFVÖæBæÖ‚‡fÇVRÆ’“Óâ‡¶’ÆW†7C§F÷FÃ÷6Æ÷G2§fÇVR÷F÷FÃ£Ò’“°¢'VFvWG3×V÷FæÖ‡Óã´ÖF‚æfÆö÷"‡æW†7B’“°¢6öç7B&VÖ–æFW#×6Æ÷G2¶—FV×2æÆVæwF‚Ö'VFvWG2ç&VGV6R‚‡7VÒÇfÇVR“Óç7VÒ·fÇVRÃ“°¢–b‡F÷FÂ–f÷"†6öç7BöbV÷Fç6÷'B‚†Æ"“Óâ†"æW†7BS’Ò†æW†7BS’’ç6Æ–6RƒÇ&VÖ–æFW"’–'VFvWG5·æ•Ò²³°¢Ğ¢6öç7B&÷†W3Ö—FV×2æÖ‚†—FVÒÆ’“Óç°¢6öç7B7VvvW7FVCÖ'VFvWG3ö'VFvWG5¶•Ò§—F6ƒ¤ÖF‚ç&÷VæB‡v–GF‚¤ÖF‚ç7'B‡vV–v‡G2ævWB†—FVÒæ–B’öÆ&vW7B’÷—F6‚’§—F6ƒ°¢6öç7B7v—F6„'&æ6ƒÖ—FVÒæ¶–æCÓÓÒw7v—F6‚wÇÆ—FVÒæ–æfòæÖçVÅö–6öãÓÓÒw7v—F6‚s°¢6öç7BFW&Ö–æÇ3×7v—F6„'&æ6ƒò†6†–ÆG&VâævWB†—FVÒæ–B—ÇÅµÒ’æf–ÇFW"†¶–CÓâ6†–ÆG&Vâæ†2†¶–Bæ–B’’æÆVæwFƒ£°¢6öç7BÆVev–GFƒ×FW&Ö–æÇ3ã÷FW&Ö–æÇ2§—F6‚¶wWGFW#£°¢&WGW&âÖV7W&R†—FVÒÄÖF‚æÖ–â‡v–GF‚ÄÖF‚æÖ‚‡—F6‚Ç7VvvW7FVBÆÆVev–GF‚’’ÆÆÆ÷tW‡æB“°¢Ò“°¢6öç7BÆö6Ä'&æ6ƒÖâæ¶–æCÓÓÒw7v—F6‚wÇÆâæ¶–æCÓÓÒwv–f’wÇÆâæ–æfòæÖçVÅö–6öãÓÓÒw7v—F6‚wÇÆâæ–æfòç&öÆSÓÓÒv66W72s°¢6öç7B×W7Ew&Ö&÷†W2ç&VGV6R‚‡7VÒÆ&÷‚“Óç7VÒ¶&÷‚çv–GF‚Ã“çv–GFƒ°¢–b†Æö6Ä'&æ6‚bf×W7Ew&–&÷†W2ç6÷'B‚†Æ"“ÓäçVÖ&W"†ç&÷w2æÆVæwFƒã’ÔçVÖ&W"†"ç&÷w2æÆVæwFƒã’“°¢6öç7B&÷w3ÕµÓ°¢f÷"†6öç7B6†–ÆBöb&÷†W2—°¢ÆWB&÷s°¢–b†6†–ÆBæâæ–BÓÒwf–Ws¦–çFW&æWBr—°¢&÷s×&÷w2æf–æB‡&÷sÓç&÷rçv–GF‚¶6†–ÆBçv–GFƒÃ×v–GF‚bg&÷ræ†V–v‡CãÖ6†–ÆBæ†V–v‡B“°¢6öç7BÆ7C×&÷w5·&÷w2æÆVæwF‚ÓÓ°¢–b‚&÷rbfÆ7BbfÆ7Bçv–GF‚¶6†–ÆBçv–GFƒÃ×v–GF‚—&÷sÖÆ7C°¢Ğ¢–b‚&÷r—·&÷s×¶¶–G3¥µÒÇv–GFƒ£Æ†V–v‡C£Ó·&÷w2çW6‚‡&÷r“·Ğ¢&÷ræ¶–G2çW6‚†6†–ÆB“°¢&÷rçv–GF‚³Ö6†–ÆBçv–GFƒ°¢&÷ræ†V–v‡CÔÖF‚æÖ‚‡&÷ræ†V–v‡BÆ6†–ÆBæ†V–v‡B“°¢Ğ¢òò'&æ6‚6â–æ—F–ÆÇ’&V6V—fRæ'&÷rvV–v‡BÖ&6VB'VFvWBWfVà¢òòv†VâæV–v†&÷W&–ær'&æ6†W2ÆVfR&ööÒVçW6VBöâ—G2&÷rà¢–b†ÆÆ÷tW‡æB–f÷"†6öç7B&÷röb&÷w2—°¢f÷"†6öç7B¶’Æ6†–ÆEÖöb&÷ræ¶–G2æVçG&–W2‚’—°¢6öç7B7&S×v–GF‚×&÷rçv–GFƒ°¢–b‡7&SÆwWGFW'ÇÂ6†–ÆBçw&ÇÀ¢†6†–ÆBæâæ¶–æBÓÒw7v—F6‚rbf6†–ÆBæâæ–æfòæÖçVÅö–6öâÓÒw7v—F6‚r’–6öçF–çVS°¢6öç7BW‡æFVCÖÖV7W&R†6†–ÆBæâÆ6†–ÆBçv–GF‚·7&RÆfÇ6R“°¢–b†W‡æFVBçv–GFƒæ6†–ÆBçv–GF‚·7&WÇÆW‡æFVBæ†V–v‡CãÖ6†–ÆBæ†V–v‡B–6öçF–çVS°¢&÷ræ¶–G5¶•ÓÖW‡æFVC°¢&÷rçv–GF‚³ÖW‡æFVBçv–GF‚Ö6†–ÆBçv–GFƒ°¢&÷ræ†V–v‡CÔÖF‚æÖ‚‚ââç&÷ræ¶–G2æÖ†¶–CÓæ¶–Bæ†V–v‡B’“°¢Ğ¢Ğ¢&WGW&â&÷w3°¢Ğ¢ÆWB&÷w3×6²†&&U&÷WFW#÷6÷W&6S§VW'2ÆÆ–Ö—B“°¢–b‡v–FTÆâ—°¢6öç7B'&æ6ƒÖÖV7W&R‡v–FTÆâÆÆ–Ö—BÆÆÆ÷tW‡æB“°¢–b‚&&U&÷WFW"—&÷w2çW6‚‡¶¶–G3¥¶'&æ6…ÒÇv–GFƒ¦'&æ6‚çv–GF‚Æ†V–v‡C¦'&æ6‚æ†V–v‡GÒ“°¢òò&VfW"6†÷'FW"6–FRÖ'’×6–FRf–Wrv†VâF†W&R—2&ööÒf÷"v–FRÄà¢òòæBF†R÷F†W"'&æ6†W2f—BæW‡BFò—B–â6–ævÆR&÷rà¢6öç7BÖ–æ–×VÔÆã×—F6‚¢‡vV–v‡G2ævWB‡v–FTÆâæ–B“ãÓsóS£2“°¢6öç7BÖ„ÆãÔÖF‚æÖ–â†Æ–Ö—B×VW'2æÆVæwF‚§—F6‚Æ'&æ6‚çv–GF‚“°¢f÷"†ÆWBv–GFƒÖÖ„Æã·v–GFƒãÖÖ–æ–×VÔÆã·v–GF‚Ó×—F6‚—°¢6öç7BÆãÖÖV7W&R‡v–FTÆâÇv–GF‚ÆÆÆ÷tW‡æB“°¢–b†gVÆÇ67&VVâbfâæ¶–æCÓÓÒwfÕ÷&÷WFW"rbfÆâçv–GFƒÆ'&æ6‚çv–GF‚¢ãsR–6öçF–çVS°¢6öç7B÷F†W#×6²‡VW'2ÆÆ–Ö—BÖÆâçv–GF‚“°¢–b†÷F†W"æÆVæwF‚ÓÓÇÆÆâçv–GF‚¶÷F†W%³Òçv–GFƒæÆ–Ö—B–6öçF–çVS°¢6öç7B&÷s×¶¶–G3¥¶ÆâÂââæ÷F†W%³Òæ¶–G5ÒÇv–GFƒ¦Æâçv–GF‚¶÷F†W%³Òçv–GF‚Æ†V–v‡C¤ÖF‚æÖ‚†Æâæ†V–v‡BÆ÷F†W%³Òæ†V–v‡B—Ó°¢–b‡&÷ræ†V–v‡CÆ†V–v‡B‡&÷w2—ÇÂ‡&÷ræ†V–v‡CÓÓÖ†V–v‡B‡&÷w2’bb‡&÷w2æÆVæwFƒãÇÇ&÷rçv–GFƒç&÷w5³Òçv–GF‚’’—&÷w3Õ·&÷uÓ°¢Ğ¢Ğ¢–b†gVÆÅ&÷twVW7B—°¢6öç7B'&æ6ƒÖÖV7W&R†gVÆÅ&÷twVW7BÆÆ–Ö—BÆÆÆ÷tW‡æB“°¢&÷w2çW6‚‡¶¶–G3¥¶'&æ6…ÒÇv–GFƒ¦'&æ6‚çv–GF‚Æ†V–v‡C¦'&æ6‚æ†V–v‡GÒ“°¢Ğ¢6öç7Bw&×&÷w2æÆVæwFƒã°¢&WGW&â¶âÇ&÷w2Çw&Çv–GFƒ¤ÖF‚æÖ‚‚ââç&÷w2æÖ‡&÷sÓç&÷rçv–GF‚’’²‡w&öwWGFW#£’À¢†V–v‡C¦ÆWfVÅ7FW¶†V–v‡B‡&÷w2—Ó°¢Ğ¢6öç7BG&VSÖÖV7W&R‡&ö÷BÄÖF‚æÖ‚‡—F6‚¶wWGFW"Æf–Æ&ÆUv–GF‚ÓC’’Ç÷6—F–öæVCÖæWrÖ‚“°¢gVæ7F–öâÆ6R†&÷‚ÆÆVgBÇF÷Ç&VçB—°¢6öç7Bã×²ââæ&÷‚æâÇƒ¦ÆVgB¶&÷‚çv–GF‚ó"Ç“§F÷¶6&EF÷Ç¦öæS¢vÖ–âwÓ°¢–b‡&VçBbg&VçBçw&—¶6öç7B'W3×&VçBæÆVgB³bÆ¦ö–ãÖâç’Ö6&EF÷Ó“¶âæVFvSÒtÒr·&VçBç‚²rr²‡&VçBç’¶6&D†V–v‡BÖ6&EF÷’²rÂr¶'W2²rr²‡&VçBç’¶6&D†V–v‡BÖ6&EF÷’²rÂr¶'W2²rr¶¦ö–â²rÂr¶âç‚²rr¶¦ö–â²rÂr¶âç‚²rr²†âç’Ö6&EF÷“·Ğ¢÷6—F–öæVBç6WB†âæ–BÆâ“°¢ÆWB&÷uF÷×F÷¶ÆWfVÅ7FW°¢6öç7B–ç6WCÖ&÷‚çw&öwWGFW#£°¢f÷"†6öç7B&÷röb&÷‚ç&÷w2—°¢ÆWB6†–ÆDÆVgCÖÆVgB¶–ç6WB²†&÷‚çv–GF‚Ö–ç6WB×&÷rçv–GF‚’ó#°¢f÷"†6öç7B6†–ÆBöb&÷ræ¶–G2—°¢Æ6R†6†–ÆBÆ6†–ÆDÆVgBÇ&÷uF÷Ç²ââæâÆÆVgBÇw&¦&÷‚çw&Ò“°¢6†–ÆDÆVgB³Ö6†–ÆBçv–GFƒ°¢Ğ¢&÷uF÷³×&÷ræ†V–v‡B·&÷tv°¢Ğ¢Ğ¢Æ6R‡G&VRÃ#Ã3b“°¢6öç7BW‡G&VFvW3ÕµÓ¶–b‚Æöv–6Åf–Wr–f÷"†6öç7B7röbæöFW2æf–ÇFW"†ãÓæâæ¶–æCÓÓÒw7v—F6‚r’–f÷"†6öç7Böb&V6÷&G2‡7ræ–æfòæÆö6ÅöGF6†ÖVçG2’––b‡÷6—F–öæVBæ†2†æÆö6Åö–çFW&f6R’bg÷6—F–öæVBæ†2†ç7v—F6…÷÷'B’–W‡G&VFvW2çW6‚‡¶g&öÓ¦æÆö6Åö–çFW&f6RÇFó¦ç7v—F6…÷÷'BÆÆ&VÃ¢~XªhzºşXú>Kˆ¾k‹‚r²†'"†çfÆç2’æÆVæwFƒòr+rdÄâr¶'"†çfÆç2’æ¦ö–â‚ròr“¢rr—Ò“°¢f÷"†6öç7BRöb&V6÷&G2†ÖævWB‚w&÷WFW"r“òæ–æfòæGF6†ÖVçEöVFvW2’––b‡÷6—F–öæVBæ†2†Ræg&öÒ’bg÷6—F–öæVBæ†2†RçFò’bfÖævWB†RçFò“òç&VçBÓÖRæg&öÒbb†Æöv–6Åf–Wrbb†ÖævWB†RçFò“òæ–æfòçfU÷F‡ÇÆÖævWB†RçFò“òæ¶–æCÓÓÒwfÕöæ–2r’’bb†ÖævWB†RçFò“òæ¶–æCÓÓÒwfÕöæ–2rbfÖævWB†ÖævWB†RçFò“òç&VçB“òç&VçCÓÓÖRæg&öÒ’–W‡G&VFvW2çW6‚†R“°¢–b‡÷6—F–öæVBæ†2‚wf–Ws¦–çFW&æWBr’–f÷"†6öç7Bg&öÒöb'"†–çFW&æWBæ–æfòçvå÷6÷W&6W2’—°¢–b‡÷6—F–öæVBæ†2†g&öÒ’–W‡G&VFvW2çW6‚‡¶g&öÒÇFó¢wf–Ws¦–çFW&æWBrÆÆ&VÃ§÷6—F–öæVBævWB†g&öÒ’æÆ&VÂ²r+rKˆ®k‹{Ù{¹ÂwÒ“°¢Ğ¢&WGW&â¶W‡G&VFvW2ÆæöFW3¥²ââç÷6—F–öæVBçfÇVW2‚•ÒÇv–GFƒ¤ÖF‚æÖ‚ƒ3#ÇG&VRçv–GF‚³C’Æ†V–v‡C¤ÖF‚æÖ‚ƒ#CÇG&VRæ†V–v‡B³SB’ÆÖ§÷6—F–öæVBÇ¦öæW3¥··ƒ£‚Ç“£‚Çv–GFƒ§G&VRçv–GF‚³#BÆ†V–v‡C§G&VRæ†V–v‡B³3‚ÆÆ&VÃ¦Æöv–6Åf–Wsò~˜¾‹éhê^XZR+rhÈyÉşZéî˜x~™¸nX[>{;¾[^[Ès¢~xšynhê^Xú>KˆîzºşXú>Kˆ¾k‹‚+rhÈŠøhÚî[^[ÈwÕÒÆ†–FFVåf—'GVÃ§7W&W76VBç6—¦RÆ†–FFVåVæÆö6FVC§VæÆö6FVBç6—¦RÆ†–FFVä–FÆU÷'G3¦–FÆU÷'G2ç6—¦WÓ°§Ğ¢òòf—BF†R'&ævVÖVçBFòF†Rf–Ww÷'BBæF—fR6&B6—¦RâW6R67&öÆÆ–æp¢òò–bF†Rf–Ww÷'B—2Föò6ÖÆÂFòF—7Æ’F†R&W7VÇF–ærÆ–÷WBà¦gVæ7F–öâFF—fTÆ–÷WB†æöFW2ÇVW'’Æ†–FT6Æ–VçG2Æ÷&FW"Çv–GF‚Æ†V–v‡BÇ6†÷uf—'GVÂÆÆöv–6Åf–WrÆgVÆÇ67&VVãÖfÇ6R—°¢6öç7BsÔÖF‚æÖ‚ƒÇv–GF‚Ó#"’ÆƒÔÖF‚æÖ‚ƒƒÆ†V–v‡BÓ‚“°¢ÆWB&W7C°¢f÷"†6öç7Bf7F÷"öb³ãCRÃã2ÃãRÃÂã“"ÂãƒBÂãsbÂãc…Ò—°¢6öç7B'VFvWCÔÖF‚æÖ‚ƒ#"Çr¦f7F÷"“°¢6öç7BÆ–÷WCÖÆ–÷WDæöFW2†æöFW2ÇVW'’Æ†–FT6Æ–VçG2Æ÷&FW"Æ'VFvWBÇ6†÷uf—'GVÂÆÆöv–6Åf–WrÆgVÆÇ67&VVâ“°¢6öç7B÷fW&fÆ÷sÔÖF‚æÖ‚ƒÆÆ–÷WBçv–GF‚×r“°¢6öç7BVçW6VCÔÖF‚æÖ‚ƒÇrÖÆ–÷WBçv–GF‚“°¢6öç7B66÷&SÒ†÷fW&fÆ÷só¶÷fW&fÆ÷r£C£’¶Æ–÷WBæ†V–v‡B´ÖF‚æÖ‚ƒÆÆ–÷WBæ†V–v‡BÖ‚’¢ã3R·VçW6VB¢ãS°¢–b‚&W7GÇÇ66÷&SÆ&W7Bç66÷&R–&W7C×¶Æ–÷WBÇ¦ööÓ£Æ'VFvWBÇ66÷&WÓ°¢Ğ¢&WGW&â&W7C°§Ğ¦gVæ7F–öâ&Wf–WtÆ–÷WB†æöFW2ÇVW'’Æ†–FT6Æ–VçG2Æ÷&FW"Çv–GF‚Æ†V–v‡BÇ6†÷uf—'GVÂÆÆöv–6Åf–WrÇ67&VVåv–GF‚Ç67&VVä†V–v‡BÆgVÆÇ67&VVãÖfÇ6R—°¢6öç7BÖ–æ–×VÕ¦ööÓÒãƒS°¢6öç7BW6&ÆSÔÖF‚æÖ‚ƒÇv–GF‚Ó#"“°¢–b†Æöv–6Åf–Wrbg67&VVåv–GFƒã“—°¢òòW6RöæRFW6·F÷6çf2f÷"&÷F‚f–Ww2âöæÇ’F†R÷WFW"66ÆR6†ævW2à¢6öç7B6†ö–6SÖFF—fTÆ–÷WB†æöFW2ÇVW'’Æ†–FT6Æ–VçG2Æ÷&FW"Ç67&VVåv–GF‚ÓcBÇ67&VVä†V–v‡BÓcÇ6†÷uf—'GVÂÇG'VRÇG'VR“°¢&WGW&âgVÆÇ67&VVãö6†ö–6S§²ââæ6†ö–6RÇ¦ööÓ¤ÖF‚æÖ–â‚ã“RÇW6&ÆRö6†ö–6RæÆ–÷WBçv–GF‚—Ó°¢Ğ¢–b†gVÆÇ67&VVâ—&WGW&âFF—fTÆ–÷WB†æöFW2ÇVW'’Æ†–FT6Æ–VçG2Æ÷&FW"Çv–GF‚Æ†V–v‡BÇ6†÷uf—'GVÂÆÆöv–6Åf–WrÇG'VR“°¢6öç7BF&vWEv–GFƒÔÖF‚æÖ‚‡v–GF‚Ç67&VVåv–GF‚ÓcB“°¢6öç7BF&vWD†V–v‡CÔÖF‚æÖ‚††V–v‡BÇ67&VVä†V–v‡BÓc“°¢6öç7Bf—CÒ‡rÆ‚“ÓæFF—fTÆ–÷WB†æöFW2ÇVW'’Æ†–FT6Æ–VçG2Æ÷&FW"ÇrÆ‚Ç6†÷uf—'GVÂÆÆöv–6Åf–Wr“°¢6öç7B&VfW&Væ6SÖf—B‡F&vWEv–GF‚ÇF&vWD†V–v‡B“°¢6öç7B6†ö–6S×&VfW&Væ6RæÆ–÷WBçv–GF‚¦Ö–æ–×VÕ¦ööÓÃ×W6&ÆP¢÷&VfW&Væ6S¦f—B‡W6&ÆRöÖ–æ–×VÕ¦ööÒ³#"ÇF&vWD†V–v‡B“°¢&WGW&â²ââæ6†ö–6RÇ¦ööÓ¤ÖF‚æÖ‚†Ö–æ–×VÕ¦ööÒÄÖF‚æÖ–â‚ã“RÇW6&ÆRö6†ö–6RæÆ–÷WBçv–GF‚’—Ó°§Ğ¦gVæ7F–öâ7fr‡FrÆGG'2Æ6†–ÆG&Vâ—°¢6öç7BãÖFö7VÖVçBæ7&VFTVÆVÖVçDå2‚v‡GG¢ò÷wwrçs2æ÷&ró#÷7frrÇFr“°¢f÷"†6öç7B¶¶W’ÇfÇVUÖöbö&¦V7BæVçG&–W2†GG'7ÇÇ·Ò’–âç6WDGG&–'WFR†¶W’Å7G&–ær‡fÇVR’“°¢f÷"†6öç7B6†–ÆBöb6†–ÆG&VçÇÅµÒ–âæVæD6†–ÆB‡G—Vöb6†–ÆCÓÓÒw7G&–ærsöFö7VÖVçBæ7&VFUFW‡DæöFR†6†–ÆB“¦6†–ÆB“°¢&WGW&âã°§Ğ¦6öç7B–6öåF‡3×·7v—F6ƒ¢tÓ"†ƒ#‡cdƒ'¢Ób&ƒ7c4ƒg¢Ó"&ƒ7c6‚Ó7¢Ó‚&ƒ7c6‚Ó7¢Ó#B&ƒ7c6‚Ó7¢Ób#ƒ#rÆFWf–6S¢tÓ6ƒ&ÃR‡cTƒUc¢ÓfƒÓ#ƒrÇ†öæS¢tÓ’&ƒGc#„ƒ—¢Ó2fƒbÓB#fƒBrÇF&ÆWC¢tÓR&ƒ#'c#„ƒW¢ÓR#fƒ"rÆÆF÷¢tÓbFƒ#ctƒg¢Ó"#Vƒ#†ÂÓ2ÓDƒW¢rÆ6ö×WFW#¢tÓ2Fƒ#gc”ƒ7¢Ób#7cbÓ’#–ƒBrÆæ3¢tÓR6ƒ#'c#dƒW¢Ó’vƒGctƒ—¢Ó’†ƒGctƒ—¢ÓƒÓ#&ƒrÇ6W'fW#¢tÓB6ƒ#Gc#dƒG¢Ó‚vƒgcdƒ‡¢Ó‚†ƒgcdƒ‡¢rÇ&–çFW#¢tÓ‚6ƒgc„ƒ‡¢ÓBƒ#Gc6‚ÓRÓ’#DƒBÓ’–ƒGcƒ—¢rÇGc¢tÓ"Vƒ#‡c#ƒ'¢Ó#–ƒ"Ób#WcBrÆ6ÖW&¢tÓR†ƒ—cDƒW¢Ó#B&ÃbÓGcFÂÓbÓBÓ’#VƒrÇW7G&VÓ¢tÓ‚#VƒvbbÓ"Ó’Ó"rrG¢rÇ&÷WFW#¢tÓ2†ƒ#gcDƒ7¢Ó‚6ƒ6ÓBƒ6ÓBƒ2Ó‚#'cFÓbÓGcBrÆ'&–FvS¢tÓ"–ƒ#‡c4ƒ'¢ÓrFƒ6ÓBƒ6ÓBƒ2Ór†ƒ6ÓBƒ6ÓBƒ2rÇ÷'C¢tÓ‚6ƒgc#4ƒ‡¢Óvƒc„ƒ¢Ó#ƒrÇfÆã¢tÓb$Ã#’—cFÂÓ2tÃ2#5c—¢Ó2–Ã2r2ÓrÓbgcBrÇv–f“¢tÓ22Ó"#bÓrW’Ó‚‚Ó"#BÓB‚Ób#VƒrÆ6Æ–VçC¢tÓ2Fƒ#gc”ƒ7¢Ób#7cbÓ’#–ƒBrÆæWGv÷&µöFWf–6S¢tÓ"–ƒ#‡c4ƒ'¢ÓrVƒ6ÓBƒ6ÓBƒ2rÆw&÷W¢tÓBFƒ—ctƒG¢Ó##ƒ—cv‚Ó—¢ÓB#ƒ—ctƒG¢Ó‚cVƒgcBÓ‚gcBrÆ–çFW&f6S¢tÓbfƒ#c#ƒg¢Óƒcƒ¢rÇGVææVÃ¢tÓ"wÓBBÓGCBBÓRwc&Ó#"Ó'c"Ó†ƒcƒ¢rÇf—'GVÃ¢tÓRFƒ#'c#4ƒW¢Ó’–ƒFÒÓBVƒFÒÓBVƒBwÓ°¦6öç7B7WÆVÖVçFÄ–6öåF‡3×°¢v–æF÷w3¢$Ó2Fƒ#gc”ƒ7¢Ób#7cbÓ’#–ƒBÓ’–ƒGc”ƒ—¢Ób—c’Ó’6ƒB"À¢Ö3¢$Ó2Fƒ#gc#ƒ7¢Ó2–ƒ#bÓ‚#–ƒbÓb#WcBÓR#&ƒ""À¢vF6ƒ¢$Ó"&ƒ‡cRÓ"#WcVƒ‡bÓRÓ’vƒGc„ƒ—¢ÓbcVÃ2""À¢g&–FvS¢$Ór6ƒ‡c#Tƒw¢Ór&ƒ‚Ówc"ÓgcR"À¢v6†W#¢$ÓB6ƒ#Gc#TƒG¢ÓB–ƒ#BÓ‚fƒBÓ#"fƒ"Ó#"†bbÓ"bb""À¢—#¢$Ó2Vƒ#gc4ƒ7¢ÓbFƒ#Ó’#cVÓrÓWcvÓrÓwcR"À¢†VFW#¢$Ób†ƒ#c”ƒg¢ÓGcFÓ"ÓGcBÓb7ÓBRÓBvBB‚Ó"ÓBÓw¢"À¢÷fVã¢$Ó2fƒ#gc#ƒ7¢ÓbƒWc$ƒg¢Ó#B&ƒ&ÒÓ"Vƒ""À¢G&÷¢$Ób7Ó’Ó’f’’‚ÓbÓ’Óg¢Ó"#BBB"À¢&ö&÷C¢$Ó#‚f""Ó#B""#BÓ#RRÓRRÓ#6ƒ"À¢fã¢$Ób7Ó’Ó’ÓÓ'C‚bÓ’g’Ó’"ÓBÓb‚Ób—’’'BÓ‚ÓbÓ2gÓ’’Ó"CbÓ‚"À¢F†W&ÖöÖWFW#¢$Ó2•cf22bc6RRÓb¢Óbc"Ó#"–ƒFÒÓBVƒ2"À¢ÇVs¢$ÓGcvÓÓwcrÓ‚ƒgcfÂÓRV‚ÓfÂÓRÓW¢Ób#'cr"À¢&VÆ“¢$Ób6ƒ#c#dƒg¢Óƒ'c$ƒ¢Ó2Fƒb"À¢Æ–v‡C¢$Ó#6ƒ&ÒÓFƒ‚Ó"#7bÓF‚‚‚cB"À¢7W'F–ã¢$Ó2Fƒ#bÓRGc#6ƒ–Ã"Ó‚Ó"ÓRÓ#rGc#6‚Ó–ÂÓ"Ó‚"ÓR"À¢ÖWFW#¢$ÓRFƒ#'c#DƒW¢Ó’vrrBÓbvÃBÓRÓ#&ƒ""À¢&GFW'“¢$ÓR†ƒ#7cdƒW¢Ó#‚6ƒ'cf‚Ó"ÓrÂÓRvƒVÂÓ"R"À¢6Vç6÷#¢$Ó#Bf‚‚Ób‚‚bÓbfƒÓB†Ã26Ó#Ó2Ó22ÓB#FÃ2Ó6Ó#2Ó2Ó2"À¢Fö÷#¢$ÓR#†ƒ#"Ó’#…cFƒGc#BÓ‚fƒ""À¢Æö6³¢$Ó‚FƒgcDƒ‡¢ÓEc–RRcRÓb—cB"À¢&VÆÃ¢$Ób#6ƒ#ÂÓ2ÓGbÓvrrÓBcw¢Ó2#g2Bb"À¢7V¶W#¢$Ór6ƒ‡c#dƒw¢Ó‚–""ÓB""BÓ##RRÓRR"À¢vÖS¢$Ó‚ƒfÃRbÓBFÂÓRÓV‚Ó†ÂÓRWÓR"ÓBÓG¢Ó‚VƒfÒÓ2Ó7cbÓ#FƒÓ26ƒ"À§Ó°¦gVæ7F–öâÖ¶T–6öâ†¶–æB—·&WGW&â7fr‚wF‚rÇ¶C§7WÆVÖVçFÄ–6öåF‡5¶FWf–6TvÇ—‡5¶¶–æEÕ×ÇÆ–6öåF‡5¶¶–æCÓÓÒv‡—W'f—6÷"wÇÆ¶–æCÓÓÒwfÒwÇÆ¶–æCÓÓÒwfÕ÷&÷WFW"sòw6W'fW"s¦¶–æCÓÓÒwfÕöæ–2wÇÆ¶–æCÓÓÒv†÷7E÷÷'Bsòw÷'Bs¦¶–æCÓÓÒv†÷7Eö'&–FvRsòv'&–FvRs¦¶–æCÓÓÒv†÷7E÷fÆâsòwfÆâs¦¶–æCÓÓÒw7v—F6…÷fÆâsòwfÆâs¦¶–æCÓÓÒvFö6¶W%öæWGv÷&²wÇÆ¶–æCÓÓÒvFö6¶W%÷6W'f–6Rsòv'&–FvRs¦¶–æCÓÓÒw7v—F6…÷÷'Bsòw÷'Bs¦FWf–6TvÇ—‡5¶¶–æE×ÇÆ¶–æE×ÇÆ–6öåF‡2æ6Æ–VçBÆf–ÆÃ¢væöæRrÇ7G&ö¶S¢r33ƒcFbrÂw7G&ö¶R×v–GF‚s£ãrÂw7G&ö¶RÖÆ–æV6s¢w&÷VæBrÂw7G&ö¶RÖÆ–æV¦ö–âs¢w&÷VæBwÒ“·Ğ§&WGW&â&6V6Æ72æW‡FVæB‡°¢&VæFW"‚—°¢–b‡F†—2ç&ö÷B—&WGW&âF†—2ç&ö÷C°¢F†—2ç¦ööÓÓ·F†—2æWFôf—C×G'VS·F†—2æÆöv–6Åf–Ws×G'VS·F†—2ç6†÷uf—'GVÃÖfÇ6S·F†—2çVW'“Òrs·F†—2æ†–FT6Æ–VçG3ÖfÇ6S·F†—2ç6VÆV7FVCÒw&÷WFW"s·F†—2æ÷&FW#ÖæWrÖ‚“·F†—2ææW‡D÷&FW#Ó·F†—2æÆ7DGFV×CÓ·F†—2æ'W7“ÖfÇ6S·F†—2ç&VEVæF–æsÖçVÆÃ·F†—2çF–ÖVD÷WE&VCÖfÇ6S·F†—2çVæF–æu&WG'“ÖçVÆÃ·F†—2çW6VCÖfÇ6S·F†—2æ–çFW&æWDVæ&ÆVCÖfÇ6S·F†—2æÆ7D–çFW&æWDGFV×CÓ°¢F†—2æ6ÖW&Æ&VÇ3ÖæWr6WB‚“·F†—2æFWf–6TÆ&VÇ3×·Ó·F†—2æ6ÖW&&VG“ÖfÇ6S·F†—2æ6ÖW&VF—F–æsÖfÇ6S°¢F†—2çf–Ww÷'CÔR‚vF—brÇ¶6Æ73¢wFvVV²ÖæWGF÷×f–Ww÷'BwÒ“·F†—2æFWF–ÃÔR‚vF—brÇ¶6Æ73¢wFvVV²ÖæWGF÷ÖFWF–ÂwÒ“·F†—2æÖW76vSÔR‚w6ÖÆÂrÇ¶6Æ73¢wFvVV²ÖæWGF÷×7FGW2rÇ&öÆS¢w7FGW2wÒ“·F†—2ç¦ööÔÆ&VÃÔR‚w7ârÇ·ÒÂsRr“°¢F†—2ç6V&6ƒÔR‚v–çWBrÇ·G—S¢w6V&6‚rÇÆ6V†öÆFW#¢~i	Î{J.YŞz{8{¾Yè¾8•8Ô2rÂv&–ÖÆ&VÂs¢~i	Î{J.h¹>h™ŠëîZHrrÆ–çWC¦SÓç·F†—2çVW'“ÖRçF&vWBçfÇVS·F†—2æG&r‡G'VR“·×Ò“°¢F†—2çW6T'WGFöãÔR‚v'WGFöârÇ¶6Æ73¢v6&’Ö'WGFöârÆ6Æ–6³¢‚“Óç·F†—2çW6VCÒF†—2çW6VC·F†—2çW6T'WGFöâçFW‡D6öçFVçC×F†—2çW6VCò~h.ZHŞX‹~iks¢~i¨.XÎX‹~iks·×ÒÂ~i¨.XÎX‹~ikr“°¢F†—2æÖöFT'WGFöãÔR‚v'WGFöârÇ¶6Æ73¢v6&’Ö'WGFöârÇG—S¢v'WGFöârÆ6Æ–6³¢‚“Óç·F†—2æÆöv–6Åf–WsÒF†—2æÆöv–6Åf–Ws·F†—2æÖöFT'WGFöâçFW‡D6öçFVçC×F†—2æÆöv–6Åf–Wsò~iú^yÈ¾xšynhê^Xú>Y»âs¢~iú^yÈ¾˜¾‹éhê^XZ^Y»âs·F†—2æG&r‡G'VR“·×ÒÂ~iú^yÈ¾xšynhê^Xú>Y»âr“°¢F†—2çf—'GVÄ'WGFöãÔR‚v'WGFöârÇ¶6Æ73¢v6&’Ö'WGFöârÇG—S¢v'WGFöârÂv&–×&W76VBs¢vfÇ6RrÆ6Æ–6³¢‚“Óç·F†—2ç6†÷uf—'GVÃÒF†—2ç6†÷uf—'GVÃ·F†—2çf—'GVÄ'WGFöâçFW‡D6öçFVçC×F†—2ç6†÷uf—'GVÃò~iKn‹[~‰™®h¹şhê^Xú2s¢~i‹îzK®‰™®h¹şhê^Xú2s·F†—2çf—'GVÄ'WGFöâç6WDGG&–'WFR‚v&–×&W76VBrÅ7G&–ær‡F†—2ç6†÷uf—'GVÂ’“·F†—2æG&r‡G'VR“·×ÒÂ~i‹îzK®‰™®h¹şhê^Xú2r“°¢F†—2ægVÆÇ67&VVä'WGFöãÔR‚v'WGFöârÇ¶6Æ73¢v6&’Ö'WGFöâFvVV²ÖæWGF÷ÖVçFW"rÇG—S¢v'WGFöârÂv&–×&W76VBs¢vfÇ6RrÆ6Æ–6³¢‚“ÓçF†—2çFövvÆTgVÆÇ67&VVâ‚—ÒÂ~XZ[şiú^yÈ²r“°¢F†—2æföÆD'WGFöãÔR‚v'WGFöârÇ¶6Æ73¢v6&’Ö'WGFöârÆ6Æ–6³¢‚“Óç·F†—2æ†–FT6Æ–VçG3ÒF†—2æ†–FT6Æ–VçG3·F†—2æföÆD'WGFöâçFW‡D6öçFVçC×F†—2æ†–FT6Æ–VçG3ò~[^[È{¸zºòs¢~iKn‹[~{¸zºòs·F†—2æG&r‡G'VR“·×ÒÂ~iKn‹[~{¸zºòr“°¢F†—2æ–çFW&æWD'WGFöãÔR‚v'WGFöârÇ¶6Æ73¢v6&’Ö'WGFöârÇG—S¢v'WGFöârÂv&–×&W76VBs¢vfÇ6RrÇF—FÆS¢~[ÈY
+şYîjøşXˆn™)şY	6Æ÷VFfÆ&Rö—–g’Xù‹[~hÈ~Zé¢tây¨B…EE2j8kX¾ûÈÎ[›nY	$•W7FBiú^Šú.YËYØ[Ù.[îûÉ¾š^™Ú.™©‰xş8h©Xúh‰ni¨.XÎi{nXÎjÚ.8"rÆ6Æ–6³¢‚“Óç·F†—2æ–çFW&æWDVæ&ÆVCÒF†—2æ–çFW&æWDVæ&ÆVC·F†—2æ–çFW&æWD'WGFöâç6WDGG&–'WFR‚v&–×&W76VBrÅ7G&–ær‡F†—2æ–çFW&æWDVæ&ÆVB’“·F†—2æ–çFW&æWD'WGFöâçFW‡D6öçFVçC×F†—2æ–çFW&æWDVæ&ÆVCò~XÎjÚ.ˆN{Ùj8kX²s¢~ˆN{Ùj8kX²s¶–b‡F†—2æ–çFW&æWDVæ&ÆVB—F†—2æ6†V6´–çFW&æWB‚“·×ÒÂ~ˆN{Ùj8kX²r“°¢F†—2ç7v—F6„'WGFöãÔR‚v'WGFöârÇ¶6Æ73¢v6&’Ö'WGFöârÇG—S¢v'WGFöârÆ6Æ–6³¢‚“ÓçF†—2æ÷Vå7v—F6†W2‚—ÒÂ~KªNhÚ.iË®ŠønXŠ²r“°¢½÷Ëh‘éì¶»§q«^uthis.refresh();});
   poll.add(()=>{if(!this.root.isConnected||!this.details.open||this.paused||document.hidden)return Promise.resolve();return this.refresh().then(()=>this.internetEnabled?this.checkInternet():undefined);},60);
   this.message.textContent='æ­£åœ¨è¯»å–æœ¬æœºç½‘ç»œâ€¦';this.viewport.replaceChildren(E('p',{},'æ­£åœ¨è¯»å–æœ¬æœºç½‘ç»œâ€¦'));
   if(!document.hidden)this.startup=this.refresh();
@@ -848,7 +194,7 @@ return baseclass.extend({
   try{
    const r=await fs.exec('/usr/libexec/tgeek-panel-internet',[]),data=r&&r.code===0?JSON.parse(r.stdout):null;
    if(!data||data.status!=='ok'||!Array.isArray(data.interfaces))throw Error('unavailable');this.internetData=data;this.internetError='';
-  }catch(e){this.internetError='æœ¬è½®è”ç½‘æ£€æµ‹ä¸å¯ç”¨ï¼Œä¸ç­‰äºçº¿è·¯æ–­ç½‘ï¼›æ£€æŸ¥ curlã€è¯ï¿½ï¿½æˆ–ç­‰å¾…ä¸‹ä¸€è½®ã€‚';}
+  }catch(e){this.internetError='æœ¬è½®è”ç½‘æ£€æµ‹ä¸å¯ç”¨ï¼Œä¸ç­‰äºçº¿è·¯æ–­ç½‘ï¼›æ£€æŸ¥ curlã€è¯ä¹¦æˆ–ç­‰å¾…ä¸‹ä¸€è½®ã€‚';}
   finally{this.internetBusy=false;this.internetButton.disabled=false;this.internetButton.textContent=this.internetEnabled?'åœæ­¢è”ç½‘æ£€æµ‹':'è”ç½‘æ£€æµ‹';this.draw(false);}
  },
  readSnapshot(force=false){
@@ -1137,7 +483,7 @@ return baseclass.extend({
     if(text(r.public_ip))info.push(E('span',{},(r.status==='stale'?'ä¸Šæ¬¡æ£€æµ‹å…¬ç½‘åœ°å€':'æ£€æµ‹å…¬ç½‘åœ°å€')+'ï¼š'+text(r.public_ip)+' Â· '+text(r.source)));
     if(text(r.local_ip))info.push(E('span',{},'æ£€æµ‹è¯·æ±‚æºåœ°å€ï¼š'+text(r.local_ip)+'ï¼›IPv6 å¯å–è‡ªæœ¬æœºå·²åˆ†é…çš„å…¨å±€åœ°å€ï¼Œä»ç»‘å®šä¸Šè¿°å‡ºæ¥å£'));
     if(text(r.wan_operator)){
-     info.push(E('span',{},'WAN è¿è¥å•†ï¼ˆæœ¬åœ°åœ°å€åº“å‚è€ƒï¼‰ï¼š'+text(r.wan_operator)+(r.wan_operator_multi?' Â· å¤šå½’å±ï¼Œï¿½ï¿½å¼ºé€‰ä¸€å®¶':'')));
+     info.push(E('span',{},'WAN è¿è¥å•†ï¼ˆæœ¬åœ°åœ°å€åº“å‚è€ƒï¼‰ï¼š'+text(r.wan_operator)+(r.wan_operator_multi?' Â· å¤šå½’å±ï¼Œæœªå¼ºé€‰ä¸€å®¶':'')));
      info.push(E('span',{},'åŒ¹é…ä¾æ®ï¼š'+text(r.wan_operator_basis)));
      info.push(E('span',{},'åœ°å€åº“åŒ¹é…ï¼š'+arr(r.wan_operator_addresses).map(text).join(' / ')+' â†’ '+arr(r.wan_operator_prefixes).map(text).join(' / ')));
      info.push(E('span',{},'æ¥æºï¼š'+text(r.wan_operator_source)+'ï¼›åº“å¿«ç…§ï¼š'+text(r.wan_operator_database_at)));
