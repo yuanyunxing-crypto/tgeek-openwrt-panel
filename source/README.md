@@ -1,4 +1,4 @@
-# TGEEK Panel 1.9.66-r13 修复版源码
+# TGEEK Panel 1.9.66-r14 修复版源码
 
 本源码以 TGEEK Panel 1.9.66-r10 为基线，修复首屏阻塞和重复全量采集，并统一包内版本标记。
 
@@ -9,10 +9,10 @@
 - 页面全量采集轮询间隔调整为 15 秒；接口/无线终端计数间隔为 5 秒；CPU、温度随缓存全量快照更新；PVE 宿主 CPU 单独 60 秒采样。
 - 手动刷新按钮强制请求一次全量快照；刷新期间继续显示最近有效数据。
 - 本机 CPU 与内存占用由独立轻量采样每 3 秒更新；温度跟随 30 秒快照更新。PVE 宿主 CPU 仍由独立接口采样。
-- 网卡接口和 hostapd 终端计数由 procd 后台服务每 5 秒采集，最新快照覆盖写入 `/tmp/tgeek-panel/traffic`；LuCI 每 5 秒只读快照，不会触发采集。速率使用连续两次字节计数差值，页面只保留当前值，不累计速率历史；累计计数与最新样本都在 RAM，重启清零。无线终端累计流量读取 hostapd 计数；无法取得交换机设备级计数的有线终端显示“暂无设备级速率数据”。
+- 网卡数据由当前打开的面板每 5 秒触发一次轻量采样；进入时先只读 `/tmp/tgeek-panel/traffic` 快照，离开面板后轮询停止。瞬时速率只保留最新样本，超过 12 秒从读取结果隐藏；接口累计和 hostapd 无线设备累计仅存于 RAM，最多 30 天，重启清零。没有设备级计数的有线终端显示“暂无设备级速率数据”。
 - Wi-Fi 接入介质、AP/Mesh 父级和 AP 上联端口分别记录；只有唯一当前关联才绑定 AP，缺少端口证据时显示“AP 已确认，上联端口待定位”。
 - OAF 先读取本机方法表再选择接口；遇到控制器 404 后切换到本地只读 `ubus appfilter dev_list`，读取设备名与应用记录，后续不再请求缺失的 `/admin/services/oaf/api/...` 路径。
-- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r13`。
+- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r14`。
 - IPK 构建输出使用 OpenWrt `opkg` 兼容的 gzip 压缩 tar 外层，包含 `debian-binary`、`data.tar.gz` 与 `control.tar.gz`；Release 工作流会检查容器和内部归档。
 
 ## 设备验证范围
@@ -24,6 +24,6 @@
 - OpenWrt 24.10：`sh build-ipk.sh /tmp`
 - OpenWrt 25.x：`sh build.sh`（需要 apk-tools v3）
 
-包名为 `luci-app-tgeek-panel_1.9.66-13_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r13.apk`。
+包名为 `luci-app-tgeek-panel_1.9.66-14_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r14.apk`。
 
-Release 安装文档：`TGEEK-Panel-1.9.66-r13-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
+Release 安装文档：`TGEEK-Panel-1.9.66-r14-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。

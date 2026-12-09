@@ -1,16 +1,22 @@
 #!/bin/sh
-# Read only the latest RAM snapshot. Collection is performed by tgeek-panel-traffic.
+# Return a RAM snapshot only; never launch a collector from a read request.
 set -eu
 dir=/tmp/tgeek-panel/traffic
 snapshot=$dir/rates.snapshot
 if [ ! -s "$snapshot" ]; then
-    echo 'TGEEK_RATE_CACHE\t0\t-1'
+    printf 'TGEEK_RATE_CACHE\t0\t-1\n'
     exit 0
 fi
-cat "$snapshot"
 sampled=$(cat "$dir/sampled-at" 2>/dev/null || echo 0)
 case "$sampled" in *[!0-9]*|'') sampled=0;; esac
 now=$(date +%s)
 age=$((now - sampled))
 [ "$age" -ge 0 ] || age=0
+if [ "$age" -gt 12 ]; then
+    cleaned="$dir/rates.snapshot.$"
+    awk -F '\t' '$1 != "TGEEK_IF_RATE" && $1 != "TGEEK_WIFI_RATE" { print }' "$snapshot" > "$cleaned"
+    chmod 600 "$cleaned"
+    mv -f "$cleaned" "$snapshot"
+fi
+cat "$snapshot"
 printf 'TGEEK_RATE_CACHE\t%s\t%s\n' "$sampled" "$age"

@@ -1,0 +1,101 @@
+#!/usr/bin/lua
+-- Called only while the panel is open. Store latest rates and 30-day byte totals in /tmp.
+if #arg ~= 0 then os.exit(2) end
+local dir='/tmp/tgeek-panel/traffic'
+local snapshot=dir..'/rates.snapshot'
+local statePath=dir..'/totals.tsv'
+os.execute('mkdir -p '..dir)
+os.execute('chmod 700 /tmp/tgeek-panel '..dir..' 2>/dev/null')
+local function read(path)
+ local f=io.open(path,'r'); if not f then return nil end
+ local s=f:read('*a'); f:close(); return s
+end
+local function fields(line)
+ local out={}; local start=1
+ while true do
+  local p=line:find('\t',start,true)
+  if not p then out[#out+1]=line:sub(start); break end
+  out[#out+1]=line:sub(start,p-1); start=p+1
+ end
+ return out
+end
+local function writeAtomic(path, content)
+ local tmp=path..'.tmp'
+ local f=io.open(tmp,'w'); if not f then return false end
+ f:write(content); f:close(); os.execute('chmod 600 '..tmp); return os.rename(tmp,path)
+end
+local rawp=io.popen('timeout 4 /usr/libexec/tgeek-panel-rates-sample 2>/dev/null','r')
+if not rawp then os.exit(1) end
+local raw=rawp:read(524289) or ''; rawp:close()
+if #raw>524288 or not raw:match('TGEEK_TIME\t') or not raw:match('TGEEK_IF\t') then os.exit(1) end
+local now=tonumber(os.time()) or 0
+local uptime=tonumber(raw:match('TGEEK_TIME\t([%d%.]+)')) or 0
+local period=now
+local oldTime=nil
+local oldIf,oldWifi={},{}
+local prior=read(statePath)
+if prior then
+ for line in prior:gmatch('[^\r\n]+') do
+  local f=fields(line)
+  if f[1]=='META' then period=tonumber(f[2]) or now; oldTime=tonumber(f[3])
+  elseif f[1]=='IF' and f[2] then oldIf[f[2]]=f
+  elseif f[1]=='WIFI' and f[2] then oldWifi[f[2]]=f end
+ end
+end
+local reset=(now-period>=2592000 or now<period)
+if reset then period=now; oldTime=nil end
+local newIf,newWifi={},{}
+local lines={}
+for line in raw:gmatch('[^\r\n]+') do
+ local f=fields(line)
+ if f[1]=='TGEEK_IF' and #f>=9 then
+  local name,device,l3,up,index=f[2],f[3] or '',f[4] or '',f[5] or '',f[7] or ''
+  local rx,tx=tonumber(f[8]),tonumber(f[9])
+  if name and rx and tx then
+   local old=oldIf[name]
+   local totalRx,totalTx=0,0
+   local dt=oldTime and (uptime-oldTime) or 0
+   if old and not reset then
+    totalRx=tonumber(old[9]) or 0; totalTx=tonumber(old[10]) or 0
+    if old[3]==device and old[4]==l3 and old[5]=='true' and up=='true' and old[6]==index then
+     local prx,ptx=tonumber(old[7]),tonumber(old[8])
+     if prx and ptx and rx>=prx and tx>=ptx then
+      local dr,ds=rx-prx,tx-ptx
+      totalRx=totalRx+dr; totalTx=totalTx+ds
+      if dt>0 and dt<=30 then lines[#lines+1]=table.concat({'TGEEK_IF_RATE',name,string.format('%.2f',dr*8/dt/1000000),string.format('%.2f',ds*8/dt/1000000)},'\t') end
+     end
+    end
+   end
+   newIf[name]={name,device,l3,up,index,string.format('%.0f',rx),string.format('%.0f',tx),string.format('%.0f',totalRx),string.format('%.0f',totalTx)}
+   lines[#lines+1]=table.concat({'TGEEK_IF_TOTAL',name,string.format('%.0f',totalRx),string.format('%.0f',totalTx)},'\t')
+  end
+ elseif f[1]=='TGEEK_WIFI_BYTES' and #f>=4 then
+  local mac,rx,tx=f[2],tonumber(f[3]),tonumber(f[4])
+  if mac and rx and tx then
+   local old=oldWifi[mac]
+   local totalRx,totalTx=0,0
+   local dt=oldTime and (uptime-oldTime) or 0
+   if old and not reset then
+    totalRx=tonumber(old[5]) or 0; totalTx=tonumber(old[6]) or 0
+    local prx,ptx=tonumber(old[3]),tonumber(old[4])
+    if prx and ptx and rx>=prx and tx>=ptx then
+     local dr,ds=rx-prx,tx-ptx
+     totalRx=totalRx+dr; totalTx=totalTx+ds
+     if dt>0 and dt<=30 then lines[#lines+1]=table.concat({'TGEEK_WIFI_RATE',mac,string.format('%.2f',dr/dt),string.format('%.2f',ds/dt)},'\t') end
+    end
+   end
+   newWifi[mac]={mac,string.format('%.0f',rx),string.format('%.0f',tx),string.format('%.0f',totalRx),string.format('%.0f',totalTx)}
+   lines[#lines+1]=table.concat({'TGEEK_WIFI_TOTAL',mac,string.format('%.0f',totalRx),string.format('%.0f',totalTx)},'\t')
+  end
+ end
+end
+local state={'META\t'..tostring(period)..'\t'..string.format('%.2f',uptime)}
+for name,v in pairs(oldIf) do if not newIf[name] and not reset then state[#state+1]=table.concat(v,'\t') end end
+for _,v in pairs(newIf) do state[#state+1]=table.concat({'IF',v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9]},'\t') end
+-- Keep inactive station totals for the month; reconnects can resume from their last AP counters.
+for mac,v in pairs(oldWifi) do if not newWifi[mac] and not reset then state[#state+1]=table.concat(v,'\t') end end
+for _,v in pairs(newWifi) do state[#state+1]=table.concat({'WIFI',v[1],v[2],v[3],v[4],v[5]},'\t') end
+local enriched=raw..table.concat(lines,'\n')..'\n'
+if not writeAtomic(statePath,table.concat(state,'\n')..'\n') then os.exit(1) end
+if not writeAtomic(snapshot,enriched) then os.exit(1) end
+if not writeAtomic(dir..'/sampled-at',tostring(now)..'\n') then os.exit(1) end

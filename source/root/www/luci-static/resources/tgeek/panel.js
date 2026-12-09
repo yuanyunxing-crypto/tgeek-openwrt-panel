@@ -11,6 +11,7 @@
 
 const readSensors = '/usr/libexec/tgeek-panel-snapshot';
 const readRates = '/usr/libexec/tgeek-panel-rates';
+const updateRates = '/usr/libexec/tgeek-panel-rates-update';
 const readCpu = '/usr/libexec/tgeek-panel-cpu';
 const readPve = '/usr/libexec/tgeek-panel-pve';
 
@@ -241,6 +242,10 @@ function networkSample(output, previous) {
         const [, name, down, upload] = line.split('\t');
         return [name, [Number(down), Number(upload)]];
     }).filter(entry => Number.isFinite(entry[1][0]) && Number.isFinite(entry[1][1])));
+    const backendTotals = new Map(output.split('\n').filter(line => line.startsWith('TGEEK_IF_TOTAL\t')).map(line => {
+        const [, name, rx, tx] = line.split('\t');
+        return [name, [counterBytes(rx), counterBytes(tx)]];
+    }).filter(entry => entry[1][0] !== null && entry[1][1] !== null));
 
     const ports = [];
 
@@ -286,9 +291,11 @@ function networkSample(output, previous) {
 
             const [name, device, l3, up, age, index, rx, tx, members] = fields;
 
-            const received = counterBytes(rx);
-
-            const sent = counterBytes(tx);
+            const rawReceived = counterBytes(rx);
+            const rawSent = counterBytes(tx);
+            const totals = backendTotals.get(name);
+            const received = totals ? totals[0] : rawReceived;
+            const sent = totals ? totals[1] : rawSent;
 
             if ((wanNames.has(name) || (!wanNames.size && /^wan\d*$/.test(name))) && up === 'true' && l3 && received !== null && sent !== null)
 
@@ -438,7 +445,14 @@ function deviceRates(output, state) {
         rates.set(mac, [Number(rx), Number(tx)]);
         sources.set(mac, 'hostapd AP 终端计数');
     }
-    return { ready: true, elapsed, rates, counters: conntrackReady ? counters : state.counters, sources };
+    const displayCounters = new Map(conntrackReady ? counters : state.counters);
+    for (const line of output.split('\n')) {
+        if (!line.startsWith('TGEEK_WIFI_TOTAL\t')) continue;
+        const [, mac, rx, tx] = line.split('\t');
+        const received = counterBytes(rx), sent = counterBytes(tx);
+        if (mac && received !== null && sent !== null) displayCounters.set(mac, [received, sent]);
+    }
+    return { ready: true, elapsed, rates, counters: displayCounters, sources };
 }
 
 function lanDevices(output, flowState, stale) {
@@ -1098,7 +1112,7 @@ return baseclass.extend({
         const sampled = cache && Number(cache[1]) > 0 ? new Date(Number(cache[1]) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : null;
         const age = cache ? Number(cache[2]) : null;
         const message = this.rateError ? '后台快照读取失败；保留上次数据。' :
-            sampled ? '后台每 5 秒采样 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '数据已过期 ' + age + ' 秒') :
+            sampled ? '后台每 5 秒采样 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
             '等待后台网卡采样器写入首个快照…';
         return E('div', {class:'tgeek-rate-controls'}, [
             E('small', {class:'tgeek-rate-status'}, message)
@@ -1110,14 +1124,27 @@ return baseclass.extend({
         if (controls && controls.isConnected) controls.replaceWith(this.rateControls());
     },
 
-    refreshRates() {
+    refreshRates(collect) {
         if (this.rateBusy) return Promise.resolve();
         this.rateBusy = true;
         this.rateError = false;
         this.updateRateControls();
-        return fs.exec(readRates, []).then(response => {
-            if (!response || response.code !== 0 || !response.stdout || !response.stdout.includes('TGEEK_TIME\t'))
-                throw new Error('后台网卡快照尚不可用');
+        const collection = collect ? fs.exec(updateRates, []) : Promise.resolve({code:0});
+        return collection.then(result => {
+            if (collect && (!result || result.code !== 0)) throw new Error('后台采样失败');
+            return fs.exec(readRates, []);
+        }).then(response => {
+            if (!response || response.code !== 0 || !response.stdout)
+                throw new Error('后台快照读取失败');
+            this.rateOutput = response.stdout;
+            const emptyCache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
+            if (!response.stdout.includes('TGEEK_TIME\t')) {
+                this.rateSampledAt = emptyCache && Number(emptyCache[1]) > 0 ? Number(emptyCache[1]) * 1000 : null;
+                const emptyRoot = this.rootNode;
+                const emptyNet = emptyRoot && emptyRoot.querySelector('.tgeek-network-live');
+                if (emptyNet) emptyNet.replaceChildren(this.rateControls(), E('small', {class:'tgeek-meta'}, '等待首个接口采样快照'));
+                return;
+            }
             const combined = mergeFastSample(this.lastGoodOutput || '', response.stdout);
             const sampled = networkSample(combined, this.counters);
             if (!sampled.interfaces.length) throw new Error('没有可读取的接口计数');
@@ -1233,7 +1260,12 @@ return baseclass.extend({
             };
             poll.add(this.pveCpuPoll, 60);
         }
-        // Poll only the RAM snapshot reader. This does not invoke collection.\n        this.ratePoll = () => this.refreshRates();\n        poll.add(this.ratePoll, 5);\n\n        // Local CPU and temperature data ride the 30-second cached full snapshot;
+        // Read the RAM snapshot on entry, then sample only while this page is active.
+        this.ratePoll = () => this.refreshRates(true);
+        this.refreshRates(false);
+        poll.add(this.ratePoll, 5);
+
+        // Local CPU and temperature data ride the 30-second cached full snapshot;
         // do not start a second CPU-only sampler for the same sensors.
 
         const root = E('div', { class: 'tgeek-panel' }, [

@@ -1,9 +1,12 @@
 #!/bin/sh
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
 rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*.json
-/etc/init.d/tgeek-panel-traffic enable
-/etc/init.d/tgeek-panel-traffic restart
-echo 'TGEEK Panel 1.9.66-r13 installed.'
+/etc/init.d/tgeek-panel-traffic stop 2>/dev/null || true
+/etc/init.d/tgeek-panel-traffic disable 2>/dev/null || true
+ubus call service delete '{"name":"tgeek-panel-traffic"}' 2>/dev/null || true
+killall tgeek-panel-trafficd 2>/dev/null || true
+rm -rf /tmp/tgeek-panel/traffic
+echo 'TGEEK Panel 1.9.66-r14 installed.'
 echo 'Automatic topology is integrated into the main panel; optional SNMP targets stay local.'
 echo 'Open Wireless identification in the topology card to connect a local Mesh/AC read-only source.'
 echo 'Exit matching has been removed. Uninstall luci-app-tgeek-egress separately to remove its two menus.' 
