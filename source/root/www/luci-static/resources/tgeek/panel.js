@@ -428,7 +428,7 @@ function deviceRates(output, state) {
             if (rates.has(mac)) continue;
             const measuredAt = rateTimes.get(mac);
             const age = Number.isFinite(measuredAt) ? sampleNow - measuredAt : Infinity;
-            if (age >= 0 && age <= 45) {
+            if (age >= 0 && age <= 10) {
                 rates.set(mac, rate);
                 sources.set(mac, 'conntrack估算 · 最近样本 ' + Math.round(age) + ' 秒前');
             }
@@ -444,7 +444,7 @@ function deviceRates(output, state) {
             counters.set(mac, [rx, tx]);
             counterSources.set(mac, 'conntrack累计估算');
             const old = state.counters.get(mac);
-            if (elapsed > 0 && elapsed <= 60 && old && rx >= old[0] && tx >= old[1]) {
+            if (elapsed > 0 && elapsed <= 12 && old && rx >= old[0] && tx >= old[1]) {
                 rates.set(mac, [Number(rx - old[0]) / elapsed, Number(tx - old[1]) / elapsed]);
                 sources.set(mac, 'conntrack估算 · ' + Math.round(elapsed) + ' 秒平均');
                 rateTimes.set(mac, time);
@@ -467,7 +467,7 @@ function deviceRates(output, state) {
         const rx = Number(rxText), tx = Number(txText), measuredAt = Number(sampleText);
         if (!mac || !Number.isFinite(rx) || !Number.isFinite(tx) || rx < 0 || tx < 0) continue;
         const age = Number.isFinite(sampleNow) ? Math.max(0, sampleNow - measuredAt) : 0;
-        if (age > 15) continue;
+        if (age > 10) continue;
         rates.set(mac, [rx, tx]);
         sources.set(mac, 'conntrack估算 · 后台样本 ' + Math.round(age) + ' 秒前');
         rateTimes.set(mac, measuredAt);
@@ -1444,7 +1444,7 @@ return baseclass.extend({
         const sampled = cache && Number(cache[1]) > 0 ? new Date(Number(cache[1]) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : null;
         const age = cache ? Number(cache[2]) : null;
         const message = this.rateError ? '后台快照读取失败；保留上次数据。' :
-            sampled ? '后台每 2 秒采样 · 前端每 2 秒同步 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
+            sampled ? '后台每 2 秒采样（conntrack单实例） · 前端每 2 秒同步 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
             '等待后台接口、CPU 与温度快照…';
         return E('div', {class:'tgeek-rate-controls'}, [
             E('small', {class:'tgeek-rate-status'}, message)

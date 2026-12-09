@@ -99,16 +99,19 @@ local enriched=raw..table.concat(lines,'\n')..'\n'
 if not writeAtomic(statePath,table.concat(state,'\n')..'\n') then os.exit(1) end
 if not writeAtomic(snapshot,enriched) then os.exit(1) end
 if not writeAtomic(dir..'/sampled-at',tostring(now)..'\n') then os.exit(1) end
--- Keep slower device-flow and CPU/temperature jobs independent of the
--- 2-second interface cadence; each is launched at most once every 5 seconds.
+-- Trigger conntrack sampling every 2 seconds while the dashboard is being
+-- read. A single-instance lock prevents overlapping scans; do not spawn a
+-- waiting process when a previous conntrack walk is still running.
 local function due(path,interval)
  local prior=tonumber(read(path))
  if prior and uptime>=prior and uptime-prior<interval then return false end
  return writeAtomic(path,string.format('%.2f\n',uptime))
 end
-if due(dir..'/device-trigger-at',5) then
+local flowUnlocked=os.execute('test ! -d /var/run/tgeek-panel-flows/lock')
+if (flowUnlocked==0 or flowUnlocked==true) and due(dir..'/device-trigger-at',2) then
  os.execute('/usr/libexec/tgeek-panel-device-sample </dev/null >/dev/null 2>&1 &')
 end
+-- CPU and temperature retain their lighter 5-second cadence.
 if due(dir..'/cpu-trigger-at',5) then
  os.execute('/usr/libexec/tgeek-panel-cpu-live </dev/null >/dev/null 2>&1 &')
 end

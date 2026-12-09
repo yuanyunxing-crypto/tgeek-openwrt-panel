@@ -23,6 +23,11 @@ neighbors=$(
 )
 read -r flow_time _ < /proc/uptime
 [ -n "$flow_time" ] || exit 0
+# Do not start work for a closed dashboard session.
+reader_at=$(cat "$traffic_dir/reader-at" 2>/dev/null || echo 0)
+case "$reader_at" in ''|*[!0-9]*) reader_at=0;; esac
+wall_now=$(date +%s)
+[ $((wall_now-reader_at)) -le 6 ] || exit 0
 timeout -s TERM 8 awk -F '\t' -v addresses="$local_addresses" -v neighbors="$neighbors" \
     -v previous="$flow_dir/state" -v next_state="$flow_dir/lock/state" -v now="$flow_time" '
     BEGIN {
@@ -104,7 +109,26 @@ timeout -s TERM 8 awk -F '\t' -v addresses="$local_addresses" -v neighbors="$nei
         }
         if (overflow || close(next_state)!=0) exit 12
     }
-' /proc/net/nf_conntrack > "$flow_dir/lock/report" || exit 0
+' /proc/net/nf_conntrack > "$flow_dir/lock/report" &
+scan_pid=$!
+(
+    while kill -0 "$scan_pid" 2>/dev/null; do
+        sleep 1
+        now=$(date +%s)
+        touched=$(cat "$traffic_dir/reader-at" 2>/dev/null || echo 0)
+        case "$touched" in ''|*[!0-9]*) touched=0;; esac
+        if [ $((now-touched)) -gt 6 ]; then
+            kill -TERM "$scan_pid" 2>/dev/null || true
+            exit 0
+        fi
+    done
+) &
+watcher_pid=$!
+wait "$scan_pid"
+scan_status=$?
+kill "$watcher_pid" 2>/dev/null || true
+wait "$watcher_pid" 2>/dev/null || true
+[ "$scan_status" -eq 0 ] || exit 0
 [ "$(wc -c < "$flow_dir/lock/report")" -le 49152 ] || exit 0
 [ "$(wc -c < "$flow_dir/lock/state")" -le 8388608 ] || exit 0
 mv -f "$flow_dir/lock/state" "$flow_dir/state" || exit 0
