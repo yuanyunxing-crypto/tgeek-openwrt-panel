@@ -1408,7 +1408,7 @@ return baseclass.extend({
         const sampled = cache && Number(cache[1]) > 0 ? new Date(Number(cache[1]) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : null;
         const age = cache ? Number(cache[2]) : null;
         const message = this.rateError ? '后台快照读取失败；保留上次数据。' :
-            sampled ? '后台约每 3 秒采样 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
+            sampled ? '后台每 5 秒采样 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
             '等待后台接口、CPU 与温度快照…';
         return E('div', {class:'tgeek-rate-controls'}, [
             E('small', {class:'tgeek-rate-status'}, message)
@@ -1674,7 +1674,7 @@ return baseclass.extend({
             return this.refreshRates();
         };
         this.refreshRates();
-        poll.add(this.ratePoll, 3);
+        poll.add(this.ratePoll, 5);
 
         // This read endpoint starts a bounded server-side refresh only when its
         // 30-second snapshot has expired; rendering never waits for the scan.
@@ -1705,7 +1705,7 @@ return baseclass.extend({
         };
         poll.add(this.devicePoll, 15);
         // CPU, memory, temperature and traffic are read from atomic /tmp snapshots.
-        // The 3-second poll updates existing text/progress nodes in place.
+        // The 5-second poll updates existing text/progress nodes in place.
         return root;
 
     }

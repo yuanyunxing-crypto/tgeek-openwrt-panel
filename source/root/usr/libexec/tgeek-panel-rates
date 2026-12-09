@@ -19,6 +19,14 @@ if [ "$alive" -eq 0 ] && mkdir "$dir/start.lock" 2>/dev/null; then
     fi
     rmdir "$dir/start.lock" 2>/dev/null || true
 fi
+# Start a CPU/memory/temperature capture as soon as the first dashboard read
+# arrives, independently of interface sampling. Refresh an old CPU snapshot too.
+cpu_sample=$(awk -F '\t' '$1=="TGEEK_CPU_SAMPLE" {print $2; exit}' "$dir/cpu.snapshot" 2>/dev/null || true)
+cpu_now=$(awk '{print $1; exit}' /proc/uptime)
+cpu_due=$(awk -v n="$cpu_now" -v s="$cpu_sample" 'BEGIN { if (s=="" || n+0<s+0 || n-s>=5) print 1; else print 0 }')
+if [ "$cpu_due" = 1 ]; then
+    /usr/libexec/tgeek-panel-cpu-live </dev/null >/dev/null 2>&1 &
+fi
 snapshot=$dir/rates.snapshot
 if [ ! -s "$snapshot" ]; then
     # Read any CPU, device and temperature snapshots already available while

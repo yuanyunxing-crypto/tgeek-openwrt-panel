@@ -1,8 +1,8 @@
-# TGEEK Panel 1.9.66-r18 安装说明
+# TGEEK Panel 1.9.66-r19 安装说明
 
-本版基于 1.9.66-r17。接口、hostapd 终端、CPU/内存/温度以及设备流量快照保存在 `/tmp/tgeek-panel/traffic`，页面每约 3 秒只读 `/tmp` 快照，后台采样器持续更新；15 秒没有页面读取后采样器退出，重启清空临时数据。CPU 按 1 秒计数差计算，CPU/温度/网络数据每约 3 秒更新现有 DOM 数字、状态和采样时间，不替换面板，也不会周期性重绘仪表盘或改变当前滚动位置。首屏会先读取 `/tmp` 已有快照；后台新数据到达后原位更新。conntrack 设备级速率是估算，后台独立单实例扫描，最多运行 8 秒并显示样本年龄；硬件卸载或交换机内转发无法由接口总计数准确拆到单台设备。无需上传安装包，下面命令会从 GitHub 下载、校验并安装。
+本版基于 1.9.66-r18。接口、hostapd 终端、CPU/内存/温度以及设备流量快照保存在 `/tmp/tgeek-panel/traffic`，页面每约 5 秒只读 `/tmp` 快照，后台采样器持续更新；15 秒没有页面读取后采样器退出，重启清空临时数据。CPU 按 1 秒计数差计算，CPU/温度/网络数据每约 5 秒更新现有 DOM 数字、状态和采样时间，不替换面板，也不会周期性重绘仪表盘或改变当前滚动位置。首次访问会触发一次 CPU/内存/温度采样且不等待采集完成；之后后台约每 5 秒采样并写入 `/tmp`，前端读取到后原位更新。conntrack 设备级速率是估算，后台独立单实例扫描，最多运行 8 秒并显示样本年龄；硬件卸载或交换机内转发无法由接口总计数准确拆到单台设备。无需上传安装包，下面命令会从 GitHub 下载、校验并安装。
 
-Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r18>
+Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r19>
 
 ## OpenWrt 24.10（opkg / IPK）
 
@@ -12,8 +12,8 @@ SSH 登录路由器，整段复制执行：
 (
   set -eu
   cd /tmp
-  pkg='luci-app-tgeek-panel_1.9.66-18_all.ipk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r18'
+  pkg='luci-app-tgeek-panel_1.9.66-19_all.ipk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r19'
   if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
     curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
@@ -38,8 +38,8 @@ SSH 登录路由器，整段复制执行：
 (
   set -eu
   cd /tmp
-  pkg='luci-app-tgeek-panel-1.9.66-r18.apk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r18'
+  pkg='luci-app-tgeek-panel-1.9.66-r19.apk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r19'
   if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
     curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
@@ -56,7 +56,7 @@ SSH 登录路由器，整段复制执行：
 )
 ```
 
-校验成功后版本文件应显示 `1.9.66-r18`。CPU、内存、温度和网络数据由后台写入 `/tmp`，前端每 3 秒只读快照并更新原有数字、状态和进度条，不重建面板；终端列表仅在设备新增或移除时调整。CPU 使用 1 秒计数差，缺样时短时保留上次有效值并显示样本时间。接口与 hostapd MAC 计数为实际计数；conntrack 设备速率明确标为估算。没有外接 AP 客户端计数或交换机 MAC 计数时，不能提供设备级实际速率。手动刷新全量数据仍会触发全量采集。
+校验成功后版本文件应显示 `1.9.66-r19`。CPU、内存、温度和网络数据由后台写入 `/tmp`，前端每 5 秒只读快照并更新原有数字、状态和进度条，不重建面板；终端列表仅在设备新增或移除时调整。CPU 使用 1 秒计数差，缺样时短时保留上次有效值并显示样本时间。接口与 hostapd MAC 计数为实际计数；conntrack 设备速率明确标为估算。没有外接 AP 客户端计数或交换机 MAC 计数时，不能提供设备级实际速率。手动刷新全量数据仍会触发全量采集。
 
 ## 从源码构建
 

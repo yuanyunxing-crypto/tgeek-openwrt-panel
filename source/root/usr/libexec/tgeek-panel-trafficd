@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lazy per-view sampler. The read endpoint refreshes a RAM heartbeat every 3s;
+# Lazy per-view sampler. The read endpoint refreshes a RAM heartbeat every 5s;
 # this worker exits after the page stops reading for 15s.
 set -u
 dir=/tmp/tgeek-panel/traffic
@@ -21,6 +21,6 @@ while :; do
     /usr/libexec/tgeek-panel-rates-update >/dev/null 2>&1 || true
     finished=$(date +%s)
     elapsed=$((finished - started))
-    delay=$((3 - elapsed))
+    delay=$((5 - elapsed))
     [ "$delay" -gt 0 ] && sleep "$delay"
 done
