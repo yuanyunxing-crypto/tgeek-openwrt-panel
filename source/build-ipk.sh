@@ -7,6 +7,7 @@ if [ "$(id -u)" != 0 ]; then
     exit 1
 fi
 cd "$(dirname "$0")"
+chmod 755 root/usr/libexec/tgeek-overview-oaf
 OUT=${1:-$PWD}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
