@@ -1,19 +1,22 @@
-# TGEEK OpenWrt Panel
+# TGEEK Panel 1.9.97
 
-当前正式版 **1.9.94**，支持 OpenWrt 24.10（IPK）和 OpenWrt 25.x（APK）。
+同一源码版本覆盖 OpenWrt 24.10（IPK）和 OpenWrt 25（APK）；GitHub Release 工作流会同时构建两种包。
+
+主要调整：
+
+- 首屏外壳先显示；数据采集在后台继续，最近 90 秒有效数据在刷新期间保留。
+- LuCI 入口和面板内部 JS 使用 1.9.97 版本化路径，避免升级后继续命中旧版脚本。
+- 网卡计数每 2 秒独立读取，只更新网络区；CPU 使用率保持 15 秒采样，CPU/磁盘温度放入 30 秒快照。
+- Nikki 和 OAF 并行、独立采集，不因一次能力探测误判而停止后续 API 请求。临时失败按 3、6、12 秒递增重试，最长间隔 30 秒。
+- Nikki 错误显示安全的状态类别；不把令牌放入浏览器或日志。接口列表继续从本机网络状态读取。
+- OAF LuCI 请求明确禁用 HTTP 缓存；Nikki、OAF 与状态探测同时启动。
+- 安装时恢复原生 LuCI 翻译控制器，避免旧补丁再次触发 `zh-cn` 500。
 
 | 内容 | 说明 |
 |---|---|
-| OpenWrt 24.10 | [下载 1.9.94 IPK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.94/luci-app-tgeek-panel_1.9.94-1_all.ipk) |
-| OpenWrt 25.x | [下载 1.9.94 APK](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.94/luci-app-tgeek-panel-1.9.94-r1.apk) |
-| Panel 安装说明 | [下载、校验与在线安装](TGEEK-Panel-1.9.94-Install.md) |
+| OpenWrt 24.10 | GitHub Release 中的 IPK |
+| OpenWrt 25 | GitHub Release 中的 APK |
+| 安装说明 | [TGEEK-Panel-1.9.97-Install.md](TGEEK-Panel-1.9.97-Install.md) |
 | PVE 安装总览 | [Panel 与 PVE 采集器安装流程](TGEEK-PVE-Install.md) |
-| PVE Exporter 详细说明 | [TGEEK PVE Exporter 1.4.2](TGEEK-PVE-1.4.2-Install.md) |
-
-1.9.94 为 1.9.90 后续版本：拓扑请求超过 20 秒后保留请求锁，待底层请求结束再按冷却时间重试，避免连续刷新产生重叠采集；面板整区刷新周期由 5 秒改为 15 秒，CPU 独立采样仍为 15 秒。保留 1.9.90 的 LuCI zh-cn 翻译输出优化。此版本不会单独消除 `GET /cgi-bin/luci/` 主文档在 JavaScript 执行前发生的长 TTFB；若仍慢，需要继续定位 LuCI/uhttpd 请求路径。PVE 采集仅在显式启用并配置 URL/Token 后运行。
-
-此前版本的局域网终端流量采集方式保持不变：逐终端 conntrack 扫描独立于 30 秒传感器快照，在快速面板请求中读取缓存报告并按连接表规模每 5–30 秒限时后台扫描。该数据是路由运行期间可观测估算值，短连接、硬件卸载和重启会影响完整性。接口流量仍每 5 秒读取 sysfs，CPU/温度和 OAF 采集逻辑沿用既有基线。
-
-从 1.9.90 升级到 1.9.94 属正常版本升级。安装前建议备份面板配置。
-
-[无线识别说明](TGEEK-WiFi-Identification-Plan.md) · [源码目录](source)
+| PVE Exporter | [TGEEK PVE Exporter 1.4.2](TGEEK-PVE-1.4.2-Install.md) |
+| 无线识别 | [无线识别说明](TGEEK-WiFi-Identification-Plan.md) |
