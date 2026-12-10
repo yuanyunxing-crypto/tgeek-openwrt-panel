@@ -4,6 +4,7 @@
 'require poll';
 
 const arr=v=>Array.isArray(v)?v.filter(x=>x!==null&&x!==undefined):[];
+const flowRate=v=>{if(v>=1048576)return (v/1048576).toFixed(2)+' MiB/s';if(v>=1024)return (v/1024).toFixed(2)+' KiB/s';return Math.round(v)+' B/s';};
 const text=v=>typeof v==='string'?v.slice(0,240):'';
 const records=v=>arr(v).filter(x=>typeof x==='object'&&!Array.isArray(x));
 const deviceIconGroups=[
@@ -1018,13 +1019,13 @@ return baseclass.extend({
   for(const n of l.nodes){const p=l.map.get(n.parent);if(!p||n.edgeHidden)continue;
    const certain=['local','membership','lldp','learned','route'].includes(n.link),wireless=n.link==='wireless',pathData=n.edge||'M '+p.x+' '+(p.y+cardHeight-cardTop)+' C '+p.x+' '+(p.y+cardHeight-cardTop+6)+', '+n.x+' '+(n.y-cardTop-6)+', '+n.x+' '+(n.y-cardTop);
    const scope=String(n.info.activity_scope||''),interval=Number(n.info.rate_interval),sampleAt=Number(this.data?.sampled_at),age=Date.now()/1000-sampleAt,stale=!!this.error||this.data?.partial===true||!Number.isFinite(sampleAt)||age<0||age>Math.min(300,Math.max(30,(Number.isFinite(interval)&&interval>0?interval:30)*2));
-   const aggregate=['switch_port','interface','bridge','vlan','port'].includes(n.kind)&&scope.includes('累计计数差值')&&scope.includes('不表示单台终端');
+   const aggregate=['switch_port','interface','bridge','vlan'].includes(n.kind)&&scope.includes('累计计数差值')&&scope.includes('不表示单台终端');
    const rx=Number(n.info.rx_rate),tx=Number(n.info.tx_rate),validFlow=aggregate&&!stale&&Number.isFinite(rx)&&Number.isFinite(tx)&&rx>=0&&tx>=0&&(rx+tx)>0;
    drawing.appendChild(svg('path',{d:pathData,fill:'none',stroke:validFlow?'#548cdf':certain?'#a6c8ee':'#b8c3d2','stroke-width':validFlow?2.2:1.6,...(wireless?{'stroke-dasharray':'1 5','stroke-linecap':'round'}:!certain?{'stroke-dasharray':'5 5'}:{})}));
    if(validFlow){
     const strength=rx+tx<1024?'低':rx+tx<102400?'中':'高',duration=rx+tx<1024?'2.8s':rx+tx<102400?'1.8s':'1.1s';
     const stamp=new Date(sampleAt*1000).toLocaleTimeString();
-    const title='接口/端口聚合速率 · RX '+formatRate(rx)+' · TX '+formatRate(tx)+' · RX 指向父级/上游，TX 指向子级/下游 · 分级活动强度 '+strength+' · 样本 '+stamp+' · 间隔 '+(interval||'未知')+' 秒';
+    const title='接口/端口聚合速率 · RX '+flowRate(rx)+' · TX '+flowRate(tx)+' · RX 指向父级/上游，TX 指向子级/下游 · 分级活动强度 '+strength+' · 样本 '+stamp+' · 间隔 '+(interval||'未知')+' 秒';
     const addFlow=(reverse)=>{const flow=svg('path',{d:pathData,class:reverse?'tgeek-nettop-flow-reverse':'tgeek-nettop-flow-forward',style:'animation-duration:'+duration});flow.appendChild(svg('title',{},[title]));drawing.appendChild(flow);};
     if(tx>0)addFlow(false);if(rx>0)addFlow(true);
    }
