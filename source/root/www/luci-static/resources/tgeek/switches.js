@@ -3,7 +3,7 @@
 'require rpc';
 'require ui';
 
-const fields=['address','label','version','username','password','privacy_password','community','enabled','web_url','web_fdb'];
+const fields=['address','label','version','username','password','privacy_password','community','enabled','web_url','web_fdb','terminal_ports'];
 const call=(method,params=[])=>rpc.declare({object:'tgeek.switches',method,params,reject:true});
 const status=call('status'),save=call('save',fields),remove=call('remove',['address']);
 
@@ -46,6 +46,8 @@ return baseclass.extend({
    const webUrl=field('web_url','url','http://192.168.5.2');
    const fdb=E('textarea',{rows:6,maxlength:3500,placeholder:'02:00:00:00:01:01 2\n02:00:00:00:01:02 3 7'});
    fdb.value=row.web_fdb||'';
+   const terminalPorts=E('textarea',{rows:3,maxlength:2048,placeholder:'1/0/1\nGigabitEthernet1/0/2'});
+   terminalPorts.value=row.terminal_ports||'';
    const login=E('button',{type:'button',class:'cbi-button',click:()=>{
     try{
      const url=new URL(webUrl.value.trim());
@@ -62,14 +64,15 @@ return baseclass.extend({
    const apply=E('button',{type:'button',class:'cbi-button cbi-button-apply',click:()=>{
     const ip=address.value.trim(),method=version.value;
     return transact(apply,()=>save(ip,label.value.trim(),method,username.value,password.value,
-     privacy.value,community.value,enabled.checked,webUrl.value.trim(),fdb.value),
+     privacy.value,community.value,enabled.checked,webUrl.value.trim(),fdb.value,terminalPorts.value),
      updated=>updated.some(t=>t.address===ip&&t.version===method),'已保存交换机。');
    }},row.address?'保存修改':'保存');
    const cancel=E('button',{type:'button',class:'cbi-button',click:()=>{
     if(!busy){form.replaceChildren();form.hidden=true;}
    }},'取消编辑');
+   const terminalHelp=E('p',{},'仅用于“新终端替换旧终端”的保守清理。每行填写交换机当前 IF-MIB ifName 或 ifIndex；只填已确认直连终端的物理接入口。不要填 AP、Mesh、下级交换机、上联或共享用途端口。留空则不启用提前清理。');
    form.replaceChildren(inputRow('管理 IPv4',address),inputRow('显示名称',label),inputRow('认证方式',version),
-    v3,v2,web,inputRow('启用',enabled),apply,cancel);
+    v3,v2,web,inputRow('已确认终端接入口',terminalPorts),terminalHelp,inputRow('启用',enabled),apply,cancel);
    form.hidden=false;
   };
   function render(rows){
