@@ -207,6 +207,112 @@ function M.remember(out,previous)
  return out
 end
 
+-- Infer an AP uplink only from repeated, complete AP/AC association and fresh VLAN-aware FDB evidence.
+function M.inferApUplinks(out,previous)
+ if type(out)~='table' or type(out.sampled_at)~='number' or type(previous)~='table'
+   or type(previous.sampled_at)~='number' or previous.sampled_at>=out.sampled_at
+   or out.partial==true or previous.partial==true
+   or tonumber(out.wireless and out.wireless.complete_sources or 0)<1
+   or tonumber(previous.wireless and previous.wireless.complete_sources or 0)<1
+   or out.sampled_at-previous.sampled_at>180 then return out end
+ local now,oldAt=out.sampled_at,previous.sampled_at
+ local map,oldMap,macCounts={}, {}, {}
+ for _,n in ipairs(list(out.nodes))do
+  if type(n)=='table' and type(n.id)=='string' then map[n.id]=n end
+  if type(n)=='table' and n.kind=='client' and type(n.info)=='table' then
+   local m=n.info.mac
+   if type(m)=='string' and m~='' then macCounts[m]=(macCounts[m] or 0)+1 end
+  end
+ end
+ for _,n in ipairs(list(previous.nodes))do if type(n)=='table' and type(n.info)=='table' then oldMap[n.id]=n end end
+ local function fresh(at,sample,maxAge)
+  at=tonumber(at);return at and at>0 and at<=sample and sample-at<=(maxAge or 90)
+ end
+ local function safePort(port,sw,ap)
+  if not port or port.kind~='switch_port' or port.parent~=sw.id or port.state=='down'
+    or port.info.port_mapping=='bridge_only' or not tonumber(port.info.ifindex)
+    or port.info.confirmed_terminal_port==true or tonumber(port.info.iftype)==161 then return false end
+  local label=tostring(port.label or ''):lower()
+  if label:match('^lag[%s%-]?%d') or label:match('^po[%s%-]?%d') or label:find('port%-channel') then return false end
+  for _,node in ipairs(list(out.nodes))do
+   if node.parent==port.id and node~=ap then
+    if node.kind=='switch' then return false end
+    if node.kind=='wifi' and node.info.role=='access_point' then return false end
+    if node.kind=='network_device' and (node.info.role=='switch' or node.info.role=='access_point') then return false end
+   end
+  end
+  for _,node in ipairs(list(out.nodes))do
+   if node.kind=='switch' and (node.info.uplink_port==port.id or tostring(node.info.uplink_port or '')==tostring(port.info.ifindex or '')) then return false end
+  end
+  return true
+ end
+ local candidatesByPort={}
+ for _,ap in ipairs(list(out.nodes))do
+  local ai=type(ap.info)=='table' and ap.info or {}
+  local isAp=ap.kind=='wifi' and (ai.role=='access_point' or ai.configured_access_point==true or ai.ap_source~=nil or ai.mac~=nil)
+  local confirmedParent=map[ap.parent]
+  local alreadyLocated=confirmedParent and confirmedParent.kind=='switch_port'
+    or ap.link=='lldp' or ap.link=='learned' or ap.link=='local' or ap.link=='membership'
+  if isAp and not ai.backhaul and not ai.backhaul_current and ap.link~='wireless' and not alreadyLocated then
+   local matched,seenMacs={},{}
+   for _,client in ipairs(list(out.nodes))do
+    local ci=type(client.info)=='table' and client.info or {}
+    local m=ci.mac
+    if client.kind=='client' and type(m)=='string' and macCounts[m]==1 and not seenMacs[m]
+      and ci.connection_medium=='wireless' and ci.ap_association==true and ci.association_complete==true
+      and client.link=='wireless' and client.parent==ap.id
+      and fresh(ci.association_at,now,90) and fresh(ci.switch_fdb_at,now,90)
+      and type(ci.switch_id)=='string' and type(ci.switch_port)=='string'
+      and type(ci.switch_vlans)=='table' and #ci.switch_vlans==1
+      and client.state~='history_only' and client.state~='static_only' and client.state~='lease_only' then
+     local sw,port=map[ci.switch_id],map[ci.switch_port]
+     local vlan=tostring(ci.switch_vlans[1] or '')
+     if sw and sw.kind=='switch' and port and safePort(port,sw,ap) and vlan~='' then
+      local key=ci.switch_id..'|'..ci.switch_port..'|'..vlan
+      matched[key]=matched[key] or {switch=ci.switch_id,port=ci.switch_port,vlan=vlan,macs={}}
+      matched[key].macs[#matched[key].macs+1]=m;seenMacs[m]=true
+     end
+    end
+   end
+   local candidate
+   for _,item in pairs(matched)do if #item.macs>=2 then if candidate then candidate=nil;break else candidate=item end end end
+   if candidate then
+    table.sort(candidate.macs)
+    local key=candidate.switch..'|'..candidate.port..'|'..candidate.vlan
+    candidatesByPort[key]=candidatesByPort[key] or {}
+    candidatesByPort[key][#candidatesByPort[key]+1]={ap=ap,candidate=candidate}
+   else
+    ai.ap_uplink_candidate_port=nil;ai.ap_uplink_candidate_vlan=nil;ai.ap_uplink_candidate_switch=nil;ai.ap_uplink_candidate_samples=nil
+   end
+  end
+ end
+ for _,group in pairs(candidatesByPort)do
+  if #group==1 then
+   local ap,candidate=group[1].ap,group[1].candidate
+   local ai=ap.info;local prior=oldMap[ap.id];local pi=prior and prior.info or {}
+   local same=pi.ap_uplink_candidate_port==candidate.port
+     and tostring(pi.ap_uplink_candidate_vlan or '')==candidate.vlan
+     and pi.ap_uplink_candidate_switch==candidate.switch
+     and fresh(pi.ap_uplink_candidate_at,oldAt,180)
+   local samples=same and (tonumber(pi.ap_uplink_candidate_samples) or 1)+1 or 1
+   ai.ap_uplink_candidate_port=candidate.port;ai.ap_uplink_candidate_vlan=candidate.vlan
+   ai.ap_uplink_candidate_switch=candidate.switch;ai.ap_uplink_candidate_samples=samples
+   ai.ap_uplink_candidate_at=now;ai.ap_uplink_candidate_macs=candidate.macs
+   ai.ap_uplink_evidence_source='AP/AC 本轮完整客户端关联 + 同 VLAN 新鲜动态 FDB'
+   if samples>=2 then
+    local port=map[candidate.port]
+    if port and ap.parent~=port.id then
+     ap.parent=port.id;ap.link='inference';ap.info.ap_uplink_inferred=true
+     ap.info.ap_uplink_inferred_at=now;ap.info.ap_uplink_vlan=candidate.vlan
+     ap.info.ap_uplink_evidence_source=ai.ap_uplink_evidence_source
+     ap.evidence='推断的 AP 上联：至少两台唯一关联终端的动态 FDB 连续多轮定位到同一交换机 VLAN/端口；证据来源：AP/AC 当前客户端关联 + SNMP FDB；采样：'..os.date('%Y/%m/%d %H:%M:%S',now)..'；不代表已确认物理直连'
+    end
+   end
+  end
+ end
+ return out
+end
+
 -- Finalize after all association sources, including sources that add clients.
 function M.finalizeClients(out,contains)
  local map,remove={},{}

@@ -124,7 +124,7 @@ if interval and interval>=15 and interval<=300 then
  end end end
 end
 result.partial=result.partial or partial
-result=access.finalizeClients(access.remember(result,previous),evidence.contains)
+result=access.remember(result,previous);result=access.inferApUplinks(result,previous);result=access.finalizeClients(result,evidence.contains)
 result=evidence.classify_shared(result)
 local body=json.stringify(result)
 if #body>196608 and pveBase and result.capabilities.pve_topology then
@@ -133,6 +133,6 @@ if #body>196608 and pveBase and result.capabilities.pve_topology then
  result=access.merge(result,evidence.contains)
  result=wireless.merge(result,apSnapshots,wirelessDiagnostics,evidence.contains)
  result=internet.enrich(result,s.network,parse('routes4',65536),parse('routes6',65536),s.links,checks)
- result=access.finalizeClients(access.remember(result,previous),evidence.contains);result=evidence.classify_shared(result);body=json.stringify(result)
+ result=access.remember(result,previous);result=access.inferApUplinks(result,previous);result=access.finalizeClients(result,evidence.contains);result=evidence.classify_shared(result);body=json.stringify(result)
 end
 if #body>196608 then print('{"status":"unavailable","reason":"拓扑结果超出安全上限"}');os.exit(1)else print(body)end
