@@ -242,7 +242,7 @@ function M.inferApUplinks(out,previous)
    end
   end
   for _,node in ipairs(list(out.nodes))do
-   if node.kind=='switch' and node.info.uplink_port==port.id then return false end
+   if node.kind=='switch' and (node.info.uplink_port==port.id or tostring(node.info.uplink_port or '')==tostring(port.info.ifindex or '')) then return false end
   end
   return true
  end
