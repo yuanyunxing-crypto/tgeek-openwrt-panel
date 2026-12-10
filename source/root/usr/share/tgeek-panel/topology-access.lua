@@ -322,9 +322,10 @@ function M.inferApUplinks(out,previous)
   if label:match('^lag[%s%-]?%d') or label:match('^po[%s%-]?%d') or label:find('port%-channel') then return false end
   for _,node in ipairs(list(out.nodes))do
    if node.parent==port.id and node~=ap then
+    -- A known switch beyond this port makes it an inter-switch path. Multiple
+    -- AP nodes are allowed here; their shared path remains explicitly inferred.
     if node.kind=='switch' then return false end
-    if node.kind=='wifi' and node.info.role=='access_point' then return false end
-    if node.kind=='network_device' and (node.info.role=='switch' or node.info.role=='access_point') then return false end
+    if node.kind=='network_device' and node.info.role=='switch' then return false end
    end
   end
   for _,node in ipairs(list(out.nodes))do
@@ -338,7 +339,7 @@ function M.inferApUplinks(out,previous)
   local isAp=ap.kind=='wifi' and (ai.role=='access_point' or ai.configured_access_point==true or ai.ap_source~=nil or ai.mac~=nil)
   local confirmedParent=map[ap.parent]
   local alreadyLocated=confirmedParent and confirmedParent.kind=='switch_port'
-    or ap.link=='lldp' or ap.link=='learned' or ap.link=='local' or ap.link=='membership'
+    or ap.link=='lldp' or ap.link=='learned' or ap.link=='local'
   if isAp and not ai.backhaul and not ai.backhaul_current and ap.link~='wireless' and not alreadyLocated then
    local matched,seenMacs={},{}
    for _,client in ipairs(list(out.nodes))do
@@ -373,8 +374,10 @@ function M.inferApUplinks(out,previous)
   end
  end
  for _,group in pairs(candidatesByPort)do
-  if #group==1 then
-   local ap,candidate=group[1].ap,group[1].candidate
+  -- Each AP is validated independently. Several APs may share a discovered
+  -- port; the path stays an inference and is never presented as a direct cable.
+  for _,entry in ipairs(group)do
+   local ap,candidate=entry.ap,entry.candidate
    local ai=ap.info;local prior=oldMap[ap.id];local pi=prior and prior.info or {}
    local same=pi.ap_uplink_candidate_port==candidate.port
      and tostring(pi.ap_uplink_candidate_vlan or '')==candidate.vlan
@@ -391,7 +394,8 @@ function M.inferApUplinks(out,previous)
      ap.parent=port.id;ap.link='inference';ap.info.ap_uplink_inferred=true
      ap.info.ap_uplink_inferred_at=now;ap.info.ap_uplink_vlan=candidate.vlan
      ap.info.ap_uplink_evidence_source=ai.ap_uplink_evidence_source
-     ap.evidence='推断的 AP 上联：至少两台唯一关联终端的动态 FDB 连续多轮定位到同一交换机 VLAN/端口；证据来源：AP/AC 当前客户端关联 + SNMP FDB；采样：'..os.date('%Y/%m/%d %H:%M:%S',now)..'；不代表已确认物理直连'
+     local shared=#group>1 and '；同端口还有其他 AP 路径，按共享下游展示' or ''
+     ap.evidence='推断的 AP 上联：至少两台唯一关联终端的动态 FDB 连续多轮定位到同一交换机 VLAN/端口；证据来源：AP/AC 当前客户端关联 + SNMP FDB；采样：'..os.date('%Y/%m/%d %H:%M:%S',now)..'；不代表已确认物理直连'..shared
     end
    end
   end
