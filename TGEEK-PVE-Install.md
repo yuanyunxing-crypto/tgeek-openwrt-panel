@@ -21,12 +21,12 @@ cd tgeek-pve-exporter-1.4.2
 bash setup.sh
 ```
 
-首次安装向导会询问：
+首次安装向导会询问前三项，并自动生成 Token：
 
 1. **PVE 实际内网管理 IPv4**：Exporter 绑定并监听的地址，必须是 OpenWrt 虚拟机能够路由到的 PVE 地址。
 2. **OpenWrt 访问 PVE 时的实际源 IPv4**：来源白名单。在 OpenWrt 上用 `ip -4 route get "$PVE_IP"` 查询，填写结果中的 `src` 地址。
 3. **监控端口**：默认 `18765`。
-4. **监控 Token**：向导生成一枚 TGEEK 专用 Bearer Token 并显示一次。请安全保存，稍后在 OpenWrt 配置时使用。
+4. **监控 Token**：无需输入；向导自动生成一枚 TGEEK 专用 Bearer Token 并显示一次。请安全保存，稍后在 OpenWrt 配置时使用。
 
 此 Token 是 TGEEK Exporter 的独立只读凭据，不是 PVE 登录密码，也不是 Proxmox API Token。Token 保存在 PVE 的 `/etc/default/tgeek-pve-exporter`。不要将 Token 放进 URL、仓库、截图或诊断输出。安装器不会自动更改 PVE 防火墙；若启用了防火墙，只允许上面填写的 OpenWrt 源地址访问该端口，不要映射到 WAN。
 
