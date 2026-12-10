@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r36 Official
+name: Build and publish TGEEK Panel 1.9.66-r37 Official
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate JavaScript and shell scripts
         run: |
-          for f in source/root/www/luci-static/resources/view/tgeek/dashboard.js source/root/www/luci-static/resources/tgeek/panel.js source/root/www/luci-static/resources/tgeek/topology.js source/root/www/luci-static/resources/tgeek/overview.js; do node --check "$f"; done
+          for f in source/root/www/luci-static/resources/view/tgeek/dashboard.js source/root/www/luci-static/resources/tgeek/panel.js source/root/www/luci-static/resources/tgeek/topology.js source/root/www/luci-static/resources/tgeek/overview.js source/root/www/luci-static/resources/tgeek/mosdns-summary.js; do node --check "$f"; done
           sh -n source/build-ipk.sh source/build.sh source/install.sh
           sh -n source/scripts/ipkg-build source/scripts/post-install source/scripts/post-deinstall source/root/usr/libexec/tgeek-panel-cpu source/root/usr/libexec/tgeek-panel-rates source/root/usr/libexec/tgeek-panel-trafficd source/root/usr/libexec/tgeek-panel-device-sample source/root/usr/libexec/tgeek-panel-cpu-live source/root/usr/libexec/tgeek-overview-mosdns
       - name: Build and inspect OpenWrt 24 and 25 packages
@@ -33,7 +33,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-36_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-37_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -50,46 +50,46 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r36.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r36.apk
+            cp luci-app-tgeek-panel-1.9.66-r37.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r37.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r36-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r36-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r37-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r37-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-36_all.ipk luci-app-tgeek-panel-1.9.66-r36.apk TGEEK-Panel-1.9.66-r36-Source.tar.gz TGEEK-Panel-1.9.66-r36-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-37_all.ipk luci-app-tgeek-panel-1.9.66-r37.apk TGEEK-Panel-1.9.66-r37-Source.tar.gz TGEEK-Panel-1.9.66-r37-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r36
+          tag=v1.9.66-r37
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-36_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r36.apk \
-              dist/TGEEK-Panel-1.9.66-r36-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r36-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-37_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r37.apk \
+              dist/TGEEK-Panel-1.9.66-r37-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r37-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r36 正式版" \
-              --notes "正式版 r36 修复拓扑 SNMP 归一化脚本的 Lua 语法错误。此前脚本加载失败会中断整轮拓扑归一化，导致交换机、无线 AP/Mesh 识别不可用。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
-              dist/luci-app-tgeek-panel_1.9.66-36_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r36.apk \
-              dist/TGEEK-Panel-1.9.66-r36-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r36-Install.md \
+              --title "TGEEK Panel 1.9.66-r37 正式版" \
+              --notes "正式版 r37 恢复 MosDNS 首页统计卡，修正 rpcd ACL 授权；首页只读取四项统计，首屏不等待统计请求，失败时保留上次有效数据。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              dist/luci-app-tgeek-panel_1.9.66-37_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r37.apk \
+              dist/TGEEK-Panel-1.9.66-r37-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r37-Install.md \
               dist/SHA256SUMS
           fi
           cat > /tmp/tgeek-panel-r35-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r36**
+          **正式版 · TGEEK Panel 1.9.66-r37**
 
           PVE 宿主机 CPU 和温度只由前端直接请求 PVE Exporter 获取，不从路由器 /tmp 快照读取。路由器全量快照不再覆盖有效 PVE 卡片；PVE 请求失败时保留最近一次有效样本，并显示样本年龄和错误状态。
 
           r36 修复拓扑 SNMP 归一化脚本的 Lua 语法错误。此前脚本加载失败会中断整轮拓扑归一化，导致交换机、无线 AP/Mesh 识别不可用。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r36 正式版" --notes-file /tmp/tgeek-panel-r35-notes.md
+          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r37 正式版" --notes-file /tmp/tgeek-panel-r35-notes.md
 
           # Remove only superseded Panel releases; keep standalone PVE releases.
           for old_tag in $(gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("v1.9.66-r") or . == "v1.9.102")'); do
