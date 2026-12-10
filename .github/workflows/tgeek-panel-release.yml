@@ -82,14 +82,14 @@ jobs:
               dist/TGEEK-Panel-1.9.66-r37-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r35-notes.md <<'NOTES'
+          cat > /tmp/tgeek-panel-r37-notes.md <<'NOTES'
           **正式版 · TGEEK Panel 1.9.66-r37**
 
           PVE 宿主机 CPU 和温度只由前端直接请求 PVE Exporter 获取，不从路由器 /tmp 快照读取。路由器全量快照不再覆盖有效 PVE 卡片；PVE 请求失败时保留最近一次有效样本，并显示样本年龄和错误状态。
 
-          r36 修复拓扑 SNMP 归一化脚本的 Lua 语法错误。此前脚本加载失败会中断整轮拓扑归一化，导致交换机、无线 AP/Mesh 识别不可用。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
+          r37 恢复 MosDNS 首页统计卡，修正 rpcd ACL 授权。首页仅读取查询总数与 QPS、拦截数与比例、缓存命中数与比例、平均延迟；采集异步执行并受 1 秒 ubus 超时限制，失败保留上次有效数据。详情链接进入 MosDNS 统计页面。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r37 正式版" --notes-file /tmp/tgeek-panel-r35-notes.md
+          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r37 正式版" --notes-file /tmp/tgeek-panel-r37-notes.md
 
           # Remove only superseded Panel releases; keep standalone PVE releases.
           for old_tag in $(gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("v1.9.66-r") or . == "v1.9.102")'); do
