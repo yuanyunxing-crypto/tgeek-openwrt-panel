@@ -26,12 +26,25 @@ function M.web_fdb(value)
 end
 function M.normalize(v)
  if type(v)~='table' then return end
+ local terminalPorts,seen={},{}
+ local rawPorts=''
+ if type(v.terminal_ports)=='table'then
+  local parts={};for _,value in ipairs(v.terminal_ports)do if type(value)~='string'then return end;parts[#parts+1]=value end;rawPorts=table.concat(parts,'\n')
+ elseif type(v.terminal_ports)=='string'then rawPorts=v.terminal_ports end
+ if #rawPorts>2048 then return end
+ for value in rawPorts:gmatch('[^,;\r\n]+')do
+  value=value:match('^%s*(.-)%s*$')
+  if value~=''then
+   if #value>64 or not value:match('^[%w_%.:%-/%]+$') or #terminalPorts>=32 then return end
+   local key=value:lower();if not seen[key]then seen[key]=true;terminalPorts[#terminalPorts+1]=value end
+  end
+ end
  local a=type(v.address)=='string' and v.address or ''
  local x,y,z,w=a:match('^(%d+)%.(%d+)%.(%d+)%.(%d+)$')
  if not x or #a>15 or tonumber(x)<1 or tonumber(x)>223 or tonumber(y)>255 or tonumber(z)>255 or tonumber(w)>255 then return end
  if v.version~=nil and v.version~='2c' and v.version~='3' and v.version~='web' then return end
  local n={address=string.format('%d.%d.%d.%d',tonumber(x),tonumber(y),tonumber(z),tonumber(w)),
-  version=v.version or '2c',label=type(v.label)=='string' and v.label:gsub('%c',' '):sub(1,80) or a,enabled=v.enabled~=false}
+  version=v.version or '2c',label=type(v.label)=='string' and v.label:gsub('%c',' '):sub(1,80) or a,enabled=v.enabled~=false,terminal_ports=terminalPorts}
  if n.version=='web' then
   local url=type(v.web_url)=='string' and v.web_url or ''
   local scheme,host,port=url:match('^(https?)://([%d%.]+):(%d+)/?$')
