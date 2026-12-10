@@ -99,7 +99,8 @@ result=access.merge(result,evidence.contains)
 local wireless=dofile('/usr/share/tgeek-panel/topology-wireless.lua')
 result=wireless.merge(result,apSnapshots,wirelessDiagnostics,evidence.contains)
 if wirelessStatus.error then result.warnings[#result.warnings+1]='无线接入配置无法读取，请在无线识别入口检查'end
-if tonumber(aps.attempted)and aps.attempted>0 and not result.capabilities.remote_ap then result.warnings[#result.warnings+1]='已配置 AP 未取得可关联的当前节点/终端资料；保留 LAN 接入，未虚构 Wi-Fi 或 Mesh 层级。ASUS/Linksys 适配为实验性，具体固件需实机验证。'end
+local apUnavailable=false;for _,d in ipairs(result.ap_sources or {})do if d.state=='unavailable'then apUnavailable=true end end
+if tonumber(aps.attempted)and aps.attempted>0 and not result.capabilities.remote_ap and not apUnavailable then result.warnings[#result.warnings+1]='已配置 AP 未取得可关联的当前节点/终端资料；保留 LAN 接入，未虚构 Wi-Fi 或 Mesh 层级。ASUS/Linksys 适配为实验性，具体固件需实机验证。'end
 local operators=parse('operators',16384)or {};result.capabilities.operator_lookup=operators.enabled==true
 for _,n in ipairs(result.nodes)do if n.info.role=='uplink'then
  n.info.public_addresses={};n.info.operators={}
