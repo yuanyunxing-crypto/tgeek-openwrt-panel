@@ -15,7 +15,7 @@ for _,entry in ipairs(rows)do
    or ('defVersion 2c\ndefCommunity '..n.community..'\n')
   os.execute("mkdir -m 700 '"..job.."'")
   write(job..'/target',n.address);write(job..'/version',n.version);write(job..'/snmp.conf',auth)
-  write(job..'/meta',json.stringify({address=n.address,label=n.label}))
+  write(job..'/meta',json.stringify({address=n.address,label=n.label,terminal_ports=n.terminal_ports}))
   count=count+1
  elseif not n then write(dir..'/switch-error','交换机配置有无效地址或认证参数')end
 end
