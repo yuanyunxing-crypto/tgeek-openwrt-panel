@@ -1130,7 +1130,12 @@ return baseclass.extend({
    info.push(E('span',{},'AP 转发路径：'+(sw?sw.label+' / ':'')+(port?port.label:'交换机端口')+(vlan?' · VLAN '+vlan:'')+' · '+text(i.ap_uplink_evidence_source||'FDB')+' · FDB 定位不等同于物理直连'));
    if(Number.isFinite(i.ap_uplink_fdb_at))info.push(E('span',{},'AP 上联 FDB 样本：'+new Date(i.ap_uplink_fdb_at*1000).toLocaleString()));
   }
-  if(n.kind==='wifi'&&i.ap_uplink_pending){
+  if(n.kind==='wifi'&&i.ap_uplink_inferred){
+   const port=this.layout.map.get(i.ap_uplink_port),sw=this.layout.map.get(i.ap_uplink_switch);
+   info.push(E('span',{},'推断 AP 上联：'+(sw?sw.label+' / ':'')+(port?port.label:'交换机端口')+(i.ap_uplink_vlan?' · VLAN '+i.ap_uplink_vlan:'')+' · '+text(i.ap_uplink_evidence_source||'AP 客户端关联 + 动态 FDB')+' · 端口路径推断，不证明物理直连'));
+   if(Number.isFinite(i.ap_uplink_inferred_at))info.push(E('span',{},'推断采样：'+new Date(i.ap_uplink_inferred_at*1000).toLocaleString()));
+  }
+  if(n.kind==='wifi'&&i.ap_uplink_pending&&!i.ap_uplink_inferred){
    info.push(E('span',{},'AP 已确认，上联端口待定位；没有唯一的动态 FDB、LLDP 或端口证据。'));
    if(Number.isFinite(i.ap_uplink_at))info.push(E('span',{},'AP 上联核对采样：'+new Date(i.ap_uplink_at*1000).toLocaleString()));
   }
