@@ -1,10 +1,10 @@
-# TGEEK Panel 1.9.66-r31 正式版源码
+# TGEEK Panel 1.9.66-r32 正式版源码
 
 本源码以 TGEEK Panel 1.9.66-r10 为基线，并延续 r26 性能修复，修复首屏阻塞和重复全量采集，并统一包内版本标记。
 
 ## 本版调整
 
-- r31 仅调整排版：桌面端采用左侧硬件状态、紧凑 CPU 温度曲线和 LAN/WAN 流量，右侧扩展局域网设备列表；小屏改为单列。采集、状态判断、刷新和交互保持不变。
+- r32 仅调整 UI：压缩硬件卡片内边距、字体和核心/温度趋势间距；局域网设备列表取消固定高度、按内容展开，设备行改为自适应并允许来源文字换行。采集、状态判断、刷新和交互保持不变。
 
 ## 已包含修复
 
@@ -25,7 +25,7 @@
 - 仍有有效 DHCP 租约或静态绑定的离线终端保留最后一次已确认的 AP/Mesh、有线端口和必要父级节点，节点明确显示为历史状态且不计为在线。租约过期、无静态绑定且设备离线时，终端及仅属于它的空历史 AP/Mesh 分支一起删除。历史仅保存在运行时快照，重启清空。新的唯一当前关联证据优先更新归属，链路不由 DHCP、网段或陈旧 FDB 推断。
 - OAF 先读取本机方法表再选择接口；遇到控制器 404 后切换到本地只读 `ubus appfilter dev_list`，读取设备名与应用记录，后续不再请求缺失的 `/admin/services/oaf/api/...` 路径。
 - 逐核 CPU 采样使用 1 秒计数差，短时缺样保留最近有效读数 15 秒；CPU/内存和逐核数据原位更新，不替换硬件面板。hostapd 客户端计数短时漏采时最多保留 12 秒，并标明最近样本年龄；累计计数仍由后台 `/tmp` 快照维护。
-- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r31`。PVE 指标始终从 PVE Exporter 直接采集；路由器 `/tmp` 只保存 OpenWrt 本机及网络快照，不保存或提供 PVE 宿主机指标。面板每 2 秒只更新原有数值与状态文本，终端列表仅在成员变化时调整；已接入的 hostapd MAC 计数标为实际计数，conntrack 始终标为估算；有效速率样本年龄超过 10 秒即清除。
+- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r32`。PVE 指标始终从 PVE Exporter 直接采集；路由器 `/tmp` 只保存 OpenWrt 本机及网络快照，不保存或提供 PVE 宿主机指标。面板每 2 秒只更新原有数值与状态文本，终端列表仅在成员变化时调整；已接入的 hostapd MAC 计数标为实际计数，conntrack 始终标为估算；有效速率样本年龄超过 10 秒即清除。
 - IPK 构建输出使用 OpenWrt `opkg` 兼容的 gzip 压缩 tar 外层，包含 `debian-binary`、`data.tar.gz` 与 `control.tar.gz`；Release 工作流会检查容器和内部归档。
 
 ## 设备验证范围
@@ -37,9 +37,9 @@
 - OpenWrt 24.10：`sh build-ipk.sh /tmp`
 - OpenWrt 25.x：`sh build.sh`（需要 apk-tools v3）
 
-包名为 `luci-app-tgeek-panel_1.9.66-31_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r31.apk`。
+包名为 `luci-app-tgeek-panel_1.9.66-32_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r32.apk`。
 
-Release 安装文档：`TGEEK-Panel-1.9.66-r31-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
+Release 安装文档：`TGEEK-Panel-1.9.66-r32-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
 
 - 首屏并行读取已有接口、终端、CPU/内存/温度快照；网卡首个快照尚未生成时，仍显示可用的 CPU 与终端缓存，并将缺少的新样本标为等待后台采样。
 

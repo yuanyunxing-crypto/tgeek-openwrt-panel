@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r31 Official
+name: Build and publish TGEEK Panel 1.9.66-r32 Official
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-31_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-32_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -49,46 +49,46 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r31.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r31.apk
+            cp luci-app-tgeek-panel-1.9.66-r32.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r32.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r31-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r31-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r32-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r32-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-31_all.ipk luci-app-tgeek-panel-1.9.66-r31.apk TGEEK-Panel-1.9.66-r31-Source.tar.gz TGEEK-Panel-1.9.66-r31-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-32_all.ipk luci-app-tgeek-panel-1.9.66-r32.apk TGEEK-Panel-1.9.66-r32-Source.tar.gz TGEEK-Panel-1.9.66-r32-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r31
+          tag=v1.9.66-r32
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-31_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r31.apk \
-              dist/TGEEK-Panel-1.9.66-r31-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r31-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-32_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r32.apk \
+              dist/TGEEK-Panel-1.9.66-r32-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r32-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r31 正式版" \
-              --notes "正式版 r31：只调整面板布局。桌面端将硬件状态、压缩后的 CPU 温度曲线及 LAN/WAN 流量放在左栏，扩展右侧局域网设备列表；小屏自动使用单列。采集频率、PVE 直连接口、快照来源、设备识别、状态判断、按钮和刷新行为保持不变。包含 r30 的 PVE 直连数据保护：路由器全量快照不会覆盖 PVE 卡片，PVE 请求失败时保留上次有效样本并显示样本年龄。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
-              dist/luci-app-tgeek-panel_1.9.66-31_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r31.apk \
-              dist/TGEEK-Panel-1.9.66-r31-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r31-Install.md \
+              --title "TGEEK Panel 1.9.66-r32 正式版" \
+              --notes "正式版 r32 仅调整 UI：压缩硬件状态卡片的内边距、字体与核心/温度趋势间距，保留全部信息；局域网设备列表取消固定高度和内部纵向滚动，按设备数量展开；设备行列宽自适应、来源文字允许换行。采集频率、PVE 直连接口、快照来源、设备识别、状态判断、按钮和刷新行为保持不变。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              dist/luci-app-tgeek-panel_1.9.66-32_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r32.apk \
+              dist/TGEEK-Panel-1.9.66-r32-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r32-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r31-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r31**
+          cat > /tmp/tgeek-panel-r32-notes.md <<'NOTES'
+          **正式版 · TGEEK Panel 1.9.66-r32**
 
           PVE 宿主机 CPU 和温度只由前端直接请求 PVE Exporter 获取，不从路由器 /tmp 快照读取。路由器全量快照不再覆盖有效 PVE 卡片；PVE 请求失败时保留最近一次有效样本，并显示样本年龄和错误状态。
 
-          本正式版保留接口及设备流量后台采样、拓扑无线/有线证据链、OpenWrt 本机硬件状态、OAF/Nikki 监控和在线安装包。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
+          r32 仅调整 UI：硬件状态区更紧凑；设备列表按内容完整展开，设备行自适应。采集、刷新和交互逻辑不变。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r31 正式版" --notes-file /tmp/tgeek-panel-r31-notes.md
+          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r32 正式版" --notes-file /tmp/tgeek-panel-r32-notes.md
 
           # Remove superseded Panel releases and their tags; retain the standalone PVE releases.
           for old_tag in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
