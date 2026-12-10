@@ -1124,6 +1124,11 @@ return baseclass.extend({
    if(i.medium_ap_pending)info.push(E('span',{},'Wi-Fi 已确认，AP 待定位；保留已知转发表路径。'));
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
   }
+  if(n.kind==='wifi'&&i.ap_uplink_lldp){
+   const port=this.layout.map.get(i.ap_uplink_port),sw=this.layout.map.get(i.ap_uplink_switch);
+   info.push(E('span',{},'AP 物理上联：'+(sw?sw.label+' / ':'')+(port?port.label:'交换机端口')+' · '+text(i.ap_uplink_evidence_source||'交换机 LLDP')+' · 管理/机箱 MAC 唯一匹配'));
+   if(Number.isFinite(i.ap_uplink_lldp_at))info.push(E('span',{},'LLDP 样本：'+new Date(i.ap_uplink_lldp_at*1000).toLocaleString()));
+  }
   if(n.kind==='wifi'&&i.ap_uplink_fdb){
    const port=this.layout.map.get(i.ap_uplink_port),sw=this.layout.map.get(i.ap_uplink_switch);
    const vlan=arr(i.ap_uplink_vlans).join('/');

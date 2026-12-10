@@ -139,11 +139,12 @@ function M.merge(out,snapshots,contains)
   if type(s.pending_clients)=='table' then for _,hint in ipairs(s.pending_clients)do local m=mac(hint.mac);if m then pending[m]={hint=hint,at=s.at,source=hint.source or s.source}end end end
   for _,a in ipairs(s.nodes)do if a.discovered or a.online or a.hint_online then
    local id=txt(a.id);local matches={};local ambiguous_controller=false
-   local aliases={};for _,value in ipairs(obj(a.macs))do local m=mac(value);if m then aliases[m]=true end end
-   if mac(a.mac)then aliases[mac(a.mac)]=true end
+   local aliases={};local function addAlias(value)local m=mac(value);if m then aliases[m]=true end end
+   for _,value in ipairs(obj(a.macs))do addAlias(value)end
+   addAlias(a.mac);addAlias(a.management_mac);addAlias(a.chassis_id);addAlias(a.chassis_mac)
+   local function hasAlias(value)local m=mac(value);return m and aliases[m]or false end
    for _,n in ipairs(out.nodes)do if n.kind=='client'or n.kind=='network_device'or n.kind=='wifi'then
-    local nodeMac=mac(n.info.mac or n.info.chassis_id)
-    local found=nodeMac and aliases[nodeMac]or aliases[mac(n.id)]or false
+    local found=hasAlias(n.id)or hasAlias(n.info.mac)or hasAlias(n.info.chassis_id)or hasAlias(n.info.ap_management_mac)
     for _,x in ipairs(obj(n.info.addresses))do for _,y in ipairs(obj(a.addresses))do if x==y then found=true end end end
     if found then matches[n.id]=n end
    end end
@@ -203,7 +204,16 @@ function M.merge(out,snapshots,contains)
    local n,p=ids[a.id],ids[a.parent]
    if n and n~=p then
     local port=map[n.info.switch_port] or (n.info.local_port and map['if:'..n.info.local_port])
-    if p and not a.wireless and port then
+    local currentParent=map[n.parent]
+    local located=currentParent and currentParent.kind=='switch_port' and (n.link=='lldp'or n.link=='learned'or n.link=='local'or n.link=='inference') and not a.wireless
+    if located then
+     n.info.ap_uplink_pending=nil;n.info.ap_uplink_port=currentParent.id;n.info.ap_uplink_switch=currentParent.parent
+     if n.link=='lldp' then
+      n.info.ap_uplink_lldp=true;n.info.ap_uplink_lldp_at=s.at
+      n.info.ap_uplink_evidence_source='交换机 LLDP chassis MAC 唯一匹配'
+      n.evidence='交换机 LLDP 邻居 MAC 与 AP 管理/机箱 MAC 唯一匹配到此物理端口'
+     end
+    elseif p and not a.wireless and port then
      n.parent=port.id;n.link='learned'
      n.info.ap_uplink_pending=nil;n.info.ap_uplink_at=s.at
      n.evidence='AP 管理记录报告有线上联；动态 MAC 转发表定位端口下游'
