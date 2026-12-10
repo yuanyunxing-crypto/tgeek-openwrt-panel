@@ -51,9 +51,10 @@ function M.merge(out,contains)
  end
  local function currentAp(node)
   local info=node.info or {};local parent=map[node.parent]
-  if node.kind~='wifi' or not info.ap_source or info.backhaul or info.backhaul_current then return false end
+  local meshParent=node.link=='wireless' or parent and parent.kind=='wifi'
+  if node.kind~='wifi' or not info.ap_source or (info.backhaul or info.backhaul_current) and meshParent then return false end
   if node.state~='sampled' and node.state~='up' and node.state~='associated' then return false end
-  if node.link=='lldp' or node.link=='learned' or node.link=='local' or node.link=='wireless'
+  if node.link=='lldp' or node.link=='learned' or node.link=='local'
     or parent and (parent.kind=='switch_port' or parent.kind=='switch' or parent.kind=='network_device' or parent.kind=='wifi') then return false end
   local at=tonumber(info.sampled_at or info.ap_uplink_at or info.ap_reported_at)
   return at and at<=out.sampled_at and out.sampled_at-at<=120
@@ -340,9 +341,10 @@ function M.inferApUplinks(out,previous)
   local ai=type(ap.info)=='table' and ap.info or {}
   local isAp=ap.kind=='wifi' and (ai.role=='access_point' or ai.configured_access_point==true or ai.ap_source~=nil or ai.mac~=nil)
   local confirmedParent=map[ap.parent]
-  local alreadyLocated=confirmedParent and confirmedParent.kind=='switch_port'
+  local meshParent=ap.link=='wireless' or confirmedParent and confirmedParent.kind=='wifi'
+  local alreadyLocated=confirmedParent and (confirmedParent.kind=='switch_port' or confirmedParent.kind=='switch' or confirmedParent.kind=='network_device')
     or ap.link=='lldp' or ap.link=='learned' or ap.link=='local'
-  if isAp and not ai.backhaul and not ai.backhaul_current and ap.link~='wireless' and not alreadyLocated then
+  if isAp and not meshParent and not alreadyLocated then
    local matched,seenMacs={},{}
    for _,client in ipairs(list(out.nodes))do
     local ci=type(client.info)=='table' and client.info or {}
