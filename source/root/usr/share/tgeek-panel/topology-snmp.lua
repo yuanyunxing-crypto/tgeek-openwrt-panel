@@ -385,7 +385,7 @@ function M.linkApNodes(out,switches)
      seen[m]=true;aliases[m]=aliases[m]or {};aliases[m][#aliases[m]+1]=node
     end
    end
-   addAlias(info.ap_management_mac);addAlias(info.chassis_id);addAlias(info.mac)
+   addAlias(info.ap_management_mac);addAlias(info.chassis_id)
   end
  end
  if out.partial==true then return out end
