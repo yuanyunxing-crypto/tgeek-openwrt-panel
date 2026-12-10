@@ -386,7 +386,7 @@ function clientCardAddress(node){
   ||addresses.find(address=>address.includes(':')&&!/^fe80:/i.test(address))||addresses[0]||'';
 }
 const cardWidth=112,cardHeight=68,cardTop=26;
-function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false){
+function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false,collapsedNodes=null){
  const nodes=projectNodes(input,logicalView),map=new Map(nodes.map(n=>[n.id,n])),keep=new Set(['router']);
  const attachedPorts=new Set(nodes.flatMap(n=>records(n.info.local_attachments).map(a=>a.switch_port)));
  const q=query.trim().toLowerCase(),suppressed=new Set(),unlocated=new Set(),idlePorts=new Set();
@@ -416,6 +416,20 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   const next=visible.filter(n=>n.kind!=='group'||parents.has(n.id));
   if(next.length===visible.length)break;visible=next;
  }
+ const allChildren=new Map();
+ for(const n of visible)if(n.parent){const a=allChildren.get(n.parent)||[];a.push(n);allChildren.set(n.parent,a);}
+ const descendantCounts=new Map();
+ function countDescendants(id,seen=new Set()){
+  if(seen.has(id))return 0;seen.add(id);let count=0;
+  for(const child of allChildren.get(id)||[])count+=1+countDescendants(child.id,seen);
+  seen.delete(id);descendantCounts.set(id,count);return count;
+ }
+ for(const n of visible)countDescendants(n.id);
+ if(!q&&collapsedNodes?.size){
+  const hidden=new Set(),hideBelow=id=>{for(const child of allChildren.get(id)||[])if(!hidden.has(child.id)){hidden.add(child.id);hideBelow(child.id);}};
+  for(const id of collapsedNodes)if(allChildren.has(id))hideBelow(id);
+  visible=visible.filter(n=>!hidden.has(n.id));
+ }
  const children=new Map();
  for(const n of visible)if(n.parent){const a=children.get(n.parent)||[];a.push(n);children.set(n.parent,a);}
  const rank=(n,pve)=>n.kind==='vm_router'&&pve?-2:n.kind==='vm'&&pve?-1:
@@ -426,7 +440,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   siblings.sort((x,y)=>(kind==='wan_group'?Number(x.kind==='upstream')-Number(y.kind==='upstream'):
    id==='router'||pve?rank(x,pve)-rank(y,pve):0)||(order.get(x.id)||0)-(order.get(y.id)||0));
  }
- const pitch=cardWidth+8,gutter=12,levelStep=cardHeight+12,rowGap=12,weights=new Map();
+ const pitch=cardWidth+8,gutter=12,levelStep=cardHeight+22,rowGap=12,weights=new Map();
  function count(n,seen=new Set()){
   if(seen.has(n.id))return 0;
   seen.add(n.id);
@@ -550,16 +564,16 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  if(positioned.has('view:internet'))for(const from of arr(internet.info.wan_sources)){
   if(positioned.has(from))extraEdges.push({from,to:'view:internet',label:positioned.get(from).label+' · 上游网络'});
  }
- return {extraEdges,nodes:[...positioned.values()],width:Math.max(320,tree.width+40),height:Math.max(240,tree.height+54),map:positioned,zones:[{x:8,y:8,width:tree.width+24,height:tree.height+38,label:logicalView?'逻辑接入 · 按真实采集关系展开':'物理接口与端口下游 · 按证据展开'}],hiddenVirtual:suppressed.size,hiddenUnlocated:unlocated.size,hiddenIdlePorts:idlePorts.size};
+ return {extraEdges,nodes:[...positioned.values()],width:Math.max(320,tree.width+40),height:Math.max(240,tree.height+54),map:positioned,descendantCounts,collapsedNodes:!q&&collapsedNodes||new Set(),searching:!!q,zones:[{x:8,y:8,width:tree.width+24,height:tree.height+38,label:logicalView?'逻辑接入 · 按真实采集关系展开':'物理接口与端口下游 · 按证据展开'}],hiddenVirtual:suppressed.size,hiddenUnlocated:unlocated.size,hiddenIdlePorts:idlePorts.size};
 }
 // Fit the arrangement to the viewport at native card size. Use scrolling
 // if the viewport is too small to display the resulting layout.
-function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,fullscreen=false){
+function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,fullscreen=false,collapsedNodes=null){
  const w=Math.max(1,width-22),h=Math.max(180,height-18);
  let best;
  for(const factor of [1.45,1.3,1.15,1,.92,.84,.76,.68]){
   const budget=Math.max(212,w*factor);
-  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView,fullscreen);
+  const layout=layoutNodes(nodes,query,hideClients,order,budget,showVirtual,logicalView,fullscreen,collapsedNodes);
   const overflow=Math.max(0,layout.width-w);
   const unused=Math.max(0,w-layout.width);
   const score=(overflow?10000+overflow*4:0)+layout.height+Math.max(0,layout.height-h)*.35+unused*.5;
@@ -567,18 +581,18 @@ function adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,l
  }
  return best;
 }
-function previewLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,screenWidth,screenHeight,fullscreen=false){
+function previewLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,screenWidth,screenHeight,fullscreen=false,collapsedNodes=null){
  const minimumZoom=.85;
  const usable=Math.max(1,width-22);
  if(logicalView&&screenWidth>900){
   // Use one desktop canvas for both views. Only the outer scale changes.
-  const choice=adaptiveLayout(nodes,query,hideClients,order,screenWidth-64,screenHeight-160,showVirtual,true,true);
+  const choice=adaptiveLayout(nodes,query,hideClients,order,screenWidth-64,screenHeight-160,showVirtual,true,true,collapsedNodes);
   return fullscreen?choice:{...choice,zoom:Math.min(.95,usable/choice.layout.width)};
  }
- if(fullscreen)return adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,true);
+ if(fullscreen)return adaptiveLayout(nodes,query,hideClients,order,width,height,showVirtual,logicalView,true,collapsedNodes);
  const targetWidth=Math.max(width,screenWidth-64);
  const targetHeight=Math.max(height,screenHeight-160);
- const fit=(w,h)=>adaptiveLayout(nodes,query,hideClients,order,w,h,showVirtual,logicalView);
+ const fit=(w,h)=>adaptiveLayout(nodes,query,hideClients,order,w,h,showVirtual,logicalView,false,collapsedNodes);
  const reference=fit(targetWidth,targetHeight);
  const choice=reference.layout.width*minimumZoom<=usable
   ?reference:fit(usable/minimumZoom+22,targetHeight);
@@ -621,7 +635,7 @@ function makeIcon(kind){return svg('path',{d:supplementalIconPaths[deviceGlyphs[
 return baseclass.extend({
  render(){
   if(this.root)return this.root;
-  this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
+  this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.collapsedNodes=new Set();this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
   this.cameraLabels=new Set();this.deviceLabels={};this.cameraReady=false;this.cameraEditing=false;
   this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{class:'tgeek-nettop-status',role:'status'});this.zoomLabel=E('span',{},'100%');
   this.search=E('input',{type:'search',placeholder:'搜索名称、类型、IP、MAC','aria-label':'搜索拓扑设备',input:e=>{this.query=e.target.value;this.draw(true);}});
@@ -996,12 +1010,12 @@ return baseclass.extend({
    const size=this.canvasSize();
    const args=[nodes,this.query,this.hideClients,this.order,size.width,size.height,this.showVirtual,this.logicalView];
    const choice=typeof window!=='undefined'
-    ?previewLayout(...args,window.innerWidth,window.innerHeight,!!this.fullscreenShell):adaptiveLayout(...args,!!this.fullscreenShell);
+    ?previewLayout(...args,window.innerWidth,window.innerHeight,!!this.fullscreenShell,this.collapsedNodes):adaptiveLayout(...args,!!this.fullscreenShell,this.collapsedNodes);
    this.layout=choice.layout;this.layoutWidth=choice.budget;
    if(!this.fullscreenShell)this.zoom=choice.zoom;
    else if(this.autoFit)this.zoom=Math.max(.5,Math.min(.7,(size.width-22)/this.layout.width,(size.height-18)/this.layout.height));
    if(!this.fullscreenShell&&typeof window!=='undefined')this.viewport.style.setProperty('--tgeek-nettop-height',Math.round(Math.min(size.height,Math.max(280,this.layout.height*this.zoom+20)))+'px');
-  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell||this.sharedDesktopLayout());
+  }else this.layout=layoutNodes(nodes,this.query,this.hideClients,this.order,this.layoutWidth||this.viewport.clientWidth||1200,this.showVirtual,this.logicalView,!!this.fullscreenShell||this.sharedDesktopLayout(),this.collapsedNodes);
   this.paint();if(autoFit){this.viewport.scrollLeft=0;this.viewport.scrollTop=0;}else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
   if(!this.layout.map.has(this.selected)){this.selected='router';this.closeNodePopup();}this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};
@@ -1066,6 +1080,17 @@ return baseclass.extend({
    g.appendChild(svg('title',{},[net?[n.label,net.status,net.probeStatus,net.wan,net.address,net.owner,...net.rows.map(r=>'IPv'+r.family+'：'+arr(r.addresses).map(text).join(' / '))].join(' · '):n.label+' · '+(states[n.state]||states.unknown)+' · '+text(n.evidence)]));
    const select=()=>{this.selected=n.id;const left=this.viewport.scrollLeft,top=this.viewport.scrollTop;this.paint();this.viewport.scrollLeft=left;this.viewport.scrollTop=top;this.showDetail();this.openNodePopup();};
    g.addEventListener('click',select);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});drawing.appendChild(g);
+  }
+  for(const n of l.nodes){
+   const count=l.descendantCounts?.get(n.id)||0;if(count<2||n.edgeHidden||l.searching)continue;
+   const collapsed=l.collapsedNodes?.has(n.id)===true,label=(collapsed?'展开':'收起')+' '+count+' 个下游节点';
+   const control=svg('g',{transform:'translate('+n.x+' '+(n.y+53)+')',role:'button',tabindex:0,'aria-label':label,'data-topology-collapse':n.id,style:'cursor:pointer'});
+   control.appendChild(svg('circle',{cx:0,cy:0,r:8,fill:'#0d6efd',stroke:'var(--background-color-high, #fff)','stroke-width':2}));
+   control.appendChild(svg('text',{x:0,y:4,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#fff','pointer-events':'none'},[collapsed?'+':'−']));
+   control.appendChild(svg('title',{},[label]));
+   const toggle=e=>{e.preventDefault();e.stopPropagation();if(this.collapsedNodes.has(n.id))this.collapsedNodes.delete(n.id);else this.collapsedNodes.add(n.id);this.draw(false);};
+   control.addEventListener('click',toggle);control.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){toggle(e);}});
+   drawing.appendChild(control);
   }
   const w=this.viewport.clientWidth||900,h=this.viewport.clientHeight||390,rw=Math.ceil(l.width*z),rh=Math.ceil(l.height*z);
   this.surfaceOffset={x:Math.max(0,(w-rw)/2),y:Math.max(0,(h-rh)/2)};

@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r40 Official
+name: Build and publish TGEEK Panel 1.9.66-r41 Official
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-40_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-41_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -50,45 +50,45 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r40.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r40.apk
+            cp luci-app-tgeek-panel-1.9.66-r41.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r41.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r40-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r40-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r41-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r41-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-40_all.ipk luci-app-tgeek-panel-1.9.66-r40.apk TGEEK-Panel-1.9.66-r40-Source.tar.gz TGEEK-Panel-1.9.66-r40-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-41_all.ipk luci-app-tgeek-panel-1.9.66-r41.apk TGEEK-Panel-1.9.66-r41-Source.tar.gz TGEEK-Panel-1.9.66-r41-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r40
+          tag=v1.9.66-r41
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-40_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r40.apk \
-              dist/TGEEK-Panel-1.9.66-r40-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r40-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-41_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r41.apk \
+              dist/TGEEK-Panel-1.9.66-r41-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r41-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r40 正式版" \
-              --notes "正式版 r40 改进 AP/Mesh 上联推断和拓扑线路流量展示。AP 上联推断要求完整 AP/AC 关联、至少两台终端同 VLAN 动态 FDB 连续两轮一致；线路活动复用现有接口/端口计数差值，不表示单台终端速率，不新增采集任务或后台进程。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
-              dist/luci-app-tgeek-panel_1.9.66-40_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r40.apk \
-              dist/TGEEK-Panel-1.9.66-r40-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r40-Install.md \
+              --title "TGEEK Panel 1.9.66-r41 正式版" \
+              --notes "正式版 r41 在拓扑图中为有多个下游节点的节点增加加号/减号折叠控制；折叠仅改变显示，搜索时显示匹配路径，不改变采集与链路判定。沿用 r40 的 AP/Mesh 上联推断和接口/端口聚合流量线路活动展示。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              dist/luci-app-tgeek-panel_1.9.66-41_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r41.apk \
+              dist/TGEEK-Panel-1.9.66-r41-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r41-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r40-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r40**
+          cat > /tmp/tgeek-panel-r41-notes.md <<'NOTES'
+          **正式版 · TGEEK Panel 1.9.66-r41**
 
           PVE 宿主机 CPU 和温度只由前端直接请求 PVE Exporter 获取，不从路由器 /tmp 快照读取。路由器全量快照不再覆盖有效 PVE 卡片；PVE 请求失败时保留最近一次有效样本，并显示样本年龄和错误状态。
 
-          r40 改进 AP/Mesh 到交换机端口的保守推断，并在拓扑中显示接口/端口聚合流量方向。AP 上联推断要求 AP/AC 当前完整关联、至少两台终端 MAC 在同 VLAN 动态 FDB 连续两轮定位到同一物理端口；流量动画复用现有计数差值，不展示成设备级速度，也不新增轮询或后台进程。
+          r41 在拓扑图中为含多个下游节点的节点增加可访问的加号/减号控件，收起时隐藏其后代并压缩画布，展开状态在页面内保留；搜索期间暂时展示匹配节点及路径。此功能只改前端显示，不改变采集周期、拓扑链路判定或后台进程。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r40 正式版" --notes-file /tmp/tgeek-panel-r40-notes.md
+          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r41 正式版" --notes-file /tmp/tgeek-panel-r41-notes.md
 
           # Keep all previous releases and tags intact.
