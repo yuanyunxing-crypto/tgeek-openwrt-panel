@@ -21,7 +21,7 @@ local function request(url,headers,data)
 end
 local at=os.time();local mode=arg[2]
 if mode=='ap'then
- local config=read('/etc/tgeek-panel/access-points.json',8192)or {};local snapshots={};local attempted=0
+ local config=read('/etc/tgeek-panel/access-points.json',8192)or {};local snapshots,diagnostics={},{};local attempted=0
  for _,c in ipairs(config)do
   local address=type(c)=='table'and clean(c.address);local user=type(c)=='table'and clean(c.username or 'admin');local password=type(c)=='table'and clean(c.password)
   local localIP=address and address:match('^%d+%.%d+%.%d+%.%d+$')and(evidence.contains('10.0.0.0/8',address)or evidence.contains('172.16.0.0/12',address)or evidence.contains('192.168.0.0/16',address))
@@ -29,7 +29,7 @@ if mode=='ap'then
   if attempted<2 and localIP and user and password and (vendor=='linksys'or vendor=='asus')then
    attempted=attempted+1;local cache='/var/run/tgeek-topology/ap-'..address..'-'..vendor..'.json';local old=read(cache,131072)
    local sample
-   if old and type(old.at)=='number'and at>=old.at and at-old.at<60 and (vendor~='linksys'or old.controller_probe==true and old.address==address) then sample=old
+   if old and old.valid==true and type(old.at)=='number'and at>=old.at and at-old.at<60 and (vendor~='linksys'or old.controller_probe==true and old.address==address) then sample=old
    else
     local port=tonumber(c.port)or(c.https==true and 443 or 80)
     if port>=1 and port<=65535 and port%1==0 then
@@ -51,13 +51,19 @@ if mode=='ap'then
       end
      end
     end
-    sample=sample or {at=at,nodes={},clients={},source=vendor,experimental=true};write(cache,sample)
+    if sample and sample.valid==true then write(cache,sample)end
    end
-   -- Keep original timestamp; a cache hit is not a new vendor observation.
-   snapshots[#snapshots+1]=sample
+   -- A failed poll is not an empty successful station table. Keep the last
+   -- good cache on disk, but never feed it as current association evidence.
+   if sample and sample.valid==true then
+    snapshots[#snapshots+1]=sample
+    diagnostics[#diagnostics+1]={address=address,vendor=vendor,state=sample==old and 'cached' or (#(sample.clients or {})>0 and 'ok' or 'ok_empty'),sampled_at=sample.at}
+   else
+    diagnostics[#diagnostics+1]={address=address,vendor=vendor,state='unavailable',reason='本轮 AP/AC 查询失败；最近成功样本未用于当前在线关联',last_good_at=old and old.at or nil}
+   end
   end
  end
- write(dir..'/aps',{snapshots=snapshots,attempted=attempted,at=at})
+ write(dir..'/aps',{snapshots=snapshots,diagnostics=diagnostics,attempted=attempted,at=at})
 elseif mode=='operator'then
  local config=read('/etc/tgeek-panel/topology.json',4096)or {};local result={enabled=config.operator_lookup==true,at=at,addresses={}}
  if result.enabled then
