@@ -163,7 +163,18 @@ function M.remember(out,previous)
        or oldInfo.connection_medium=='wireless' and currentFdb(oldInfo.medium_at)
        or tonumber(oldInfo.rx_rate)and oldInfo.rx_rate>0 or tonumber(oldInfo.tx_rate)and oldInfo.tx_rate>0
      local candidate
-     if not oldFdb and not oldActive then
+     local portNode=current[last.info.confirmed_terminal_port_id];local terminalPortSafe=portNode and portNode.kind=='switch_port'and portNode.info.confirmed_terminal_port==true
+     local currentMacs=0
+     if terminalPortSafe then
+      for _,item in ipairs(out.nodes)do
+       if item.parent==portNode.id and item.kind~='client'then terminalPortSafe=false end
+       if item.kind=='client'and item.info.switch_port==portNode.id and currentFdb(item.info.switch_fdb_at)then currentMacs=currentMacs+1 end
+      end
+      if currentMacs~=1 then terminalPortSafe=false end
+     end
+     local function previousFdb(at)return type(at)=='number'and at<=previous.sampled_at and previous.sampled_at-at<=90 end
+     local oldAbsentPrevious=not previousFdb(last.info.switch_fdb_at)and not previousFdb(last.info.local_fdb_at)and not previousFdb(last.info.web_fdb_at)
+     if not oldFdb and not oldActive and terminalPortSafe and oldAbsentPrevious then
       for mac,n in pairs(currentByMac)do
        if mac~=last.info.mac and n.info.confirmed_terminal_port==true
          and n.info.switch_port==last.info.confirmed_terminal_port_id
