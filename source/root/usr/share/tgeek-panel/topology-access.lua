@@ -24,6 +24,88 @@ function M.merge(out,contains)
    n.evidence='同一 LAN 唯一已发现交换机的临时展示归集；接入端口及有线/无线方式待定位，后续真实 FDB/AP/PVE 数据优先'
   elseif #matches>1 then n.info.display_switch_candidates=#matches end
  end end
+ -- Group current external APs with a uniquely identified switch on their LAN
+ -- prefix. If no managed switch matches, use an explicitly inferred switch node.
+ local function isAccess(iface)
+  if not iface or not iface.device or iface.info.role=='uplink' then return false end
+  if iface.info.role=='access' then return true end
+  for _,logical in ipairs(list(iface.logical))do if logical=='lan' then return true end end
+  return false
+ end
+ local function accessFor(node)
+  local found={}
+  for _,address in ipairs(list(node.info.addresses))do
+   if type(address)=='string' and not address:lower():match('^fe80:') then
+    for _,iface in ipairs(out.nodes)do if isAccess(iface) then
+     for _,prefix in ipairs(list(iface.info.addresses))do
+      if contains(prefix,address) then found[iface.id]=true end
+     end
+    end end
+   end
+  end
+  local count,id=0,nil
+  for key in pairs(found)do count=count+1;id=key end
+  return count==1 and map[id] or nil
+ end
+ local function currentAp(node)
+  local info=node.info or {}
+  if node.kind~='wifi' or not info.ap_source or info.backhaul or info.backhaul_current then return false end
+  if node.state~='sampled' and node.state~='up' and node.state~='associated' then return false end
+  local at=tonumber(info.sampled_at or info.ap_uplink_at or info.ap_reported_at)
+  return at and at<=out.sampled_at and out.sampled_at-at<=120
+ end
+ local byAccess={}
+ for _,node in ipairs(out.nodes)do if currentAp(node)then
+  local iface=accessFor(node)
+  if iface then
+   byAccess[iface.id]=byAccess[iface.id] or {}
+   byAccess[iface.id][#byAccess[iface.id]+1]=node
+  end
+ end end
+ for ifaceId,aps in pairs(byAccess)do if #aps>=2 then
+  local iface=map[ifaceId];local managed={}
+  for _,sw in ipairs(out.nodes)do if sw.kind=='switch' and (sw.state=='sampled' or sw.state=='web_online') then
+   local management=map[sw.info.management_access]
+   if management~=iface and sw.parent~=ifaceId and accessFor(sw)~=iface then management=nil end
+   if management==iface or sw.parent==ifaceId or accessFor(sw)==iface then managed[#managed+1]=sw end
+  end end
+  local target
+  if #managed==1 then target=managed[1]
+  elseif #managed==0 then
+   local id='switch:lan-inferred:'..ifaceId:gsub('[^%w_.%-]','-')
+   target=map[id]
+   if not target and #out.nodes<192 then
+    target={id=id,parent=ifaceId,kind='switch',label='未管理交换机 · 同网段推断',state='unknown',link='inference',
+     evidence='至少两台当前 AP 的管理地址唯一匹配本机同一 LAN 前缀；推断存在共享交换下游，不代表已确认物理链路或端口',
+     info={synthetic=true,management=false,inference_kind='multiple_aps_same_lan',observed_ap_count=#aps,
+      evidence_source='当前 AP 管理地址 + 本机 LAN 前缀',sampled_at=out.sampled_at}}
+    out.nodes[#out.nodes+1]=target;map[id]=target
+   end
+  end
+  if target then
+   for _,ap in ipairs(aps)do
+    local parent=map[ap.parent]
+    local parentAllowed=not parent or parent.id=='router' or parent.id==ifaceId
+     or parent.kind=='group' and parent.parent==ifaceId
+     or parent.id==target.id
+    local alreadyPhysical=parent and (parent.kind=='switch_port' or parent.kind=='network_device')
+     or ap.link=='wireless' or ap.link=='learned' or ap.link=='local' or ap.link=='lldp'
+     or ap.info.backhaul or ap.info.backhaul_current
+    if parentAllowed and not alreadyPhysical and (not parent or parent.kind~='wifi' and (parent.kind~='switch' or parent.id==target.id)) then
+     ap.parent=target.id;ap.link='subnet'
+     ap.info.display_switch=target.id;ap.info.attachment_pending=true
+     ap.evidence='AP 管理地址与同一 LAN 下的交换机归组；上联端口未定位，不能视为物理直连'
+    end
+   end
+   for _,group in ipairs(out.nodes)do
+    if group.kind=='group' and group.id=='group:subnet:'..ifaceId and group.parent==ifaceId then
+     group.parent=target.id;group.link='subnet'
+     group.evidence='LAN 同网段终端分组归入此交换机；终端接入端口仍未定位'
+    end
+   end
+   if target.info.synthetic then target.info.observed_ap_count=#aps;target.info.sampled_at=out.sampled_at end
+  end
+ end end
  return out
 end
 -- Reuse the preceding snapshot until fresh link evidence replaces a remembered path.
