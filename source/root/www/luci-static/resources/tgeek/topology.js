@@ -1016,11 +1016,18 @@ return baseclass.extend({
    drawing.appendChild(svg('rect',{x:zone.x,y:zone.y,width:zone.width,height:zone.height,rx:12,fill:zone===l.zones[0]?'var(--background-color-high, #fbfdff)':'var(--background-color-medium, #f8fafc)',stroke:'var(--border-color-medium, #e7edf5)'}));
    drawing.appendChild(svg('text',{x:zone.x+12,y:zone.y+19,'font-size':11,fill:'var(--text-color-high, #6b7c93)'},[zone.label]));
   }
+  const graphChildren=new Map();
+  for(const child of l.nodes)if(!child.edgeHidden){graphChildren.set(child.parent,graphChildren.get(child.parent)||[]);graphChildren.get(child.parent).push(child);}
   for(const n of l.nodes){const p=l.map.get(n.parent);if(!p||n.edgeHidden)continue;
    const certain=['local','membership','lldp','learned','route'].includes(n.link),wireless=n.link==='wireless',pathData=n.edge||'M '+p.x+' '+(p.y+cardHeight-cardTop)+' C '+p.x+' '+(p.y+cardHeight-cardTop+6)+', '+n.x+' '+(n.y-cardTop-6)+', '+n.x+' '+(n.y-cardTop);
-   const scope=String(n.info.activity_scope||''),interval=Number(n.info.rate_interval),sampleAt=Number(this.data?.sampled_at),age=Date.now()/1000-sampleAt,stale=!!this.error||this.data?.partial===true||!Number.isFinite(sampleAt)||age<0||age>Math.min(300,Math.max(30,(Number.isFinite(interval)&&interval>0?interval:30)*2));
-   const aggregate=['switch_port','interface','bridge','vlan'].includes(n.kind)&&scope.includes('累计计数差值')&&scope.includes('不表示单台终端');
-   const rx=Number(n.info.rx_rate),tx=Number(n.info.tx_rate),validFlow=aggregate&&!stale&&Number.isFinite(rx)&&Number.isFinite(tx)&&rx>=0&&tx>=0&&(rx+tx)>0;
+   const portChildren=graphChildren.get(n.id)||[];
+   const singleMappedAP=portChildren.length===1&&portChildren[0].kind==='wifi'&&(portChildren[0].info.ap_uplink_fdb||portChildren[0].info.ap_uplink_inferred);
+   const apUsesPortRate=n.kind==='wifi'&&p.kind==='switch_port'&&singleMappedAP&&portChildren[0].id===n.id;
+   const portRateMoved=n.kind==='switch_port'&&singleMappedAP;
+   const flowInfo=apUsesPortRate?p.info:n.info,flowKind=apUsesPortRate?p.kind:n.kind;
+   const scope=String(flowInfo.activity_scope||''),interval=Number(flowInfo.rate_interval),sampleAt=Number(this.data?.sampled_at),age=Date.now()/1000-sampleAt,stale=!!this.error||this.data?.partial===true||!Number.isFinite(sampleAt)||age<0||age>Math.min(300,Math.max(30,(Number.isFinite(interval)&&interval>0?interval:30)*2));
+   const aggregate=['switch_port','interface','bridge','vlan'].includes(flowKind)&&scope.includes('累计计数差值')&&scope.includes('不表示单台终端');
+   const rx=Number(flowInfo.rx_rate),tx=Number(flowInfo.tx_rate),validFlow=aggregate&&!stale&&Number.isFinite(rx)&&Number.isFinite(tx)&&rx>=0&&tx>=0&&(rx+tx)>0&&!portRateMoved;
    const basePath=svg('path',{d:pathData,fill:'none',stroke:validFlow?'#548cdf':certain?'#a6c8ee':'#b8c3d2','stroke-width':validFlow?2.2:1.6,...(wireless?{'stroke-dasharray':'1 5','stroke-linecap':'round'}:!certain?{'stroke-dasharray':'5 5'}:{})});
    if(aggregate){
     const stamp=Number.isFinite(sampleAt)?new Date(sampleAt*1000).toLocaleTimeString():'未提供';
@@ -1117,7 +1124,18 @@ return baseclass.extend({
    if(i.medium_ap_pending)info.push(E('span',{},'Wi-Fi 已确认，AP 待定位；保留已知转发表路径。'));
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
   }
-  if(n.kind==='wifi'&&i.ap_uplink_pending){
+  if(n.kind==='wifi'&&i.ap_uplink_fdb){
+   const port=this.layout.map.get(i.ap_uplink_port),sw=this.layout.map.get(i.ap_uplink_switch);
+   const vlan=arr(i.ap_uplink_vlans).join('/');
+   info.push(E('span',{},'AP 转发路径：'+(sw?sw.label+' / ':'')+(port?port.label:'交换机端口')+(vlan?' · VLAN '+vlan:'')+' · '+text(i.ap_uplink_evidence_source||'FDB')+' · FDB 定位不等同于物理直连'));
+   if(Number.isFinite(i.ap_uplink_fdb_at))info.push(E('span',{},'AP 上联 FDB 样本：'+new Date(i.ap_uplink_fdb_at*1000).toLocaleString()));
+  }
+  if(n.kind==='wifi'&&i.ap_uplink_inferred){
+   const port=this.layout.map.get(i.ap_uplink_port),sw=this.layout.map.get(i.ap_uplink_switch);
+   info.push(E('span',{},'推断 AP 上联：'+(sw?sw.label+' / ':'')+(port?port.label:'交换机端口')+(i.ap_uplink_vlan?' · VLAN '+i.ap_uplink_vlan:'')+' · '+text(i.ap_uplink_evidence_source||'AP 客户端关联 + 动态 FDB')+' · 端口路径推断，不证明物理直连'));
+   if(Number.isFinite(i.ap_uplink_inferred_at))info.push(E('span',{},'推断采样：'+new Date(i.ap_uplink_inferred_at*1000).toLocaleString()));
+  }
+  if(n.kind==='wifi'&&i.ap_uplink_pending&&!i.ap_uplink_inferred){
    info.push(E('span',{},'AP 已确认，上联端口待定位；没有唯一的动态 FDB、LLDP 或端口证据。'));
    if(Number.isFinite(i.ap_uplink_at))info.push(E('span',{},'AP 上联核对采样：'+new Date(i.ap_uplink_at*1000).toLocaleString()));
   }

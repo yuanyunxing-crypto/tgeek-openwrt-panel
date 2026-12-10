@@ -85,6 +85,7 @@ for i=0,3 do
  else local c=parse('wireless-'..i..'/config',4096);if c then wirelessDiagnostics[#wirelessDiagnostics+1]={address=c.address,kind=c.kind,state='unavailable',reason='本轮采集超时或工具不可用，未返回有效客户端表'}end end
 end
 result=ap.merge(result,apSnapshots,evidence.contains)
+result=snmp.linkApNodes(result,switches)
 local pve=dofile('/usr/share/tgeek-panel/topology-pve.lua')
 local pveData=parse('pve',262144)
 local pveBase=pveData and pveData.available==true and json.stringify(result)or nil

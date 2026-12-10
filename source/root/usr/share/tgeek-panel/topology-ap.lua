@@ -185,6 +185,10 @@ function M.merge(out,snapshots,contains)
      else
       if n.kind~='router'then n.kind='wifi'end
       n.info.ap_source=s.source;n.info.experimental=true;n.info.sampled_at=s.at
+      local managementMac=mac(a.management_mac or a.mac)
+      if managementMac then n.info.ap_management_mac=managementMac end
+      local chassisMac=mac(a.chassis_id or a.chassis_mac)
+      if chassisMac then n.info.chassis_id=chassisMac end
       if a.name~=''then n.label=a.name end
       local active=a.online or a.backhaul_current or a.management_reachable or a.child_association or a.controller
       for _,known in ipairs(out.nodes)do if known.id~=n.id and mac(a.mac)and known.info.mac==mac(a.mac)and(known.state=='recent'or known.state=='neighbor'or known.state=='local'or known.state=='up'or known.state=='sampled'or known.state=='associated')then active=true end end

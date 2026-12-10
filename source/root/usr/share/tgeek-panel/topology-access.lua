@@ -24,6 +24,95 @@ function M.merge(out,contains)
    n.evidence='同一 LAN 唯一已发现交换机的临时展示归集；接入端口及有线/无线方式待定位，后续真实 FDB/AP/PVE 数据优先'
   elseif #matches>1 then n.info.display_switch_candidates=#matches end
  end end
+ -- Group current external APs with a uniquely identified switch on their LAN
+ -- prefix. If no managed switch matches, use an explicitly inferred switch node.
+ local function isAccess(iface)
+  local info=iface and iface.info or {}
+  if not iface or not iface.device or info.role=='uplink' then return false end
+  if info.role=='access' then return true end
+  for _,logical in ipairs(list(iface.logical))do if logical=='lan' then return true end end
+  return false
+ end
+ local function accessFor(node)
+  local found={}
+  local info=node.info or {}
+  for _,address in ipairs(list(info.addresses))do
+   if type(address)=='string' and not address:lower():match('^fe80:') then
+    for _,iface in ipairs(out.nodes)do if isAccess(iface) then
+     for _,prefix in ipairs(list(iface.info.addresses))do
+      if contains(prefix,address) then found[iface.id]=true end
+     end
+    end end
+   end
+  end
+  local count,id=0,nil
+  for key in pairs(found)do count=count+1;id=key end
+  return count==1 and map[id] or nil
+ end
+ local function currentAp(node)
+  local info=node.info or {};local parent=map[node.parent]
+  local meshParent=node.link=='wireless' or parent and parent.kind=='wifi'
+  if node.kind~='wifi' or not info.ap_source or (info.backhaul or info.backhaul_current) and meshParent then return false end
+  if node.state~='sampled' and node.state~='up' and node.state~='associated' then return false end
+  if node.link=='lldp' or node.link=='learned' or node.link=='local'
+    or parent and (parent.kind=='switch_port' or parent.kind=='switch' or parent.kind=='network_device' or parent.kind=='wifi') then return false end
+  local at=tonumber(info.sampled_at or info.ap_uplink_at or info.ap_reported_at)
+  return at and at<=out.sampled_at and out.sampled_at-at<=120
+ end
+ local byAccess={}
+ for _,node in ipairs(out.nodes)do if currentAp(node)then
+  local iface=accessFor(node)
+  if iface then
+   byAccess[iface.id]=byAccess[iface.id] or {}
+   byAccess[iface.id][#byAccess[iface.id]+1]=node
+  end
+ end end
+ for ifaceId,aps in pairs(byAccess)do if #aps>=2 then
+  local iface=map[ifaceId];local managed={}
+  for _,sw in ipairs(out.nodes)do if sw.kind=='switch' and (sw.state=='sampled' or sw.state=='web_online') then
+   local info=sw.info or {}
+   local management=map[info.management_access]
+   local addressAccess=accessFor(sw)
+   local managementConflict=management and management~=iface
+   if not managementConflict and (management==iface or sw.parent==ifaceId or addressAccess==iface) then managed[#managed+1]=sw end
+  end end
+  local target
+  if #managed==1 then target=managed[1]
+  elseif #managed==0 then
+   local id='switch:lan-inferred:'..ifaceId:gsub('[^%w_.%-]','-')
+   target=map[id]
+   if not target and #out.nodes<192 then
+    target={id=id,parent=ifaceId,kind='switch',label='未管理交换机 · 同网段推断',state='unknown',link='inference',
+     evidence='至少两台当前 AP 的管理地址唯一匹配本机同一 LAN 前缀；推断存在共享交换下游，不代表已确认物理链路或端口',
+     info={synthetic=true,management=false,inference_kind='multiple_aps_same_lan',observed_ap_count=#aps,
+      evidence_source='当前 AP 管理地址 + 本机 LAN 前缀',sampled_at=out.sampled_at}}
+    out.nodes[#out.nodes+1]=target;map[id]=target
+   end
+  end
+  if target then
+   for _,ap in ipairs(aps)do
+    local parent=map[ap.parent]
+    local parentAllowed=not parent or parent.id=='router' or parent.id==ifaceId
+     or parent.kind=='group' and parent.parent==ifaceId
+     or parent.id==target.id
+    local alreadyPhysical=parent and (parent.kind=='switch_port' or parent.kind=='network_device')
+     or ap.link=='wireless' or ap.link=='learned' or ap.link=='local' or ap.link=='lldp'
+     or ap.info.backhaul or ap.info.backhaul_current
+    if parentAllowed and not alreadyPhysical and (not parent or parent.kind~='wifi' and (parent.kind~='switch' or parent.id==target.id)) then
+     ap.parent=target.id;ap.link='subnet'
+     ap.info.display_switch=target.id;ap.info.attachment_pending=true
+     ap.evidence='AP 管理地址与同一 LAN 下的交换机归组；上联端口未定位，不能视为物理直连'
+    end
+   end
+   for _,group in ipairs(out.nodes)do
+    if group.kind=='group' and group.id=='group:subnet:'..ifaceId and group.parent==ifaceId then
+     group.parent=target.id;group.link='subnet'
+     group.evidence='LAN 同网段终端分组归入此交换机；终端接入端口仍未定位'
+    end
+   end
+   if target.info.synthetic then target.info.observed_ap_count=#aps;target.info.sampled_at=out.sampled_at end
+  end
+ end end
  return out
 end
 -- Reuse the preceding snapshot until fresh link evidence replaces a remembered path.
@@ -236,9 +325,10 @@ function M.inferApUplinks(out,previous)
   if label:match('^lag[%s%-]?%d') or label:match('^po[%s%-]?%d') or label:find('port%-channel') then return false end
   for _,node in ipairs(list(out.nodes))do
    if node.parent==port.id and node~=ap then
+    -- A known switch beyond this port makes it an inter-switch path. Multiple
+    -- AP nodes are allowed here; their shared path remains explicitly inferred.
     if node.kind=='switch' then return false end
-    if node.kind=='wifi' and node.info.role=='access_point' then return false end
-    if node.kind=='network_device' and (node.info.role=='switch' or node.info.role=='access_point') then return false end
+    if node.kind=='network_device' and node.info.role=='switch' then return false end
    end
   end
   for _,node in ipairs(list(out.nodes))do
@@ -251,9 +341,10 @@ function M.inferApUplinks(out,previous)
   local ai=type(ap.info)=='table' and ap.info or {}
   local isAp=ap.kind=='wifi' and (ai.role=='access_point' or ai.configured_access_point==true or ai.ap_source~=nil or ai.mac~=nil)
   local confirmedParent=map[ap.parent]
-  local alreadyLocated=confirmedParent and confirmedParent.kind=='switch_port'
-    or ap.link=='lldp' or ap.link=='learned' or ap.link=='local' or ap.link=='membership'
-  if isAp and not ai.backhaul and not ai.backhaul_current and ap.link~='wireless' and not alreadyLocated then
+  local meshParent=ap.link=='wireless' or confirmedParent and confirmedParent.kind=='wifi'
+  local alreadyLocated=confirmedParent and (confirmedParent.kind=='switch_port' or confirmedParent.kind=='switch' or confirmedParent.kind=='network_device')
+    or ap.link=='lldp' or ap.link=='learned' or ap.link=='local'
+  if isAp and not meshParent and not alreadyLocated then
    local matched,seenMacs={},{}
    for _,client in ipairs(list(out.nodes))do
     local ci=type(client.info)=='table' and client.info or {}
@@ -287,8 +378,10 @@ function M.inferApUplinks(out,previous)
   end
  end
  for _,group in pairs(candidatesByPort)do
-  if #group==1 then
-   local ap,candidate=group[1].ap,group[1].candidate
+  -- Each AP is validated independently. Several APs may share a discovered
+  -- port; the path stays an inference and is never presented as a direct cable.
+  for _,entry in ipairs(group)do
+   local ap,candidate=entry.ap,entry.candidate
    local ai=ap.info;local prior=oldMap[ap.id];local pi=prior and prior.info or {}
    local same=pi.ap_uplink_candidate_port==candidate.port
      and tostring(pi.ap_uplink_candidate_vlan or '')==candidate.vlan
@@ -302,10 +395,12 @@ function M.inferApUplinks(out,previous)
    if samples>=2 then
     local port=map[candidate.port]
     if port and ap.parent~=port.id then
-     ap.parent=port.id;ap.link='inference';ap.info.ap_uplink_inferred=true
+     ap.parent=port.id;ap.link='inference';ap.info.ap_uplink_inferred=true;ap.info.ap_uplink_pending=nil
+     ap.info.ap_uplink_port=port.id;ap.info.ap_uplink_switch=candidate.switch
      ap.info.ap_uplink_inferred_at=now;ap.info.ap_uplink_vlan=candidate.vlan
      ap.info.ap_uplink_evidence_source=ai.ap_uplink_evidence_source
-     ap.evidence='推断的 AP 上联：至少两台唯一关联终端的动态 FDB 连续多轮定位到同一交换机 VLAN/端口；证据来源：AP/AC 当前客户端关联 + SNMP FDB；采样：'..os.date('%Y/%m/%d %H:%M:%S',now)..'；不代表已确认物理直连'
+     local shared=#group>1 and '；同端口还有其他 AP 路径，按共享下游展示' or ''
+     ap.evidence='推断的 AP 上联：至少两台唯一关联终端的动态 FDB 连续多轮定位到同一交换机 VLAN/端口；证据来源：AP/AC 当前客户端关联 + SNMP FDB；采样：'..os.date('%Y/%m/%d %H:%M:%S',now)..'；不代表已确认物理直连'..shared
     end
    end
   end
