@@ -6,6 +6,7 @@
 
 'require poll';
 'require tgeek.overview as overview';
+'require tgeek.mosdns-summary as mosdnsSummary';
 
 
 
@@ -1582,6 +1583,7 @@ return baseclass.extend({
 
     renderExtras() {
         return [
+            mosdnsSummary.render(),
             overview.render(),
             E('footer', { class: 'tgeek-unified-footer' }, [
                 E('strong', {}, '钛极科技 · TGEEK'),
