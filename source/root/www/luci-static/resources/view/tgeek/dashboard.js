@@ -150,7 +150,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
  .tgeek-layout-compact .tgeek-overview-column:first-child>.tgeek-box{flex:1 0 auto!important;overflow:visible}
  .tgeek-layout-compact .tgeek-overview-column:last-child>.tgeek-box:not(.tgeek-lan-compact){flex:0 0 auto;overflow:visible}
  .tgeek-layout-compact .tgeek-overview-column:last-child>.tgeek-lan-compact{flex:1 0 auto!important;display:flex;flex-direction:column;overflow:visible}
- .tgeek-layout-compact .tgeek-lan-compact>.tgeek-lan-list{flex:0 0 auto;min-height:0;max-height:260px!important;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+ .tgeek-layout-compact .tgeek-lan-compact>.tgeek-lan-list{flex:1 1 0%;min-height:0;height:auto;max-height:none!important;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
  .tgeek-layout-compact .tgeek-lan-compact>.tgeek-traffic-top,.tgeek-layout-compact .tgeek-lan-compact>.tgeek-compact-fold{flex-shrink:0}
 }
 @media(max-width:900px){
@@ -282,7 +282,7 @@ body.tgeek-dashboard-page .main-right,body.tgeek-dashboard-page #maincontent>.co
  .tgeek-layout-compact .tgeek-overview-column:first-child>.tgeek-box{flex:1 0 auto!important;overflow:visible}
  .tgeek-layout-compact .tgeek-overview-column:last-child>.tgeek-box:not(.tgeek-lan-compact){flex:0 0 auto;overflow:visible}
  .tgeek-layout-compact .tgeek-overview-column:last-child>.tgeek-lan-compact{flex:1 0 auto!important;display:flex;flex-direction:column;overflow:visible}
- .tgeek-layout-compact .tgeek-lan-compact>.tgeek-lan-list{flex:0 0 auto;min-height:0;max-height:260px!important;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+ .tgeek-layout-compact .tgeek-lan-compact>.tgeek-lan-list{flex:1 1 0%;min-height:0;height:auto;max-height:none!important;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
  .tgeek-layout-compact .tgeek-lan-compact>.tgeek-traffic-top,.tgeek-layout-compact .tgeek-lan-compact>.tgeek-compact-fold{flex-shrink:0}
 }
 @media(max-width:900px){
