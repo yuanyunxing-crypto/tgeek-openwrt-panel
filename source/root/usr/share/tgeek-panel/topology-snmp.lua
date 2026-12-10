@@ -370,4 +370,81 @@ function M.merge(out,switches)
  out.warnings[#out.warnings+1]='上联的 MAC/邻居交叉判断仅为虚线推断；多交换机候选不唯一时不推断层级。交换机使用只读 SNMP 或手动导入的 Web MAC 表快照。LLDP 用于邻居关系，FDB 只表示下游学习；未定位上联的交换机单独分组。'
  return out
 end
+-- Match AP management/chassis MACs to a single fresh switch FDB port after
+-- vendor AP nodes have been normalized. FDB locates a forwarding path, not a
+-- guaranteed direct cable; LLDP remains the stronger adjacency evidence.
+function M.linkApNodes(out,switches)
+ local map,aliases={},{}
+ for _,node in ipairs(out.nodes)do
+  map[node.id]=node
+  if node.kind=='wifi' and type(node.info)=='table' and node.info.ap_source then
+   local info=node.info;local seen={}
+   for _,value in ipairs({info.ap_management_mac,info.chassis_id,info.mac})do
+    local m=mac(value)
+    if m and not seen[m]then
+     seen[m]=true;aliases[m]=aliases[m]or {};aliases[m][#aliases[m]+1]=node
+    end
+   end
+  end
+ end
+ local now=tonumber(out.sampled_at)
+ if not now then return out end
+ for _,node in ipairs(out.nodes)do
+  if node.kind=='wifi' and type(node.info)=='table' and node.info.ap_source then
+   local info=node.info;local parent=map[node.parent]
+   local preserve=info.backhaul or info.backhaul_current or node.link=='wireless'
+    or node.link=='lldp' or node.link=='learned' or node.link=='local'
+    or parent and (parent.kind=='wifi' or parent.kind=='switch_port')
+   if not preserve then
+    local candidates={}
+    for m,owners in pairs(aliases)do
+     local owns=false;for _,owner in ipairs(owners)do if owner==node then owns=true;break end end
+     if owns and #owners==1 then
+      for _,sw in ipairs(switches or {})do
+       local sampled=tonumber(sw.sampled_at)or now
+       local fresh=sampled<=now and now-sampled<=90
+       if sw.id and fresh and sw.available then
+        local ports=keys(sw.fdb and sw.fdb[m]or {})
+        if #ports==1 then
+         local idx=ports[1];local portId=sw.portids and sw.portids[idx];local port=portId and map[portId]
+         local raw=sw.ports and sw.ports[idx]
+         local blocked=not port or port.kind~='switch_port' or port.state=='down'
+          or port.info.port_mapping=='bridge_only' or tonumber(port.info.iftype)==161
+          or not sw.web and not tonumber(port.info.ifindex)
+          or sw.inferred_uplink and tostring(sw.inferred_uplink)==tostring(idx)
+          or sw.web_uplinks and sw.web_uplinks[portId]
+         if not blocked then
+          for _,child in ipairs(out.nodes)do
+           if child.parent==portId and (child.kind=='switch'
+             or child.kind=='network_device' and child.info.role=='switch')then blocked=true;break end
+          end
+         end
+         if not blocked then
+          local key=portId
+          candidates[key]=candidates[key]or {switch=sw,port=port,idx=idx,mac=m,web=sw.web==true}
+         end
+        end
+       end
+      end
+     end
+    end
+    local count,candidate=0,nil
+    for _,value in pairs(candidates)do count=count+1;candidate=value end
+    if count==1 and candidate then
+     node.parent=candidate.port.id
+     node.link=candidate.web and 'inference'or 'learned'
+     info.ap_uplink_fdb=true;info.ap_uplink_port=candidate.port.id
+     info.ap_uplink_switch=candidate.switch.id;info.ap_uplink_mac=candidate.mac
+     info.ap_uplink_fdb_at=tonumber(candidate.switch.sampled_at)or now
+     info.ap_uplink_evidence_source=candidate.web and 'Web MAC 表快照' or '交换机当前 SNMP 动态 FDB'
+     info.attachment_pending=nil;info.ap_uplink_pending=nil
+     node.evidence=candidate.web
+      and 'AP 管理 MAC 唯一出现在交换机 Web MAC 表端口；这是转发路径线索，端口直连关系仍待核实'
+      or 'AP 管理 MAC/LLDP chassis MAC 唯一匹配交换机当前动态 FDB 端口；已定位转发路径，不等同于物理直连证明'
+    end
+   end
+  end
+ end
+ return out
+end
 return M
