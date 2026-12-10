@@ -249,7 +249,7 @@ function M.inferApUplinks(out,previous)
  local candidatesByPort={}
  for _,ap in ipairs(list(out.nodes))do
   local ai=type(ap.info)=='table' and ap.info or {}
-  local isAp=ap.kind=='wifi' and (ai.role=='access_point' or ai.configured_access_point==true)
+  local isAp=ap.kind=='wifi' and (ai.role=='access_point' or ai.configured_access_point==true or ai.ap_source~=nil or ai.mac~=nil)
   local confirmedParent=map[ap.parent]
   local alreadyLocated=confirmedParent and confirmedParent.kind=='switch_port'
     or ap.link=='lldp' or ap.link=='learned' or ap.link=='local' or ap.link=='membership'
@@ -305,7 +305,7 @@ function M.inferApUplinks(out,previous)
      ap.parent=port.id;ap.link='inference';ap.info.ap_uplink_inferred=true
      ap.info.ap_uplink_inferred_at=now;ap.info.ap_uplink_vlan=candidate.vlan
      ap.info.ap_uplink_evidence_source=ai.ap_uplink_evidence_source
-     ap.evidence='推断的 AP 上联：至少两台唯一关联终端的动态 FDB 连续多轮定位到同一交换机 VLAN/端口；不代表已确认物理直连'
+     ap.evidence='推断的 AP 上联：至少两台唯一关联终端的动态 FDB 连续多轮定位到同一交换机 VLAN/端口；证据来源：AP/AC 当前客户端关联 + SNMP FDB；采样：'..os.date('%Y/%m/%d %H:%M:%S',now)..'；不代表已确认物理直连'
     end
    end
   end
