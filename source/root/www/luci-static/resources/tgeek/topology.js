@@ -1021,7 +1021,13 @@ return baseclass.extend({
    const scope=String(n.info.activity_scope||''),interval=Number(n.info.rate_interval),sampleAt=Number(this.data?.sampled_at),age=Date.now()/1000-sampleAt,stale=!!this.error||this.data?.partial===true||!Number.isFinite(sampleAt)||age<0||age>Math.min(300,Math.max(30,(Number.isFinite(interval)&&interval>0?interval:30)*2));
    const aggregate=['switch_port','interface','bridge','vlan'].includes(n.kind)&&scope.includes('累计计数差值')&&scope.includes('不表示单台终端');
    const rx=Number(n.info.rx_rate),tx=Number(n.info.tx_rate),validFlow=aggregate&&!stale&&Number.isFinite(rx)&&Number.isFinite(tx)&&rx>=0&&tx>=0&&(rx+tx)>0;
-   drawing.appendChild(svg('path',{d:pathData,fill:'none',stroke:validFlow?'#548cdf':certain?'#a6c8ee':'#b8c3d2','stroke-width':validFlow?2.2:1.6,...(wireless?{'stroke-dasharray':'1 5','stroke-linecap':'round'}:!certain?{'stroke-dasharray':'5 5'}:{})}));
+   const basePath=svg('path',{d:pathData,fill:'none',stroke:validFlow?'#548cdf':certain?'#a6c8ee':'#b8c3d2','stroke-width':validFlow?2.2:1.6,...(wireless?{'stroke-dasharray':'1 5','stroke-linecap':'round'}:!certain?{'stroke-dasharray':'5 5'}:{})});
+   if(aggregate){
+    const stamp=Number.isFinite(sampleAt)?new Date(sampleAt*1000).toLocaleTimeString():'未提供';
+    const status=stale?(this.error?'采集失败或不完整':'样本过期'):(rx+tx>0?'采样期间有流量':'采样期间无流量');
+    basePath.appendChild(svg('title',{},['接口/端口聚合速率 · '+status+' · RX '+(Number.isFinite(rx)?flowRate(rx):'未提供')+' · TX '+(Number.isFinite(tx)?flowRate(tx):'未提供')+' · RX 指向父级/上游，TX 指向子级/下游 · 样本 '+stamp+' · 间隔 '+(interval||'未知')+' 秒']));
+   }
+   drawing.appendChild(basePath);
    if(validFlow){
     const strength=rx+tx<1024?'低':rx+tx<102400?'中':'高',duration=rx+tx<1024?'2.8s':rx+tx<102400?'1.8s':'1.1s';
     const stamp=new Date(sampleAt*1000).toLocaleTimeString();
