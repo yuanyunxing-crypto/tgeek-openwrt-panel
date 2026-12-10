@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r39 Official
+name: Build and publish TGEEK Panel 1.9.66-r40 Official
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-39_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-40_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -50,53 +50,45 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r39.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r39.apk
+            cp luci-app-tgeek-panel-1.9.66-r40.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r40.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r39-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r39-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r40-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r40-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-39_all.ipk luci-app-tgeek-panel-1.9.66-r39.apk TGEEK-Panel-1.9.66-r39-Source.tar.gz TGEEK-Panel-1.9.66-r39-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-40_all.ipk luci-app-tgeek-panel-1.9.66-r40.apk TGEEK-Panel-1.9.66-r40-Source.tar.gz TGEEK-Panel-1.9.66-r40-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r39
+          tag=v1.9.66-r40
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-39_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r39.apk \
-              dist/TGEEK-Panel-1.9.66-r39-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r39-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-40_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r40.apk \
+              dist/TGEEK-Panel-1.9.66-r40-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r40-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r39 正式版" \
-              --notes "正式版 r39 在现有 2 秒接口采样中补充网桥成员链路读取，不新增轮询、RPC、进程或依赖；按成员分别展示实际协商速率，PVE VirtIO 和原有链路逻辑保持不变。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
-              dist/luci-app-tgeek-panel_1.9.66-39_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r39.apk \
-              dist/TGEEK-Panel-1.9.66-r39-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r39-Install.md \
+              --title "TGEEK Panel 1.9.66-r40 正式版" \
+              --notes "正式版 r40 改进 AP/Mesh 上联推断和拓扑线路流量展示。AP 上联推断要求完整 AP/AC 关联、至少两台终端同 VLAN 动态 FDB 连续两轮一致；线路活动复用现有接口/端口计数差值，不表示单台终端速率，不新增采集任务或后台进程。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              dist/luci-app-tgeek-panel_1.9.66-40_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r40.apk \
+              dist/TGEEK-Panel-1.9.66-r40-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r40-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r38-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r39**
+          cat > /tmp/tgeek-panel-r40-notes.md <<'NOTES'
+          **正式版 · TGEEK Panel 1.9.66-r40**
 
           PVE 宿主机 CPU 和温度只由前端直接请求 PVE Exporter 获取，不从路由器 /tmp 快照读取。路由器全量快照不再覆盖有效 PVE 卡片；PVE 请求失败时保留最近一次有效样本，并显示样本年龄和错误状态。
 
-          r39 增加桥接网卡成员链路补充检测：复用现有 2 秒接口采样读取 brif 成员的 carrier、speed、duplex 与 operstate，在原有 LAN/WAN 链路详情中展示各成员状态和实际协商速率；物理网卡、PVE VirtIO、拓扑和流量采集逻辑保持不变。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
+          r40 改进 AP/Mesh 到交换机端口的保守推断，并在拓扑中显示接口/端口聚合流量方向。AP 上联推断要求 AP/AC 当前完整关联、至少两台终端 MAC 在同 VLAN 动态 FDB 连续两轮定位到同一物理端口；流量动画复用现有计数差值，不展示成设备级速度，也不新增轮询或后台进程。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r39 正式版" --notes-file /tmp/tgeek-panel-r38-notes.md
+          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r40 正式版" --notes-file /tmp/tgeek-panel-r40-notes.md
 
-          # Remove only superseded Panel releases; keep standalone PVE releases.
-          for old_tag in $(gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("v1.9.66-r") or . == "v1.9.102")'); do
-            [ "$old_tag" = "$tag" ] || gh release delete "$old_tag" --cleanup-tag --yes
-          done
-          # Remove orphaned older Panel tags that had no corresponding Release.
-          git fetch --force --prune --prune-tags origin
-          for old_tag in $(git tag --list 'v1.9.66-r*' 'v1.9.102'); do
-            [ "$old_tag" = "$tag" ] || git push origin ":refs/tags/$old_tag"
-          done
+          # Keep all previous releases and tags intact.
