@@ -687,7 +687,7 @@ function networkCards(network, stale, pveData) {
                     return Number.isFinite(Number(match.rate_mbps)) && Number(match.rate_mbps) > 0 ?
                         Number(match.rate_mbps).toFixed(1) + ' Mbps' : '未确认';
                 })())])]
-                : [E('div', {}, [E('small', {}, '物理链路协商'), E('b', {class:'tgeek-link-value'}, physicalLinkText(d))])]
+                : [E('div', {}, [E('small', {}, '物理链路协商'), E('b', {class:'tgeek-link-value'}, physicalLinkText(d))])])
             ])])
         ]);
     });
