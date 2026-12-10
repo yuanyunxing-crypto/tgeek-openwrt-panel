@@ -1016,11 +1016,18 @@ return baseclass.extend({
    drawing.appendChild(svg('rect',{x:zone.x,y:zone.y,width:zone.width,height:zone.height,rx:12,fill:zone===l.zones[0]?'var(--background-color-high, #fbfdff)':'var(--background-color-medium, #f8fafc)',stroke:'var(--border-color-medium, #e7edf5)'}));
    drawing.appendChild(svg('text',{x:zone.x+12,y:zone.y+19,'font-size':11,fill:'var(--text-color-high, #6b7c93)'},[zone.label]));
   }
+  const graphChildren=new Map();
+  for(const child of l.nodes)if(!child.edgeHidden){graphChildren.set(child.parent,graphChildren.get(child.parent)||[]);graphChildren.get(child.parent).push(child);}
   for(const n of l.nodes){const p=l.map.get(n.parent);if(!p||n.edgeHidden)continue;
    const certain=['local','membership','lldp','learned','route'].includes(n.link),wireless=n.link==='wireless',pathData=n.edge||'M '+p.x+' '+(p.y+cardHeight-cardTop)+' C '+p.x+' '+(p.y+cardHeight-cardTop+6)+', '+n.x+' '+(n.y-cardTop-6)+', '+n.x+' '+(n.y-cardTop);
-   const scope=String(n.info.activity_scope||''),interval=Number(n.info.rate_interval),sampleAt=Number(this.data?.sampled_at),age=Date.now()/1000-sampleAt,stale=!!this.error||this.data?.partial===true||!Number.isFinite(sampleAt)||age<0||age>Math.min(300,Math.max(30,(Number.isFinite(interval)&&interval>0?interval:30)*2));
-   const aggregate=['switch_port','interface','bridge','vlan'].includes(n.kind)&&scope.includes('累计计数差值')&&scope.includes('不表示单台终端');
-   const rx=Number(n.info.rx_rate),tx=Number(n.info.tx_rate),validFlow=aggregate&&!stale&&Number.isFinite(rx)&&Number.isFinite(tx)&&rx>=0&&tx>=0&&(rx+tx)>0;
+   const portChildren=graphChildren.get(n.id)||[];
+   const singleMappedAP=portChildren.length===1&&portChildren[0].kind==='wifi'&&(portChildren[0].info.ap_uplink_fdb||portChildren[0].info.ap_uplink_inferred);
+   const apUsesPortRate=n.kind==='wifi'&&p.kind==='switch_port'&&singleMappedAP&&portChildren[0].id===n.id;
+   const portRateMoved=n.kind==='switch_port'&&singleMappedAP;
+   const flowInfo=apUsesPortRate?p.info:n.info,flowKind=apUsesPortRate?p.kind:n.kind;
+   const scope=String(flowInfo.activity_scope||''),interval=Number(flowInfo.rate_interval),sampleAt=Number(this.data?.sampled_at),age=Date.now()/1000-sampleAt,stale=!!this.error||this.data?.partial===true||!Number.isFinite(sampleAt)||age<0||age>Math.min(300,Math.max(30,(Number.isFinite(interval)&&interval>0?interval:30)*2));
+   const aggregate=['switch_port','interface','bridge','vlan'].includes(flowKind)&&scope.includes('累计计数差值')&&scope.includes('不表示单台终端');
+   const rx=Number(flowInfo.rx_rate),tx=Number(flowInfo.tx_rate),validFlow=aggregate&&!stale&&Number.isFinite(rx)&&Number.isFinite(tx)&&rx>=0&&tx>=0&&(rx+tx)>0&&!portRateMoved;
    const basePath=svg('path',{d:pathData,fill:'none',stroke:validFlow?'#548cdf':certain?'#a6c8ee':'#b8c3d2','stroke-width':validFlow?2.2:1.6,...(wireless?{'stroke-dasharray':'1 5','stroke-linecap':'round'}:!certain?{'stroke-dasharray':'5 5'}:{})});
    if(aggregate){
     const stamp=Number.isFinite(sampleAt)?new Date(sampleAt*1000).toLocaleTimeString():'未提供';
