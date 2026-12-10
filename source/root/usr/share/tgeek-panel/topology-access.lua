@@ -50,9 +50,11 @@ function M.merge(out,contains)
   return count==1 and map[id] or nil
  end
  local function currentAp(node)
-  local info=node.info or {}
+  local info=node.info or {};local parent=map[node.parent]
   if node.kind~='wifi' or not info.ap_source or info.backhaul or info.backhaul_current then return false end
   if node.state~='sampled' and node.state~='up' and node.state~='associated' then return false end
+  if node.link=='lldp' or node.link=='learned' or node.link=='local' or node.link=='wireless'
+    or parent and (parent.kind=='switch_port' or parent.kind=='switch' or parent.kind=='network_device' or parent.kind=='wifi') then return false end
   local at=tonumber(info.sampled_at or info.ap_uplink_at or info.ap_reported_at)
   return at and at<=out.sampled_at and out.sampled_at-at<=120
  end
