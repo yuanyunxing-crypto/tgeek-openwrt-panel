@@ -1,22 +1,14 @@
-# TGEEK PVE 安装总览
+# TGEEK PVE Exporter 1.4.2 与 Panel r30 对接说明
 
-本仓库当前配套版本：
+本说明覆盖 PVE 宿主机安装 TGEEK Exporter，以及 OpenWrt 上配置 PVE 地址和监控 Token。
 
-- OpenWrt 面板：**TGEEK Panel 1.9.66-r10**（OpenWrt 24.10 用 IPK，OpenWrt 25.x 用 APK）。
-- PVE 宿主采集器：**TGEEK PVE Exporter 1.4.2**（在 PVE 宿主机安装，不是在 OpenWrt 虚拟机里安装）。
+- LuCI 面板正式版：[TGEEK Panel 1.9.66-r30](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r30)。OpenWrt 24.10 安装 IPK，OpenWrt 25.x 安装 APK。
+- PVE Exporter 1.4.2 安装在 **PVE 宿主机**，不安装在 OpenWrt 虚拟机中。
+- PVE 宿主 CPU、温度、NVMe 等指标由 LuCI 通过 HTTP 直连 PVE Exporter。它们不从路由器 `/tmp` 快照读取，也不写入路由器快照。OpenWrt 来宾机内存则读取本机 `/proc/meminfo`。
 
-面板包、校验和及在线安装命令见 [Panel 1.9.66-r10 安装说明](TGEEK-Panel-1.9.66-Install.md)。PVE 1.4.2 的完整安全说明、故障排查、回滚与卸载步骤见 [PVE Exporter 1.4.2 安装说明](TGEEK-PVE-1.4.2-Install.md)。
+## 1. 在 PVE 宿主机安装 Exporter
 
-## 安装前确认
-
-1. 确认 PVE 管理地址和 OpenWrt 能访问到的地址；下文示例地址需要替换为实际值。
-2. PVE 宿主机需运行 systemd，并具备 Python 3；温度采集依赖硬件/内核暴露传感器。
-3. PVE 与 OpenWrt 虚拟机之间只需可达管理网地址。安装器不会更改 PVE 网络、VM、交换机或防火墙，也不会自动开放 WAN 端口。
-4. 监控 Token 是独立的只读采集凭据，不是 PVE 登录密码或 Web API Token。不要把 Token 上传到仓库、截图或聊天中。
-
-## 一、在 PVE 宿主机安装采集器
-
-以下命令只在 **PVE 宿主机**执行。下载包带 SHA-256 校验：
+以下命令在 **PVE 宿主机**执行。安装包带 SHA-256 校验：
 
 ```bash
 cd /tmp
@@ -26,62 +18,87 @@ curl -fL --connect-timeout 10 --max-time 120 \
 echo '8fd70f85cde4ca49f663f68fdf406eea9d5edb4b27175f5cd8838dcdeed9842b  TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz' | sha256sum -c -
 tar -xzf TGEEK-PVE-Exporter-1.4.2-InstallKit.tar.gz
 cd tgeek-pve-exporter-1.4.2
-```
-
-首次安装运行交互式配置，按提示填写 PVE 实际管理地址、OpenWrt 访问 PVE 时的来源地址及监控端口：
-
-```bash
 bash setup.sh
 ```
 
-升级已有 TGEEK PVE Exporter 时，在解压目录运行：
+首次安装向导会询问：
+
+1. **PVE 实际内网管理 IPv4**：Exporter 绑定并监听的地址，必须是 OpenWrt 虚拟机能够路由到的 PVE 地址。
+2. **OpenWrt 访问 PVE 时的实际源 IPv4**：来源白名单。在 OpenWrt 上用 `ip -4 route get "$PVE_IP"` 查询，填写结果中的 `src` 地址。
+3. **监控端口**：默认 `18765`。
+4. **监控 Token**：向导生成一枚 TGEEK 专用 Bearer Token 并显示一次。请安全保存，稍后在 OpenWrt 配置时使用。
+
+此 Token 是 TGEEK Exporter 的独立只读凭据，不是 PVE 登录密码，也不是 Proxmox API Token。Token 保存在 PVE 的 `/etc/default/tgeek-pve-exporter`。不要将 Token 放进 URL、仓库、截图或诊断输出。安装器不会自动更改 PVE 防火墙；若启用了防火墙，只允许上面填写的 OpenWrt 源地址访问该端口，不要映射到 WAN。
+
+安装后在 PVE 检查服务和监听地址：
 
 ```bash
-bash install.sh upgrade
-```
-
-升级会沿用现有绑定地址、来源限制和 Token。已安装设备不需要重新生成 Token。
-
-检查 PVE 服务：
-
-```bash
-bash install.sh status
 systemctl is-active tgeek-pve-exporter.service
-systemctl status tgeek-pve-network-snapshot.timer --no-pager
+ss -lntp 'sport = :18765'
 ```
 
-## 二、在 OpenWrt 安装面板并配置 PVE 地址
+## 2. 在 OpenWrt 配置 PVE 地址和 Token
 
-先按 [Panel 1.9.66-r10 安装说明](TGEEK-Panel-1.9.66-Install.md) 安装与系统版本对应的包。PVE 的 `.tar.gz` 是宿主采集器安装包，不能交给 OpenWrt 的 opkg/apk 安装。
-
-OpenWrt 上设置的 PVE 地址必须是路由实际可达的地址；源地址应与 PVE 安装时设置的允许来源地址一致：
+先在 OpenWrt 安装 r30 面板，然后通过 SSH 登录 OpenWrt。这里的地址是 **PVE Exporter 的内网地址和端口**，不是 PVE Web/API 的 8006 端口：
 
 ```sh
 PVE_IP=192.168.2.254
 MONITOR_PORT=18765
 
-# 确认 OpenWrt 到 PVE 的路由及实际源地址
+# 确认 OpenWrt 到 PVE 的出口路由及实际源地址
 ip -4 route get "$PVE_IP"
+```
 
-# 输入 PVE 第一步配置的同一枚 Token；避免在共享终端或截图中暴露
-printf '输入 PVE 监控 Token：'
+按 PVE 安装向导中显示的同一枚 Token 输入提示：
+
+```sh
+printf '输入 PVE TGEEK 监控 Token（输入会显示在终端）：'
 read -r TOKEN
 sh /usr/share/tgeek-panel/configure-pve.sh enable "$PVE_IP" "$MONITOR_PORT" "$TOKEN"
 unset TOKEN
-
 sh /usr/share/tgeek-panel/configure-pve.sh status
-sh /usr/share/tgeek-panel/verify.sh
 ```
 
-重新登录 LuCI 并打开面板，等待一轮采集。面板升级后若界面未刷新，可执行 `/etc/init.d/rpcd restart`，退出 LuCI 后重新登录并强制刷新浏览器缓存。更新面板不会要求重新安装 PVE 采集器或重新输入已有 Token。
+配置脚本会把启用状态、Exporter URL 和 Token 写入 OpenWrt 的 `/etc/config/tgeek-panel`，并将配置文件权限设为仅 root 可读。URL 形式为：
 
-## 常见检查
+```text
+http://<PVE内网IPv4>:18765/metrics
+```
+
+路由器采集程序从 UCI 配置读取地址和 Token，在 HTTP `Authorization: Bearer` 请求头中携带 Token，并直接请求 PVE Exporter。页面首个请求立即发起，之后约每 5 秒独立请求一次；请求失败时保留页面中最近一次从 PVE 成功取得的数据并显示样本状态。PVE CPU、温度和 NVMe 数据不经过路由器的 `/tmp` 快照。
+
+## 3. 验证 OpenWrt 到 PVE 的直连采集
+
+下面的检查只输出成功/失败状态，不打印 Token 或原始指标 JSON：
+
+```sh
+timeout 6 /usr/libexec/tgeek-panel-pve 2>/dev/null |
+awk -F '\t' '
+  $1 == "TGEEK_PVE" {
+    if ($2 == "ERROR") print "PVE 直连接口请求失败"
+    else if ($2 ~ /^\{.*"host"/) print "PVE 直连接口已返回宿主机数据"
+    else print "PVE 接口返回内容格式异常"
+    found=1
+  }
+  END { if (!found) print "没有 PVE 响应：检查启用状态、地址、路由和 Token" }
+'
+```
+
+当前连接配置可用以下命令查看；Token 不会被打印：
+
+```sh
+sh /usr/share/tgeek-panel/configure-pve.sh status
+```
+
+重新登录 LuCI 面板后，PVE 硬件卡片的样本时间应随直连采集更新。手动刷新全量数据不会改为读取路由器快照。
+
+## 常见问题
 
 | 现象 | 检查 |
 | --- | --- |
-| 连接失败 | PVE 执行 `systemctl is-active tgeek-pve-exporter.service` 和 `ss -lntp 'sport = :18765'`；确认 PVE 管理地址已配置且 OpenWrt 可达 |
-| 401 | Token 缺失或不一致；不要用不带 Token 的浏览器请求判定服务故障 |
-| 403 | OpenWrt 到 PVE 的实际路由源地址与 PVE 的允许来源地址不一致 |
-| PVE 网络拓扑不可用 | 按 [1.4.2 故障排查](TGEEK-PVE-1.4.2-Install.md) 运行只读诊断脚本；分享输出前确认不含 Token |
+| 没有 PVE 响应 / 连接超时 | OpenWrt 的 `ip -4 route get "$PVE_IP"`；PVE 监听地址、端口及防火墙 |
+| 返回 401 | OpenWrt 配置中的 Token 与 PVE 安装时生成的 Token 不一致，或配置未启用 |
+| 返回 403 | 请求源地址不在 PVE 允许来源列表；核对 OpenWrt 路由实际 `src` |
+| PVE 网络拓扑不可用 | 按 [PVE Exporter 1.4.2 说明](TGEEK-PVE-1.4.2-Install.md) 运行只读诊断脚本 |
 
-更完整的地址变化、只读诊断、回滚及卸载流程见 [PVE Exporter 1.4.2 安装说明](TGEEK-PVE-1.4.2-Install.md)。
+升级已安装的 PVE Exporter 时，在解压目录执行 `bash install.sh upgrade`。升级会沿用现有绑定地址、来源限制和 Token；无需重新配置 OpenWrt。完整安全说明、故障排查、回滚与卸载见 [TGEEK PVE Exporter 1.4.2 安装说明](TGEEK-PVE-1.4.2-Install.md)。

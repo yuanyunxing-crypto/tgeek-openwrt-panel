@@ -79,4 +79,6 @@ OpenWrt 24.10 的 IPK 外层是 OpenWrt `opkg` 使用的 gzip 压缩 tar，包�
 - OpenWrt 25 的 hostapd 当前客户端、MX5300 当前客户端表、Mesh 节点与交换机 FDB/LLDP 需以现场当前输出核对。源码不能凭 DHCP 租约或旧 FDB 推断 AP 父级。
 - OAF 6.17 是否提供 `appfilter dev_list`、返回对象字段是否匹配，需在实际安装上通过 `ubus -v list appfilter` 和只读调用确认。若没有 `dev_list`，OAF 模块报告不可用，不影响其他面板模块。
 
-PVE 宿主机 Exporter 仍单独安装，沿用现有 TGEEK PVE 1.4.2 安装包与说明。
+## PVE 宿主机数据对接
+
+PVE 宿主机 CPU、温度和 NVMe 数据由面板直接请求 PVE 上的 TGEEK Exporter；路由器只保存连接配置，不将 PVE 指标放入 `/tmp` 快照。首次安装或更换地址/Token 时，按 [PVE Exporter 与 OpenWrt 对接说明](TGEEK-PVE-Install.md) 在 PVE 生成 TGEEK Bearer Token，再在 OpenWrt 配置可达的 PVE 内网地址、端口和同一枚 Token。升级已配置的 PVE Exporter 时会沿用原有地址、来源限制和 Token。

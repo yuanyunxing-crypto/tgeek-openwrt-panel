@@ -1,10 +1,10 @@
-# TGEEK PVE Exporter 1.4.2（适配 TGEEK Panel 1.9.66-r7）
+# TGEEK PVE Exporter 1.4.2（适配 TGEEK Panel 1.9.66-r30 正式版）
 
-当前面板安装请参阅 [TGEEK Panel 1.9.66-r7 安装说明](TGEEK-Panel-1.9.66-Install.md)；PVE 主机快速入口见 [PVE 安装总览](TGEEK-PVE-Install.md)。
+当前面板安装请参阅 [TGEEK Panel 1.9.66-r30 正式版安装说明](TGEEK-Panel-1.9.66-r30-Install.md)；首次设置 PVE 地址、来源 IP 和 Token 请看 [PVE 与 OpenWrt 对接总览](TGEEK-PVE-Install.md)。
 
-修复 1.4.0/1.4.1 的宿主网络采集限制遗漏。已有 OpenWrt 面板 **1.9.66-r7 不需要重装**，本次只升级 PVE 宿主的 TGEEK 采集器。
+修复 1.4.0/1.4.1 的宿主网络采集限制遗漏。已有 OpenWrt 面板 **1.9.66-r30 不需要重装**，本次只升级 PVE 宿主的 TGEEK 采集器。
 
-为 TGEEK Panel 1.9.66-r7 提供同机网络拓扑。保留原 CPU、温度、物理网口和旧 vm_links 接口。只修改 TGEEK 自己的程序、缓存和服务文件，不修改 PVE 网络、虚拟机配置、交换机配置或防火墙，不重启网络或虚拟机。
+为 TGEEK Panel 1.9.66-r30 提供同机网络拓扑。保留原 CPU、温度、物理网口和旧 vm_links 接口。只修改 TGEEK 自己的程序、缓存和服务文件，不修改 PVE 网络、虚拟机配置、交换机配置或防火墙，不重启网络或虚拟机。
 
 ## 下载安装（在 PVE 宿主执行）
 
@@ -19,7 +19,7 @@ cd tgeek-pve-exporter-1.4.2
 bash install.sh upgrade
 ```
 
-以上升级复用已有 TGEEK 绑定地址、访问来源与认证。只重启 TGEEK 采集服务，不重启 PVE 网络或 VM。面板 1.9.66-r7 保持不变，重新打开页面等待一轮采集。已有 1.3.8-6/1.4.0/1.4.1 均按此流程升级。
+以上升级复用已有 TGEEK 绑定地址、访问来源与认证。只重启 TGEEK 采集服务，不重启 PVE 网络或 VM。面板 1.9.66-r30 保持不变，重新打开页面等待一轮采集。已有 1.3.8-6/1.4.0/1.4.1 均按此流程升级。
 
 解压后升级命令：
 
@@ -35,7 +35,7 @@ bash install.sh upgrade
 bash setup.sh
 ```
 
-按提示填写实际管理地址、OpenWrt 访问源地址和端口。生成的鉴权信息只在本地保存并用于原有面板 PVE 接入，公开安装包不包含设备配置。OpenWrt 的现有 PVE 配置无需重填；此前未启用时，沿用面板的 PVE 接入流程。
+按提示填写实际管理地址、OpenWrt 访问源地址和端口。生成的 TGEEK Bearer Token 保存在 PVE 本机配置中并用于面板直连；公开安装包不包含设备配置。首次启用时按 [PVE 与 OpenWrt 对接总览](TGEEK-PVE-Install.md) 将同一 PVE 内网地址、允许的 OpenWrt 源地址和 Token 配到面板。后续升级会沿用已有配置。
 
 ## 1.4.2 修复的采集失败
 
@@ -51,7 +51,7 @@ bash setup.sh
 
 只读取当前配置，排除 PENDING 和命名快照，避免历史网卡重复或替换当前网桥。QEMU 的 `<model>=<MAC>` 与 `macaddr=<MAC>` 均按字段解析，不限定 virtio/e1000 等型号。两台 Ubuntu 或其他系统分别按真实 VMID、MAC、桥成员展开，不依赖名称。
 
-OpenWrt Panel 1.9.66-r7 在本地记录接收时间，按宿主自身计算的快照年龄判断新鲜度，不再因两台机器时钟偏差静默忽略当前资料。不会修改任何系统时间。网卡详情区分当前桥成员、配置禁用、桥不可读和成员未观测。
+OpenWrt Panel 1.9.66-r30 在本地记录接收时间，按宿主自身计算的快照年龄判断新鲜度，不再因两台机器时钟偏差静默忽略当前资料。不会修改任何系统时间。网卡详情区分当前桥成员、配置禁用、桥不可读和成员未观测。
 
 更新后仍无变化，可在 **PVE 宿主** 运行以下只读诊断；不输出 Token、VM UUID、完整 VM 配置或密码：
 
