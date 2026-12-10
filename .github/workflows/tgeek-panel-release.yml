@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r34 Official
+name: Build and publish TGEEK Panel 1.9.66-r35 Official
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-34_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-35_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -49,46 +49,46 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r34.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r34.apk
+            cp luci-app-tgeek-panel-1.9.66-r35.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r35.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r34-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r34-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r35-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r35-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-34_all.ipk luci-app-tgeek-panel-1.9.66-r34.apk TGEEK-Panel-1.9.66-r34-Source.tar.gz TGEEK-Panel-1.9.66-r34-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-35_all.ipk luci-app-tgeek-panel-1.9.66-r35.apk TGEEK-Panel-1.9.66-r35-Source.tar.gz TGEEK-Panel-1.9.66-r35-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r34
+          tag=v1.9.66-r35
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-34_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r34.apk \
-              dist/TGEEK-Panel-1.9.66-r34-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r34-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-35_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r35.apk \
+              dist/TGEEK-Panel-1.9.66-r35-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r35-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r34 正式版" \
-              --notes "正式版 r34 仅修正局域网设备卡片内部高度分配，让滚动区域铺满标题与说明区之间的可用空间，设备超出时可手动纵向滚动。其他板块及采集、刷新、状态判断和交互逻辑不变。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
-              dist/luci-app-tgeek-panel_1.9.66-34_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r34.apk \
-              dist/TGEEK-Panel-1.9.66-r34-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r34-Install.md \
+              --title "TGEEK Panel 1.9.66-r35 正式版" \
+              --notes "正式版 r35 仅调整局域网设备区域高度：左侧硬件和网络流量按内容自然排高，右侧卡片匹配左侧整列高度，设备列表填满卡片可用区域；超出设备在卡片内手动滚动。其他板块和功能不变。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              dist/luci-app-tgeek-panel_1.9.66-35_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r35.apk \
+              dist/TGEEK-Panel-1.9.66-r35-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r35-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r34-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r34**
+          cat > /tmp/tgeek-panel-r35-notes.md <<'NOTES'
+          **正式版 · TGEEK Panel 1.9.66-r35**
 
           PVE 宿主机 CPU 和温度只由前端直接请求 PVE Exporter 获取，不从路由器 /tmp 快照读取。路由器全量快照不再覆盖有效 PVE 卡片；PVE 请求失败时保留最近一次有效样本，并显示样本年龄和错误状态。
 
-          r34 仅修正局域网设备卡片列表滚动区高度；其他 UI 与功能不变。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
+          r35 仅修正局域网设备卡片与列表的高度适配；其他 UI 与功能不变。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r34 正式版" --notes-file /tmp/tgeek-panel-r34-notes.md
+          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r35 正式版" --notes-file /tmp/tgeek-panel-r35-notes.md
 
           # Remove superseded Panel releases and their tags; retain the standalone PVE releases.
           for old_tag in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do

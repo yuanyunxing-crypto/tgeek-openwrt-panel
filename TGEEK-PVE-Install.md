@@ -1,8 +1,8 @@
-# TGEEK PVE Exporter 1.4.2 与 Panel r34 对接说明
+# TGEEK PVE Exporter 1.4.2 与 Panel r35 对接说明
 
 本说明覆盖 PVE 宿主机安装 TGEEK Exporter，以及 OpenWrt 上配置 PVE 地址和监控 Token。
 
-- LuCI 面板正式版：[TGEEK Panel 1.9.66-r34](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r34)。OpenWrt 24.10 安装 IPK，OpenWrt 25.x 安装 APK。
+- LuCI 面板正式版：[TGEEK Panel 1.9.66-r35](https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r35)。OpenWrt 24.10 安装 IPK，OpenWrt 25.x 安装 APK。
 - PVE Exporter 1.4.2 安装在 **PVE 宿主机**，不安装在 OpenWrt 虚拟机中。
 - PVE 宿主 CPU、温度、NVMe 等指标由 LuCI 通过 HTTP 直连 PVE Exporter。它们不从路由器 `/tmp` 快照读取，也不写入路由器快照。OpenWrt 来宾机内存则读取本机 `/proc/meminfo`。
 
