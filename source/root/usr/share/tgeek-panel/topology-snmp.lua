@@ -388,6 +388,7 @@ function M.linkApNodes(out,switches)
    addAlias(info.ap_management_mac);addAlias(info.chassis_id);addAlias(info.mac)
   end
  end
+ if out.partial==true then return out end
  local now=tonumber(out.sampled_at)
  if not now then return out end
  for _,node in ipairs(out.nodes)do
@@ -420,8 +421,13 @@ function M.linkApNodes(out,switches)
           end
          end
          if not blocked then
+          local vlanIds={}
+          for vlan,portsByMac in pairs(sw.fdb_vlans and sw.fdb_vlans[m]or {})do
+           if portsByMac[idx]then vlanIds[#vlanIds+1]=tostring(vlan)end
+          end
+          table.sort(vlanIds)
           local key=portId
-          candidates[key]=candidates[key]or {switch=sw,port=port,idx=idx,mac=m,web=sw.web==true}
+          candidates[key]=candidates[key]or {switch=sw,port=port,idx=idx,mac=m,web=sw.web==true,vlans=vlanIds}
          end
         end
        end
@@ -434,7 +440,7 @@ function M.linkApNodes(out,switches)
      node.parent=candidate.port.id
      node.link=candidate.web and 'inference'or 'learned'
      info.ap_uplink_fdb=true;info.ap_uplink_port=candidate.port.id
-     info.ap_uplink_switch=candidate.switch.id;info.ap_uplink_mac=candidate.mac
+     info.ap_uplink_switch=candidate.switch.id;info.ap_uplink_mac=candidate.mac;info.ap_uplink_vlans=candidate.vlans
      info.ap_uplink_fdb_at=tonumber(candidate.switch.sampled_at)or now
      info.ap_uplink_evidence_source=candidate.web and 'Web MAC 表快照' or '交换机当前 SNMP 动态 FDB'
      info.attachment_pending=nil;info.ap_uplink_pending=nil
