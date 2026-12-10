@@ -1178,20 +1178,34 @@ function updateLocalCpuPanel(root, output, state, now, temperatureFresh, coreMem
     return true;
 }
 
+function pveSampleStatus(state, now) {
+    const sampledAt = Number(state.lastSampleAt) || 0;
+    if (!sampledAt) return '等待 PVE 直连接口首个有效样本';
+    const age = Math.max(0, Math.floor((now - sampledAt) / 1000));
+    const ageText = age < 60 ? age + ' 秒前' : Math.floor(age / 60) + ' 分钟前';
+    return state.lastError ?
+        'PVE 直连请求失败，保留上次有效数据 · 样本 ' + ageText :
+        'PVE 直连接口 · 样本 ' + ageText;
+}
+
 function pvePanel(output, state, now) {
     const line = (output || '').split('\n').find(row => row.startsWith('TGEEK_PVE\t'));
     let data = null;
     try { if (line) data = JSON.parse(line.slice('TGEEK_PVE\t'.length)); } catch (error) { /* invalid response */ }
     const valid = data && typeof data.host === 'string' &&
         (typeof data.sensors === 'string' || (data.temperatures && typeof data.temperatures === 'object'));
-    if (!valid) {
-        if (!state.lastHost) return [];
-        return [E('section', { class: 'tgeek-box' }, [
-            E('h3', {}, 'PVE 宿主机 · ' + state.lastHost),
-            E('p', { class: 'tgeek-alert' }, 'PVE 数据暂不可用；未收到新的宿主机监控数据。')
-        ])];
+    if (valid) {
+        // Keep only the last successful response received directly from the PVE endpoint.
+        // Router /tmp snapshots do not contain PVE metrics and must never erase this sample.
+        state.lastOutput = JSON.stringify(data);
+        state.lastSampleAt = now;
+        state.lastError = false;
+        state.lastHost = data.host;
+    } else {
+        if (!state.lastOutput) return [];
+        try { data = JSON.parse(state.lastOutput); } catch (error) { return []; }
+        if (!data || typeof data.host !== 'string') return [];
     }
-    state.lastHost = data.host;
     // Old exporter: sensors text; new exporter: typed temperature fields.
     // Guest memory must always come from local TGEEK_MEM, never PVE host cpu.memory_percent.
     // Keep text fallback for rolling upgrades and older PVE deployments.
@@ -1216,8 +1230,8 @@ function pvePanel(output, state, now) {
     }
     const trendKey = data.host + ' · ' + (primary ? primary.label : '温度');
     if (state.series !== trendKey) { state.samples = []; state.series = trendKey; }
-    // A valid host response contributes one point; never append fabricated zeroes.
-    if (primary && Number.isFinite(primary.value)) {
+    // Only a new response directly received from PVE contributes a trend point.
+    if (valid && primary && Number.isFinite(primary.value)) {
         state.samples.push({ time: now, value: primary.value });
         if (state.samples.length > 24) state.samples.shift();
     }
@@ -1258,6 +1272,7 @@ function pvePanel(output, state, now) {
         E('section', { class: 'tgeek-box tgeek-host-cpu' }, [
             E('div', { class: 'tgeek-pve-heading' },
                 [E('h3', {}, '硬件状态'), E('small', {}, 'PVE 宿主机 · ' + data.host)]),
+            E('p', { class: 'tgeek-pve-sample-status' }, pveSampleStatus(state, now)),
             cards,
             ...(coreRows.length ? [compactFold('cpu-pve-cores','核心详情 · '+coreRows.length+' 个测点',[E('div', { class: 'tgeek-pve-cores' }, coreRows)])] :
                 [E('p', {}, 'PVE 未返回可识别的 CPU 核心或核心温度数据。')]),
@@ -1301,7 +1316,7 @@ return baseclass.extend({
 
     series: '',
 
-    pveTrend: { series: '', samples: [] },
+    pveTrend: { series: '', samples: [], lastOutput: '', lastSampleAt: 0, lastError: false },
 
     localCpuTrend: { series: '', samples: [] },
 
@@ -1385,15 +1400,9 @@ return baseclass.extend({
             const live=root.querySelector('.tgeek-network-live');
             if(live)updateNetworkPanel(live,network,!!result.stale);
         }
-        const hosts=pvePanel(output,this.pveTrend,Date.now());
-        if(hosts.length){
-            const current=(this.pveCpuNode&&this.pveCpuNode.isConnected&&this.pveCpuNode)||
-                root.querySelector('.tgeek-local-cpu')||root.querySelector('.tgeek-host-cpu');
-            if(current)current.replaceWith(hosts[0]);
-            this.pveCpuNode=hosts[0];
-            this.localCpuNode=null;
-            if(this.localCpuPoll){poll.remove(this.localCpuPoll);this.localCpuPoll=null;}
-        }else if(root.querySelector('.tgeek-local-cpu')){
+        // PVE metrics come only from the direct PVE endpoint poll. The router's
+        // full snapshot intentionally has no PVE payload and must not replace that card.
+        if(root.querySelector('.tgeek-local-cpu')){
             const cpuOutput=mergeCpuSample(combined,this.localCpuLive||'');
             updateLocalCpuPanel(root,cpuOutput,this.localCpuTrend,Date.now(),true,this.localCpuUsage);
         }
@@ -1726,6 +1735,11 @@ return baseclass.extend({
         // manual full refresh and keeps slow PVE responses out of the network heartbeat.
         if (!this.pveCpuPoll) {
             let detachedSince = 0;
+            const markPveFailure = () => {
+                this.pveTrend.lastError = true;
+                const status = root.querySelector('.tgeek-pve-sample-status');
+                if (status) status.textContent = pveSampleStatus(this.pveTrend, Date.now());
+            };
             this.pveCpuPoll = () => {
                 if (!root.isConnected) {
                     if (!detachedSince) detachedSince = Date.now();
@@ -1744,11 +1758,15 @@ return baseclass.extend({
                 return fs.exec(readPve, []).then(response => {
                     const latest = response && response.code === 0 ? (response.stdout || '') : '';
                     const line = latest.split('\n').find(row => row.startsWith('TGEEK_PVE\t'));
-                    if (!line) return;
+                    if (!line) { markPveFailure(); return; }
                     let data;
                     try { data = JSON.parse(line.slice('TGEEK_PVE\t'.length)); }
-                    catch (e) { return; }
-                    if (!data || typeof data.host !== 'string') return;
+                    catch (e) { markPveFailure(); return; }
+                    if (!data || typeof data.host !== 'string' ||
+                        !(typeof data.sensors === 'string' || (data.temperatures && typeof data.temperatures === 'object'))) {
+                        markPveFailure();
+                        return;
+                    }
                     const updated = pvePanel(latest, this.pveTrend, Date.now());
                     const current = (this.pveCpuNode && this.pveCpuNode.isConnected && this.pveCpuNode) ||
                         root.querySelector('.tgeek-local-cpu') || root.querySelector('.tgeek-host-cpu');
@@ -1767,7 +1785,7 @@ return baseclass.extend({
                     const diskTemperatureNode = this.diskTemperatureNode;
                     if (diskTemperatureNode && diskTemperatureNode.isConnected)
                         diskTemperatureNode.replaceChildren(this.diskDetails({ output: latest, stale: false }));
-                }).catch(() => { /* keep the latest CPU panel while the exporter is unavailable */ })
+                }).catch(() => { markPveFailure(); })
                   .finally(() => { this.pveCpuBusy = false; });
             };
             poll.add(this.pveCpuPoll, 5);
