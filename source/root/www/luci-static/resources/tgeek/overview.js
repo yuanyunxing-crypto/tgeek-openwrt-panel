@@ -298,8 +298,7 @@ return baseclass.extend({
             if(proxyOk)this.proxy=proxy;
             if(proxyAbsent)this.proxy=null;
             this.rows=this.frames.proxy.rows.concat(this.frames.oaf.rows);
-            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf)+
-                (this.dns.stale?' · MosDNS：上次有效数据':'');
+            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf);
             this.draw();
             // Capability and DNS reads are detached from the fast Nikki render.
             this.refreshDiscovery();
@@ -320,15 +319,9 @@ return baseclass.extend({
         this.discoveryBusy=true;
         this.discoveryAt=now;
         try {
-            const results=await Promise.allSettled([
-                fs.exec('/usr/libexec/tgeek-overview-status',[]),
-                fs.exec('/usr/libexec/tgeek-overview-mosdns',[])
-            ]);
-            let capabilities=null,discovery=null;
-            if(results[0].status==='fulfilled'&&results[0].value&&results[0].value.code===0)
-                try{capabilities=JSON.parse(results[0].value.stdout);}catch(e){}
-            if(results[1].status==='fulfilled'&&results[1].value&&results[1].value.code===0)
-                try{discovery=JSON.parse(results[1].value.stdout);}catch(e){}
+            const result=await fs.exec('/usr/libexec/tgeek-overview-status',[]);
+            let capabilities=null;
+            if(result&&result.code===0)try{capabilities=JSON.parse(result.stdout);}catch(e){}
             if(capabilities&&typeof capabilities==='object'){
                 this.capabilities=capabilities;
                 if(capabilities.oaf_legacy===true)this.oafFallback=true;
@@ -337,24 +330,11 @@ return baseclass.extend({
                 if(capabilities.nikki===false&&!this.frames.proxy.seen)
                     this.frames.proxy=providerFrame(this.frames.proxy,'absent',[],now);
             }
-            if(discovery&&typeof discovery==='object'){
-                const latest=dnsState(discovery);
-                if(discovery.mosdns===true&&!latest.visible&&this.lastDns&&now-this.lastDns.at<=90000)
-                    this.dns={...this.lastDns.data,metrics:this.lastDns.data.metrics.filter(m=>!/QPS/i.test(m[0])),qps:null,stale:true};
-                else{this.dns=latest;this.lastDns=this.dns.visible?{data:this.dns,at:now}:null;}
-            }else{
-                this.dns=this.lastDns&&now-this.lastDns.at<=90000?
-                    {...this.lastDns.data,metrics:this.lastDns.data.metrics.filter(m=>!/QPS/i.test(m[0])),qps:null,stale:true}:dnsState(null);
-            }
-            this.dnsHistory.push({time:now,qps:this.dns.stale?null:this.dns.qps});
-            if(this.dnsHistory.length>40)this.dnsHistory.shift();
-            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf)+
-                (this.dns.stale?' · MosDNS：上次有效数据':'');
+            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf);
             this.draw();
             if(this.source==='oaf')this.refreshOaf();
         } catch(e) {
-            this.dns=this.lastDns&&Date.now()-this.lastDns.at<=90000?
-                {...this.lastDns.data,metrics:this.lastDns.data.metrics.filter(m=>!/QPS/i.test(m[0])),qps:null,stale:true}:dnsState(null);
+            // Discovery is optional and must not clear the last valid provider frames.
         } finally {this.discoveryBusy=false;}
     },
     async refreshOaf() {
@@ -389,8 +369,7 @@ return baseclass.extend({
             for(const u of this.users)if(label(u.ip))names.set(u.ip,label(u.nickname)||label(u.hostname));
             this.frames.proxy.rows=this.frames.proxy.rows.map(r=>({...r,name:names.get(r.ip)||r.name||''}));
             this.rows=this.frames.proxy.rows.concat(this.frames.oaf.rows);
-            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf)+
-                (this.dns.stale?' · MosDNS：上次有效数据':'');
+            this.status=providerLabel('Nikki/Mihomo',this.frames.proxy)+' · '+providerLabel('OAF',this.frames.oaf);
             this.draw();
         } catch(e) {
             this.frames.oaf=providerFrame(this.frames.oaf,'error',[],Date.now());
@@ -457,9 +436,8 @@ return baseclass.extend({
                 ...(this.device?[E('button',{class:'cbi-button',click:resetDevice},'返回全部设备')]:[]),
                 E('button',{class:'cbi-button',click:()=>{this.paused=!this.paused;change();}},this.paused?'恢复刷新':'暂停刷新'),
                 E('button',{class:'cbi-button',click:()=>this.refresh()},'立即刷新')]),
-            E('p',{},(this.dns.visible||hasFlows?'已显示：'+[...(this.dns.visible?['MosDNS']:[]),...sources.map(x=>x[1])].join(' · '):(Object.values(this.frames).some(f=>f&&f.seen)?'当前没有新的有效观测记录；已安装模块将继续自动采样。':'暂无可读的访问/流量模块数据，未安装或不可用模块已自动隐藏。'))+(this.paused?' · 已暂停':'')),
-            ...((hasFlows||this.dns.stale||Object.values(this.frames).some(f=>f&&f.seen))?[E('p',{class:'tgfm-sample-status'},this.status)]:[]),
-            ...(this.dns.visible?[dnsPanel(this.dns,this.dnsHistory)]:[]),
+            E('p',{},(hasFlows?'已显示：'+sources.map(x=>x[1]).join(' · '):(Object.values(this.frames).some(f=>f&&f.seen)?'当前没有新的有效观测记录；已安装模块将继续自动采样。':'暂无可读的访问/流量模块数据，未安装或不可用模块已自动隐藏。'))+(this.paused?' · 已暂停':'')),
+            ...((hasFlows||Object.values(this.frames).some(f=>f&&f.seen))?[E('p',{class:'tgfm-sample-status'},this.status)]:[]),
             ...(hasFlows?[E('div',{class:'tgfm-metrics'},metrics.map(([title,value])=>E('div',{class:'tgfm-metric'},[E('small',{},title),E('strong',{},String(value))]))),
             E('div',{class:'tgfm-analytics-grid'},[topology,E('div',{class:'tgfm-chart-grid'},[donutCard,ranking])]), detail]:[]),
             E('details',{class:'tgfm-note',...(this.noteOpen?{open:''}:{}),toggle:e=>{this.noteOpen=e.target.open;}},[E('summary',{},'数据来源与统计范围'),
