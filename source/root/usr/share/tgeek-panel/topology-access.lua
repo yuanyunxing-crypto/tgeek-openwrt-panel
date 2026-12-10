@@ -402,7 +402,8 @@ return M
   return #ids==1 and map[ids[1]]or nil
  end
  local function currentAp(n)
-  if n.kind~='wifi'or n.info.backhaul or n.link=='wireless'or n.state=='history_only'or n.state=='unavailable'or n.state=='web_offline' then return false end
+  if n.kind~='wifi'or n.info.backhaul or n.link=='wireless'or n.info.backhaul_current then return false end
+  if not ({sampled=true,associated=true,recent=true,up=true,neighbor=true,web_online=true})[n.state] then return false end
   local at=tonumber(n.info.sampled_at or n.info.ap_uplink_at or n.info.association_at)
   return not at or at<=out.sampled_at and out.sampled_at-at<=120
  end
