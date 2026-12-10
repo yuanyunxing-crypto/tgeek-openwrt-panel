@@ -257,12 +257,19 @@ function networkSample(output, previous) {
     const interfaceInfo = new Map();
     const linkBase = new Map();
     const physicalLinks = new Map();
+    const bridgeLinks = new Map();
     for (const line of output.split('\n')) {
         const f = line.split('\t');
         if (f[0] === 'TGEEK_LINK_BASE' && f.length >= 5)
             linkBase.set(f[1], { underlay: f[2], root: f[3], mac: (f[4] || '').toLowerCase() });
         if (f[0] === 'TGEEK_LINK' && f.length >= 7)
             physicalLinks.set(f[1], { nic: f[2], carrier: f[3], speed: Number(f[4]), duplex: f[5], mac: (f[6] || '').toLowerCase() });
+        if (f[0] === 'TGEEK_BRIDGE_MEMBER' && f.length >= 8) {
+            const members = bridgeLinks.get(f[1]) || [];
+            members.push({ bridge:f[2], name:f[3], carrier:f[4], speed:Number(f[5]),
+                duplex:f[6], operstate:f[7] });
+            bridgeLinks.set(f[1], members);
+        }
     }
 
     for (const line of output.split('\n')) {
@@ -338,7 +345,8 @@ function networkSample(output, previous) {
                 down: down === '—' ? null : Number(down), upload: upload === '—' ? null : Number(upload),
                 isWan: wanNames.has(name) || (!wanNames.size && /^wan\d*$/.test(name)),
                 ...interfaceInfo.get(name), linkBase: linkBase.get(name) || null,
-                physicalLink: physicalLinks.get(device) || null });
+                physicalLink: physicalLinks.get(device) || null,
+                bridgeLinks: bridgeLinks.get(name) || [] });
             interfaces.push([name.toUpperCase(), device ? device + (members ? '（' + members + '）' : '') : '—',
 
                 l3 || '—', up === 'true' ? '已启用' : '未启用', down, upload, formatBytes(received), formatBytes(sent)]);
@@ -358,6 +366,7 @@ function networkSample(output, previous) {
 function mergeFastSample(base, fast) {
     const groups = [
         ['TGEEK_TIME\t', 'TGEEK_IF\t', 'TGEEK_IF_INFO\t', 'TGEEK_IF_RATE\t', 'TGEEK_IF_TOTAL\t'],
+        ['TGEEK_BRIDGE_'],
         ['TGEEK_WIFI_'],
         ['TGEEK_TEMP\t'],
         ['TGEEK_CPU\t', 'TGEEK_CPU_COUNT\t', 'TGEEK_CPU_MISSING\t', 'TGEEK_CPU_TOPO\t',
@@ -607,6 +616,31 @@ function formatRate(bytesPerSecond) {
     return n.toFixed(i ? 2 : 0) + ' ' + units[i];
 }
 
+function physicalLinkText(d) {
+    const phy = d.physicalLink;
+    if (phy && phy.carrier === '1' && Number.isFinite(phy.speed) && phy.speed > 0)
+        return phy.speed + ' Mbps (' + phy.nic + ')';
+    const members = Array.isArray(d.bridgeLinks) ? d.bridgeLinks : [];
+    if (!members.length) return '未确认';
+    const connected = member => member.carrier === '1' || (!member.carrier &&
+        member.operstate === 'up');
+    const disconnected = member => member.carrier === '0' ||
+        ['down','lowerlayerdown','notpresent'].includes(member.operstate);
+    const shown = members.map(member => {
+        if (disconnected(member)) return member.name + ' 未连接';
+        if (!connected(member)) return member.name + ' 状态待确认';
+        const speed = Number.isFinite(member.speed) && member.speed > 0 ?
+            (member.speed >= 1000 ? (member.speed / 1000).toFixed(member.speed % 1000 ? 1 : 0) + ' Gbps' :
+                member.speed + ' Mbps') : '协商速率未提供';
+        const duplex = member.duplex === 'full' ? ' · 全双工' :
+            member.duplex === 'half' ? ' · 半双工' : '';
+        return member.name + ' ' + speed + duplex;
+    });
+    const active = members.filter(connected).length;
+    return members[0].bridge + ' · ' + shown.join('；') +
+        ' · 网桥成员 ' + active + '/' + members.length + ' 已连接';
+}
+
 function networkCards(network, stale, pveData) {
     const wan = network.details.filter(x => x.isWan);
     const unique = new Map();
@@ -653,11 +687,7 @@ function networkCards(network, stale, pveData) {
                     return Number.isFinite(Number(match.rate_mbps)) && Number(match.rate_mbps) > 0 ?
                         Number(match.rate_mbps).toFixed(1) + ' Mbps' : '未确认';
                 })())])]
-                : [E('div', {}, [E('small', {}, '物理链路协商'), E('b', {}, (() => {
-                    const phy = d.physicalLink;
-                    return phy && phy.carrier === '1' && Number.isFinite(phy.speed) && phy.speed > 0 ?
-                        phy.speed + ' Mbps (' + phy.nic + ')' : '未确认';
-                })())])])
+                : [E('div', {}, [E('small', {}, '物理链路协商'), E('b', {class:'tgeek-link-value'}, physicalLinkText(d))])
             ])])
         ]);
     });
@@ -755,6 +785,8 @@ function updateNetworkPanel(root, network, stale) {
         const up = card.querySelector('.tgeek-if-up');
         const rx = card.querySelector('.tgeek-if-total-rx');
         const tx = card.querySelector('.tgeek-if-total-tx');
+        const link = card.querySelector('.tgeek-link-value');
+        if (link) link.textContent = physicalLinkText(d);
         if (down) down.textContent = '↓ ' + (!stale && Number.isFinite(d.down) ? formatRate(d.down * 125000) : '—');
         if (up) up.textContent = '↑ ' + (!stale && Number.isFinite(d.upload) ? formatRate(d.upload * 125000) : '—');
         if (rx) rx.textContent = formatBytes(d.rx);
