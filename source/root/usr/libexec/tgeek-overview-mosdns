@@ -1,8 +1,9 @@
 #!/bin/sh
-# Independent, bounded, read-only MosDNS dashboard statistics.
+# Independent, bounded, read-only MosDNS summary statistics.
+# One stats call only: no ranking/history scan and no impact on other modules.
 [ "$#" -eq 0 ] || exit 2
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
-mosdns=false stats=null top=null
+mosdns=false stats=null
 if [ "$(ubus -t 1 list luci.mosdns 2>/dev/null)" = luci.mosdns ]; then
     mosdns=true
     value=$(ubus -t 1 call luci.mosdns get_stats '{}' 2>/dev/null) || value=
@@ -10,10 +11,5 @@ if [ "$(ubus -t 1 list luci.mosdns 2>/dev/null)" = luci.mosdns ]; then
         stats=$(printf '%s' "$value" | jsonfilter -e '@' 2>/dev/null) || stats=null
         [ -n "$stats" ] || stats=null
     fi
-    value=$(ubus -t 1 call luci.mosdns get_top '{"limit":8}' 2>/dev/null) || value=
-    if [ -n "$value" ] && [ "${#value}" -le 10000 ]; then
-        top=$(printf '%s' "$value" | jsonfilter -e '@' 2>/dev/null) || top=null
-        [ -n "$top" ] || top=null
-    fi
 fi
-printf '{"mosdns":%s,"stats":%s,"top":%s}\n' "$mosdns" "$stats" "$top"
+printf '{"mosdns":%s,"stats":%s}\n' "$mosdns" "$stats"
