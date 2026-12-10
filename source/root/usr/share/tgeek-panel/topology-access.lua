@@ -391,7 +391,8 @@ function M.inferApUplinks(out,previous)
    if samples>=2 then
     local port=map[candidate.port]
     if port and ap.parent~=port.id then
-     ap.parent=port.id;ap.link='inference';ap.info.ap_uplink_inferred=true
+     ap.parent=port.id;ap.link='inference';ap.info.ap_uplink_inferred=true;ap.info.ap_uplink_pending=nil
+     ap.info.ap_uplink_port=port.id;ap.info.ap_uplink_switch=candidate.switch
      ap.info.ap_uplink_inferred_at=now;ap.info.ap_uplink_vlan=candidate.vlan
      ap.info.ap_uplink_evidence_source=ai.ap_uplink_evidence_source
      local shared=#group>1 and '；同端口还有其他 AP 路径，按共享下游展示' or ''
