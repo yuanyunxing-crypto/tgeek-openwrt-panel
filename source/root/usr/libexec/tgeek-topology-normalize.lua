@@ -31,7 +31,7 @@ local snmp=dofile('/usr/share/tgeek-panel/topology-snmp.lua')
 local switches={}
 for i=0,3 do
  local prefix='switch-'..i..'/'
- local meta=parse(prefix..'meta',1024)
+ local meta=parse(prefix..'meta',4096)
  if meta then
   local t={}
   for _,name in ipairs({'system','interfaces','ifx','bridge','bridge-map','fdb','qfdb','lldp','vlans','management'})do
@@ -75,6 +75,8 @@ result=downstream.merge(result)
 local ap=dofile('/usr/share/tgeek-panel/topology-ap.lua')
 local aps=parse('aps',131072)or {}
 local apSnapshots={};for _,v in ipairs(type(aps.snapshots)=='table'and aps.snapshots or {})do apSnapshots[#apSnapshots+1]=v end
+result.ap_sources=type(aps.diagnostics)=='table'and aps.diagnostics or {}
+for _,d in ipairs(result.ap_sources)do if d.state=='unavailable' then result.warnings[#result.warnings+1]='AP/AC '..tostring(d.address or '')..' 本轮无线客户端表不可用；保留历史无线链路，不以 FDB 推断接入方式。'end end
 local wirelessDiagnostics={}
 local wirelessStatus=parse('wireless-status',4096)or {}
 for i=0,3 do
