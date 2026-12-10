@@ -1124,6 +1124,11 @@ return baseclass.extend({
    if(i.medium_ap_pending)info.push(E('span',{},'Wi-Fi 已确认，AP 待定位；保留已知转发表路径。'));
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
   }
+  if(n.kind==='wifi'&&i.ap_uplink_fdb){
+   const port=this.layout.map.get(i.ap_uplink_port);
+   info.push(E('span',{},'AP 转发路径：'+(port?port.label:'交换机端口')+' · '+text(i.ap_uplink_evidence_source||'FDB')+' · FDB 定位不等同于物理直连'));
+   if(Number.isFinite(i.ap_uplink_fdb_at))info.push(E('span',{},'AP 上联 FDB 样本：'+new Date(i.ap_uplink_fdb_at*1000).toLocaleString()));
+  }
   if(n.kind==='wifi'&&i.ap_uplink_pending){
    info.push(E('span',{},'AP 已确认，上联端口待定位；没有唯一的动态 FDB、LLDP 或端口证据。'));
    if(Number.isFinite(i.ap_uplink_at))info.push(E('span',{},'AP 上联核对采样：'+new Date(i.ap_uplink_at*1000).toLocaleString()));
