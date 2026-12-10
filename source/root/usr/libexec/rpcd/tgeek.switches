@@ -4,7 +4,7 @@ local cfg=dofile('/usr/share/tgeek-panel/switch-config.lua')
 local function reply(v) print(json.stringify(v)) end
 if arg[1]=='list'then
  -- luci.jsonc encodes empty Lua tables as arrays; rpcd requires an object.
- print('{"status":{},"save":{"address":"","label":"","version":"","username":"","password":"","privacy_password":"","community":"","enabled":true,"web_url":"","web_fdb":""},"remove":{"address":""}}')
+ print('{"status":{},"save":{"address":"","label":"","version":"","username":"","password":"","privacy_password":"","community":"","enabled":true,"web_url":"","web_fdb":"","terminal_ports":""},"remove":{"address":""}}')
  return
 end
 if arg[1]~='call'then return end
@@ -14,7 +14,7 @@ local function status()
  local out={}
  for _,row in ipairs(rows)do
   local n=cfg.normalize(row)
-  if n then out[#out+1]={address=n.address,label=n.label,version=n.version,username=n.username,enabled=n.enabled,web_url=n.web_url,web_fdb=n.web_fdb,web_at=n.web_at}end
+  if n then out[#out+1]={address=n.address,label=n.label,version=n.version,username=n.username,enabled=n.enabled,web_url=n.web_url,web_fdb=n.web_fdb,web_at=n.web_at,terminal_ports=table.concat(n.terminal_ports or {},'\n')}end
  end
  if #out==0 then print('{"targets":[]}') else reply({targets=out}) end
 end
