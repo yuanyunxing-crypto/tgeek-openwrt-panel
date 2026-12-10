@@ -27,14 +27,16 @@ function M.merge(out,contains)
  -- Group current external APs with a uniquely identified switch on their LAN
  -- prefix. If no managed switch matches, use an explicitly inferred switch node.
  local function isAccess(iface)
-  if not iface or not iface.device or iface.info.role=='uplink' then return false end
-  if iface.info.role=='access' then return true end
+  local info=iface and iface.info or {}
+  if not iface or not iface.device or info.role=='uplink' then return false end
+  if info.role=='access' then return true end
   for _,logical in ipairs(list(iface.logical))do if logical=='lan' then return true end end
   return false
  end
  local function accessFor(node)
   local found={}
-  for _,address in ipairs(list(node.info.addresses))do
+  local info=node.info or {}
+  for _,address in ipairs(list(info.addresses))do
    if type(address)=='string' and not address:lower():match('^fe80:') then
     for _,iface in ipairs(out.nodes)do if isAccess(iface) then
      for _,prefix in ipairs(list(iface.info.addresses))do
@@ -65,9 +67,11 @@ function M.merge(out,contains)
  for ifaceId,aps in pairs(byAccess)do if #aps>=2 then
   local iface=map[ifaceId];local managed={}
   for _,sw in ipairs(out.nodes)do if sw.kind=='switch' and (sw.state=='sampled' or sw.state=='web_online') then
-   local management=map[sw.info.management_access]
-   if management~=iface and sw.parent~=ifaceId and accessFor(sw)~=iface then management=nil end
-   if management==iface or sw.parent==ifaceId or accessFor(sw)==iface then managed[#managed+1]=sw end
+   local info=sw.info or {}
+   local management=map[info.management_access]
+   local addressAccess=accessFor(sw)
+   local managementConflict=management and management~=iface
+   if not managementConflict and (management==iface or sw.parent==ifaceId or addressAccess==iface) then managed[#managed+1]=sw end
   end end
   local target
   if #managed==1 then target=managed[1]
