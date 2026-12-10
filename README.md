@@ -1,8 +1,8 @@
-# TGEEK Panel 1.9.66-r28 安装说明
+# TGEEK Panel 1.9.66-r29 安装说明
 
-本版沿用 1.9.66-r10 修复基线，并延续 r27 的终端链路修复。接口、hostapd 终端、CPU/内存/温度以及设备流量快照保存在 `/tmp/tgeek-panel/traffic`，页面可见且面板已登录时心跳每约 2 秒只读 `/tmp` 快照，后台网卡/hostapd 采样器每约 2 秒更新，CPU/温度仍约每 5 秒更新，conntrack 估算每 2 秒尝试采样；页面隐藏、离开或注销后停止读取，后台最多 6 秒无读请求即退出，重启清空临时数据。CPU 按 1 秒计数差计算，CPU/温度由后台约每 5 秒采样，网卡/hostapd 计数约每 2 秒采样，前端心跳约每 2 秒更新现有 DOM 数字、状态和采样时间，不替换面板，也不会周期性重绘仪表盘或改变当前滚动位置。首次访问会触发一次 CPU/内存/温度采样且不等待采集完成；之后网卡/hostapd 后台约每 2 秒采样写入 `/tmp`，CPU/温度约每 5 秒更新，conntrack 每 2 秒触发一次单实例扫描；前端每约 2 秒读取一次；切回页面时立即补读，收到新样本后原位更新。首次进入面板立即在后台触发一次全量采集，首屏继续显示缓存并不等待采集完成；PVE CPU/温度首次异步读取，之后每 5 秒独立更新；修复采集结果换行符解析，PVE 返回数据后更新 CPU 卡片。手动全量刷新按钮置于面板顶部，并同时触发一次 PVE 读取。拓扑对仍有有效 DHCP 租约或静态绑定的离线终端保留最后一次已确认的 AP/Mesh 或有线父级，标为历史链路；新的唯一当前关联证据可更新归属。租约过期且无静态绑定的离线终端会连同仅属于它的空历史链路一起删除。r26 延续 PVE 直接读取与每 5 秒独立轮询，响应到达后原位更新 CPU 卡片和 NVMe 温度信息。r27 修复终端链路判断：唯一的当前 AP/Mesh 客户端 MAC 关联可以定位到对应节点；AP 证据缺失或冲突时，无线终端进入“AP待定位/待核实”，不再被旧 LAN/FDB 父级归到交换机下；仍有有效租约或静态绑定的离线设备保留最后确认的 AP/Mesh 与交换机上联链路，租约过期且无静态绑定的设备仍会清除。r28 调整证据优先级：当前 hostapd/AP/Mesh 客户端关联优先于冲突的有线观察；唯一 AP/Mesh 证据确认后会清除 ASUS 通用在线表的待确认提示，避免已确认无线终端仍显示待确认或被判离线。OpenWrt CPU/内存/温度样本由后台每约 5 秒更新，前端每 2 秒读取快照。访问与应用监控默认读取 Nikki / Mihomo；OAF 数据改为选择后单独采集，OAF 6 按 `dev_list` 本地接口识别；能力检测与 MosDNS 统计分开，慢接口不会作为 Nikki 首屏的等待条件。conntrack 设备级速率是估算，后台每 2 秒触发一次单实例扫描，最长运行 8 秒；用户退出后若无活跃读取会终止，扫描超过频率时跳过重叠任务并显示实际样本年龄，估算读数超过 10 秒不再显示；硬件卸载或交换机内转发无法由接口总计数准确拆到单台设备。无需上传安装包，下面命令会从 GitHub 下载、校验并安装。
+本版沿用 1.9.66-r10 修复基线，并延续 r27、r28 的终端链路修复。接口、hostapd 终端、CPU/内存/温度以及设备流量快照保存在 `/tmp/tgeek-panel/traffic`，页面可见且面板已登录时心跳每约 2 秒只读 `/tmp` 快照，后台网卡/hostapd 采样器每约 2 秒更新，CPU/温度仍约每 5 秒更新，conntrack 估算每 2 秒尝试采样；页面隐藏、离开或注销后停止读取，后台最多 6 秒无读请求即退出，重启清空临时数据。CPU 按 1 秒计数差计算，CPU/温度由后台约每 5 秒采样，网卡/hostapd 计数约每 2 秒采样，前端心跳约每 2 秒更新现有 DOM 数字、状态和采样时间，不替换面板，也不会周期性重绘仪表盘或改变当前滚动位置。首次访问会触发一次 CPU/内存/温度采样且不等待采集完成；之后网卡/hostapd 后台约每 2 秒采样写入 `/tmp`，CPU/温度约每 5 秒更新，conntrack 每 2 秒触发一次单实例扫描；前端每约 2 秒读取一次；切回页面时立即补读，收到新样本后原位更新。首次进入面板立即在后台触发一次全量采集，首屏继续显示缓存并不等待采集完成；PVE CPU/温度首次异步读取，之后每 5 秒独立更新；修复采集结果换行符解析，PVE 返回数据后更新 CPU 卡片。手动全量刷新按钮置于面板顶部，并同时触发一次 PVE 读取。拓扑对仍有有效 DHCP 租约或静态绑定的离线终端保留最后一次已确认的 AP/Mesh 或有线父级，标为历史链路；新的唯一当前关联证据可更新归属。租约过期且无静态绑定的离线终端会连同仅属于它的空历史链路一起删除。r26 延续 PVE 直接读取与每 5 秒独立轮询，响应到达后原位更新 CPU 卡片和 NVMe 温度信息。r27 修复终端链路判断：唯一的当前 AP/Mesh 客户端 MAC 关联可以定位到对应节点；AP 证据缺失或冲突时，无线终端进入“AP待定位/待核实”，不再被旧 LAN/FDB 父级归到交换机下；仍有有效租约或静态绑定的离线设备保留最后确认的 AP/Mesh 与交换机上联链路，租约过期且无静态绑定的设备仍会清除。r28 调整证据优先级：当前 hostapd/AP/Mesh 客户端关联优先于冲突的有线观察；唯一 AP/Mesh 证据确认后会清除 ASUS 通用在线表的待确认提示，避免已确认无线终端仍显示待确认或被判离线。r29 隐藏 loopback 的 `lo` 与 Docker 虚拟桥 `docker0`，不再把它们显示为 LAN 流量卡片；交换机端口动态 FDB 采样时间会用于保留离线终端的最后确认端口链路。OpenWrt CPU/内存/温度样本由后台每约 5 秒更新，前端每 2 秒读取快照。访问与应用监控默认读取 Nikki / Mihomo；OAF 数据改为选择后单独采集，OAF 6 按 `dev_list` 本地接口识别；能力检测与 MosDNS 统计分开，慢接口不会作为 Nikki 首屏的等待条件。conntrack 设备级速率是估算，后台每 2 秒触发一次单实例扫描，最长运行 8 秒；用户退出后若无活跃读取会终止，扫描超过频率时跳过重叠任务并显示实际样本年龄，估算读数超过 10 秒不再显示；硬件卸载或交换机内转发无法由接口总计数准确拆到单台设备。无需上传安装包，下面命令会从 GitHub 下载、校验并安装。
 
-Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r28>
+Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r29>
 
 ## OpenWrt 24.10（opkg / IPK）
 
@@ -12,8 +12,8 @@ SSH 登录路由器，整段复制执行：
 (
   set -eu
   cd /tmp
-  pkg='luci-app-tgeek-panel_1.9.66-28_all.ipk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r28'
+  pkg='luci-app-tgeek-panel_1.9.66-29_all.ipk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r29'
   if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
     curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
@@ -38,8 +38,8 @@ SSH 登录路由器，整段复制执行：
 (
   set -eu
   cd /tmp
-  pkg='luci-app-tgeek-panel-1.9.66-r28.apk'
-  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r28'
+  pkg='luci-app-tgeek-panel-1.9.66-r29.apk'
+  base='https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/download/v1.9.66-r29'
   if command -v curl >/dev/null 2>&1; then
     curl -fL --retry 3 --connect-timeout 10 --max-time 180 -o "$pkg" "$base/$pkg"
     curl -fL --retry 3 --connect-timeout 10 --max-time 60 -o SHA256SUMS "$base/SHA256SUMS"
@@ -56,7 +56,7 @@ SSH 登录路由器，整段复制执行：
 )
 ```
 
-校验成功后版本文件应显示 `1.9.66-r28`。CPU、内存、温度和网络数据由后台写入 `/tmp`，前端每 2 秒只读快照并更新原有数字、状态和进度条，不重建面板；终端列表仅在设备新增或移除时调整。CPU 使用 1 秒计数差，缺样时短时保留上次有效值并显示样本时间。接口与 hostapd MAC 计数为实际计数；conntrack 设备速率明确标为估算。没有外接 AP 客户端计数或交换机 MAC 计数时，不能提供设备级实际速率。手动刷新全量数据仍会触发全量采集。
+校验成功后版本文件应显示 `1.9.66-r29`。CPU、内存、温度和网络数据由后台写入 `/tmp`，前端每 2 秒只读快照并更新原有数字、状态和进度条，不重建面板；终端列表仅在设备新增或移除时调整。CPU 使用 1 秒计数差，缺样时短时保留上次有效值并显示样本时间。接口与 hostapd MAC 计数为实际计数；conntrack 设备速率明确标为估算。没有外接 AP 客户端计数或交换机 MAC 计数时，不能提供设备级实际速率。手动刷新全量数据仍会触发全量采集。
 
 ## 从源码构建
 

@@ -91,7 +91,7 @@ function M.enrich(out,s,switches)
     for _,d in ipairs(obj(n.info.interfaces))do if d==p.device or d==p.master or d==f.master then ps[p.id]=true end end
    end
   end end
-  local ids=keys(ps);if #ids==1 then n.parent=ids[1];n.link='learned';n.info.local_port=map[ids[1]].device;n.evidence='本机动态 FDB 与邻居接口匹配的端口下游；非终端直连证明'end
+  local ids=keys(ps);if #ids==1 then n.parent=ids[1];n.link='learned';n.info.local_port=map[ids[1]].device;n.info.local_fdb_at=out.sampled_at;n.evidence='本机动态 FDB 与邻居接口匹配的端口下游；非终端直连证明'end
  end end
  -- Several MACs reachable through a known physical LAN NIC reveal shared L2
  -- access, not the brand, device type or number of transparent switches.

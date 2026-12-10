@@ -29,9 +29,16 @@ end
 -- Reuse the preceding snapshot until fresh link evidence replaces a remembered path.
 local function observedParent(n,map,now,maxAge)
  local parent=map[n.parent]
- if not parent or n.info.web_fdb_at or n.info.medium_conflict then return end
- local at=n.info.association_at or n.info.medium_at
- local fresh=type(at)=='number' and at<=now and now-at<=(maxAge or 90)
+ if not parent or n.info.medium_conflict then return end
+ local at=math.max(tonumber(n.info.association_at)or 0,tonumber(n.info.medium_at)or 0,
+  tonumber(n.info.switch_fdb_at)or 0,tonumber(n.info.web_fdb_at)or 0,tonumber(n.info.local_fdb_at)or 0)
+ local fresh=at>0 and at<=now and now-at<=(maxAge or 90)
+ -- A mapped switch port is a confirmed last attachment path even when FDB
+ -- alone cannot identify whether an AP or endpoint is downstream.
+ local switchPort=map[n.info.switch_port]
+ if fresh and switchPort and switchPort.kind=='switch_port' then return nil,'learned' end
+ local localPort=type(n.info.local_port)=='string'and map['if:'..n.info.local_port]
+ if fresh and n.link=='learned' and localPort then return nil,'learned' end
  if n.link=='wireless' and fresh and (parent.kind=='wifi' or parent.kind=='group' and (parent.info.medium_group or parent.info.medium_ap_pending)) then return 'wireless' end
  if n.link=='learned' and fresh and n.info.connection_medium=='wired' then return 'wired' end
  if n.info.switch_port and fresh and n.info.connection_medium=='wired' then return 'wired' end
@@ -85,8 +92,9 @@ function M.remember(out,previous)
    end
    local savedAt,savedMedium=last.info.last_attachment_at,last.info.last_attachment_medium
    if priorSources and not independent then oldMedium=nil;oldLearned=nil;savedAt=nil;savedMedium=nil end
-   local observedAt=last.info.association_at or last.info.medium_at
-   if type(observedAt)~='number' or observedAt>previous.sampled_at or previous.sampled_at-observedAt>2592000 then observedAt=nil end
+   local observedAt=math.max(tonumber(last.info.association_at)or 0,tonumber(last.info.medium_at)or 0,
+    tonumber(last.info.switch_fdb_at)or 0,tonumber(last.info.web_fdb_at)or 0,tonumber(last.info.local_fdb_at)or 0)
+   if observedAt<=0 or observedAt>previous.sampled_at or previous.sampled_at-observedAt>2592000 then observedAt=nil end
    local at=savedAt or ((oldMedium or oldLearned)and observedAt)
    local medium=savedMedium or oldMedium
    local newMedium,newLearned

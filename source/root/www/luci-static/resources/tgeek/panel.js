@@ -289,6 +289,9 @@ function networkSample(output, previous) {
         } else if (type === 'TGEEK_IF') {
 
             const [name, device, l3, up, age, index, rx, tx, members] = fields;
+            const pseudo = new Set(['lo', 'loopback', 'docker', 'docker0']);
+            if ([name, device, l3].some(value => pseudo.has(String(value || '').toLowerCase())))
+                continue;
 
             const rawReceived = counterBytes(rx);
             const rawSent = counterBytes(tx);

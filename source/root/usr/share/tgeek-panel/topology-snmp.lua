@@ -327,7 +327,7 @@ function M.merge(out,switches)
    n.parent=c.p;n.link='learned';n.evidence='当前动态 FDB 唯一定位到此交换机端口；终端在线状态按本轮可达证据显示'
    n.info.sources=n.info.sources or {};n.info.sources[#n.info.sources+1]=c.s.web and 'Web MAC 表快照'or 'SNMP FDB'
    if c.s.web then n.info.connection_medium='unresolved';n.info.web_fdb_at=c.s.sampled_at;n.info.switch_vlans=keys(c.s.fdb_vlans[n.info.mac]or {}) end
-   n.info.switch_id=c.s.id;n.info.switch_port=c.p
+   n.info.switch_id=c.s.id;n.info.switch_port=c.p;n.info.switch_fdb_at=c.s.sampled_at or out.sampled_at
    n.info.switch_ifindex=c.p:match(':port:(%d+)$')
    n.info.switch_port_key=c.p:match(':port:([^:]+)$')
    n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port
