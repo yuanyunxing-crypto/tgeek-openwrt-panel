@@ -379,12 +379,13 @@ function M.linkApNodes(out,switches)
   map[node.id]=node
   if node.kind=='wifi' and type(node.info)=='table' and node.info.ap_source then
    local info=node.info;local seen={}
-   for _,value in ipairs({info.ap_management_mac,info.chassis_id,info.mac})do
+   local function addAlias(value)
     local m=mac(value)
     if m and not seen[m]then
      seen[m]=true;aliases[m]=aliases[m]or {};aliases[m][#aliases[m]+1]=node
     end
    end
+   addAlias(info.ap_management_mac);addAlias(info.chassis_id);addAlias(info.mac)
   end
  end
  local now=tonumber(out.sampled_at)
@@ -407,7 +408,6 @@ function M.linkApNodes(out,switches)
         local ports=keys(sw.fdb and sw.fdb[m]or {})
         if #ports==1 then
          local idx=ports[1];local portId=sw.portids and sw.portids[idx];local port=portId and map[portId]
-         local raw=sw.ports and sw.ports[idx]
          local blocked=not port or port.kind~='switch_port' or port.state=='down'
           or port.info.port_mapping=='bridge_only' or tonumber(port.info.iftype)==161
           or not sw.web and not tonumber(port.info.ifindex)
