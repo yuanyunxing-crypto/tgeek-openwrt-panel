@@ -394,9 +394,10 @@ function M.linkApNodes(out,switches)
  for _,node in ipairs(out.nodes)do
   if node.kind=='wifi' and type(node.info)=='table' and node.info.ap_source then
    local info=node.info;local parent=map[node.parent]
-   local preserve=info.backhaul or info.backhaul_current or node.link=='wireless'
+   local meshParent=node.link=='wireless' or parent and parent.kind=='wifi'
+   local preserve=meshParent or (info.backhaul or info.backhaul_current) and meshParent
     or node.link=='lldp' or node.link=='learned' or node.link=='local'
-    or parent and (parent.kind=='wifi' or parent.kind=='switch_port')
+    or parent and parent.kind=='switch_port'
    if not preserve then
     local candidates={}
     for m,owners in pairs(aliases)do
