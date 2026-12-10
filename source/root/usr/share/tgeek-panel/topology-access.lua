@@ -33,6 +33,14 @@ local function observedParent(n,map,now,maxAge)
  local at=math.max(tonumber(n.info.association_at)or 0,tonumber(n.info.medium_at)or 0,
   tonumber(n.info.switch_fdb_at)or 0,tonumber(n.info.web_fdb_at)or 0,tonumber(n.info.local_fdb_at)or 0)
  local fresh=at>0 and at<=now and now-at<=(maxAge or 90)
+ local wirelessAt=math.max(tonumber(n.info.association_at)or 0,tonumber(n.info.medium_at)or 0)
+ local wirelessFresh=wirelessAt>0 and wirelessAt<=now and now-wirelessAt<=(maxAge or 90)
+ -- A fresh station association is stronger than a terminal MAC learned by
+ -- the LAN bridge or switch behind its AP.
+ if wirelessFresh and (n.info.connection_medium=='wireless' or n.link=='wireless') then
+  if n.link=='wireless' and (parent.kind=='wifi' or parent.kind=='group' and (parent.info.medium_group or parent.info.medium_ap_pending)) then return 'wireless' end
+  return nil,'wireless'
+ end
  -- A mapped switch port is a confirmed last attachment path even when FDB
  -- alone cannot identify whether an AP or endpoint is downstream.
  local switchPort=map[n.info.switch_port]
@@ -119,7 +127,68 @@ function M.remember(out,previous)
      n.parent=last.parent;n.link='remembered';n.evidence='上次接入依据：保留最后一次已确认的父节点和接入方式，直到发现新的近期有效证据'
      n.info.last_attachment_at=at;n.info.last_attachment_medium=medium
      n.info.last_attachment_sources=last.info.last_attachment_sources or last.info.medium_sources
+     if last.info.confirmed_terminal_port_id then n.info.last_attachment_terminal_port_id=last.info.confirmed_terminal_port_id end
      n.info.attachment_pending=nil
+     if medium=='wireless' and type(out.ap_sources)=='table' then
+      for _,source in ipairs(out.ap_sources)do if source.state=='unavailable' then
+       n.info.wireless_source_state='unavailable';n.info.wireless_source_reason=source.reason
+       n.info.wireless_last_confirmed_at=at
+       n.evidence='无线链路上次确认于 '..(os.date and os.date('%Y/%m/%d %H:%M:%S',at)or tostring(at))..'；本轮 AP/AC 源不可用，保留最后确认的 AP/Mesh 路径；FDB 不覆盖无线接入'
+       break
+      end end
+     end
+    end
+   end
+  end
+ end
+ -- Early replacement cleanup is restricted to explicitly configured terminal
+ -- ports, complete samples, current FDB evidence for the replacement MAC, and
+ -- two consecutive observations. Shared/infrastructure ports never opt in.
+ if out.partial~=true and previous.partial~=true then
+  local currentByMac={};for mac,n in pairs(devices)do currentByMac[mac]=n end
+  for _,last in ipairs(list(previous.nodes))do
+   if type(last)=='table'and last.kind=='client'and type(last.info)=='table'and last.info.mac
+     and last.info.confirmed_terminal_port==true and type(last.info.confirmed_terminal_port_id)=='string' then
+    local oldNode=currentByMac[last.info.mac];local oldInfo=oldNode and oldNode.info or {}
+    if oldNode then
+     for _,key in ipairs({'terminal_replacement_candidate','terminal_replacement_samples','terminal_replacement_at','terminal_replacement_evidence','terminal_replaced_by','confirmed_terminal_port','confirmed_terminal_port_id'})do
+      if oldInfo[key]==nil and last.info[key]~=nil then oldInfo[key]=last.info[key]end
+     end
+    end
+    if oldNode and not oldInfo.static_binding and not oldInfo.is_static then
+     local function currentFdb(at)return type(at)=='number'and at<=out.sampled_at and out.sampled_at-at<=90 end
+     local oldFdb=currentFdb(oldInfo.switch_fdb_at)or currentFdb(oldInfo.local_fdb_at)or currentFdb(oldInfo.web_fdb_at)
+     local oldActive=oldNode.state=='recent'or oldNode.state=='associated'or oldNode.state=='associated_unverified'
+       or oldInfo.ap_association and currentFdb(oldInfo.association_at)
+       or oldInfo.connection_medium=='wireless' and currentFdb(oldInfo.medium_at)
+       or tonumber(oldInfo.rx_rate)and oldInfo.rx_rate>0 or tonumber(oldInfo.tx_rate)and oldInfo.tx_rate>0
+     local candidate
+     if not oldFdb and not oldActive then
+      for mac,n in pairs(currentByMac)do
+       if mac~=last.info.mac and n.info.confirmed_terminal_port==true
+         and n.info.switch_port==last.info.confirmed_terminal_port_id
+         and type(n.info.switch_fdb_at)=='number'and n.info.switch_fdb_at<=out.sampled_at and out.sampled_at-n.info.switch_fdb_at<=90
+         and n.info.connection_medium~='wireless' and not n.info.ap_association and not infra[mac]
+         and n.state~='history_only'and n.state~='static_only'and n.state~='lease_only' then
+        local prior=old[n.id]
+        if prior and type(prior.info)=='table'and prior.info.confirmed_terminal_port==true
+          and prior.info.connection_medium~='wireless'and not prior.info.ap_association and prior.link~='wireless'
+          and prior.info.switch_port==last.info.confirmed_terminal_port_id
+          and type(prior.info.switch_fdb_at)=='number'and prior.info.switch_fdb_at<=previous.sampled_at
+          and previous.sampled_at-prior.info.switch_fdb_at<=90 then candidate=n;break end
+       end
+      end
+     end
+     if candidate then
+      local previousCount=oldInfo.terminal_replacement_candidate==candidate.info.mac and tonumber(oldInfo.terminal_replacement_samples)or 0
+      oldInfo.terminal_replacement_candidate=candidate.info.mac
+      oldInfo.terminal_replacement_samples=previousCount+1
+      oldInfo.terminal_replacement_at=out.sampled_at
+      oldInfo.terminal_replacement_evidence='连续完整采样确认新 MAC 位于同一人工确认终端口；旧 MAC 无当前 FDB/AP/在线证据'
+      if oldInfo.terminal_replacement_samples>=2 then oldInfo.terminal_replaced_by=candidate.info.mac end
+     else
+      oldInfo.terminal_replacement_candidate=nil;oldInfo.terminal_replacement_samples=nil;oldInfo.terminal_replaced_by=nil
+     end
     end
    end
   end
@@ -145,6 +214,7 @@ function M.finalizeClients(out,contains)
    i.ap_association and type(i.association_at)=='number'and i.association_at<=out.sampled_at and out.sampled_at-i.association_at<=90)
   local lease=i.lease_until==0 or type(i.lease_until)=='number'and i.lease_until>out.sampled_at
   if duplicate then remove[n.id]='router'
+  elseif i.terminal_replaced_by and not i.static_binding and not i.is_static and not active then remove[n.id]=n.parent or 'router'
   elseif not active then
    if n.link=='remembered' then
     if lease or i.static_binding then n.state='history_only'
