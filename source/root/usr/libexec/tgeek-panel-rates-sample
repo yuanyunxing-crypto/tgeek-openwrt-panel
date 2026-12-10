@@ -27,9 +27,37 @@ for _,entry in pairs(zones) do
  local isWan=zone=='wan' or zone:match('^wan%d+$') or zone:match('^wan_') or zone:match('_wan$') or (masq=='1' and not (zone=='lan' or zone:match('^lan%d*$')))
  if isWan then for name in nets:gmatch('[%w_.-]+') do wanNames[name]=true end end
 end
+local function valid_ifname(name)
+ return type(name)=='string' and name:match('^[%w_.:-]+$')~=nil
+end
+local function bridge_members(logical,bridge)
+ if not valid_ifname(logical) or not valid_ifname(bridge) then return end
+ local base='/sys/class/net/'..bridge
+ local pipe=io.popen('ls -1 '..base..'/brif 2>/dev/null','r')
+ if not pipe then return end
+ for member in pipe:lines() do
+  if valid_ifname(member) then
+   local path='/sys/class/net/'..member
+   local driver=call('readlink -f '..path..'/device/driver 2>/dev/null',1024) or ''
+   driver=driver:gsub('%s+$','')
+   -- Leave PVE/virtio link reporting to its existing independent path.
+   if not driver:match('/virtio_net$') then
+    local carrier=read(path..'/carrier') or ''
+    local speed=read(path..'/speed') or ''
+    local duplex=read(path..'/duplex') or ''
+    local operstate=read(path..'/operstate') or ''
+    if not speed:match('^%d+$') or tonumber(speed)==0 or tonumber(speed)==4294967295 then speed='' end
+    if duplex~='full' and duplex~='half' then duplex='' end
+    io.write(table.concat({'TGEEK_BRIDGE_MEMBER',logical,bridge,member,carrier,speed,duplex,operstate},'\t'),'\n')
+   end
+  end
+ end
+ pipe:close()
+end
 local raw=call('ubus -t 1 call network.interface dump 2>/dev/null',262144)
 local ok,dump=pcall(json.parse,raw or '')
 if ok and type(dump)=='table' and type(dump.interface)=='table' then
+  io.write(string.format('TGEEK_BRIDGE_SAMPLE\t%.2f\n',uptime))
  for _,i in ipairs(dump.interface) do
   if type(i)=='table' and type(i.interface)=='string' and i.interface:match('^[%w_.-]+$') then
    local l3=type(i.l3_device)=='string' and i.l3_device or type(i.device)=='string' and i.device or ''
@@ -50,6 +78,13 @@ if ok and type(dump)=='table' and type(dump.interface)=='table' then
     local proto=type(i.proto)=='string' and i.proto or ''
     io.write(table.concat({'TGEEK_IF',i.interface,i.device or '',l3,up,tostring(age),index,rx,tx,table.concat(members,', ')},'\t'),'\n')
     io.write(table.concat({'TGEEK_IF_INFO',i.interface,proto,ipv4},'\t'),'\n')
+    local bridgeSeen={}
+    for _,bridge in ipairs({i.device or '',l3}) do
+     if valid_ifname(bridge) and not bridgeSeen[bridge] then
+      bridgeSeen[bridge]=true
+      bridge_members(i.interface,bridge)
+     end
+    end
    end
   end
  end
