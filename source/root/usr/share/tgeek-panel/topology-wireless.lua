@@ -84,15 +84,15 @@ function M.cli(body,at,flavor)
 end
 function M.merge(out,snapshots,diagnostics,contains)
  local map,macs,infrastructure,clientCount={},{},{},0;for _,n in ipairs(out.nodes)do map[n.id]=n;local m=mac(n.info.mac);if n.kind=='client'then clientCount=clientCount+1 end;if m and n.kind=='client'then macs[m]=macs[m]or {};macs[m][#macs[m]+1]=n elseif m then infrastructure[m]=true end end
- local observations,valid={},0
+ local observations,valid,completeSources={},0,0
  local function insert(n)
   if map[n.id]then return map[n.id]end
   if #out.nodes>=192 then out.partial=true;return end
   n.info=n.info or {};out.nodes[#out.nodes+1]=n;map[n.id]=n;return n
  end
- local function observe(m,wireless,source,at,parent,band,address,label,parentConflict)
+ local function observe(m,wireless,source,at,parent,band,address,label,parentConflict,complete)
   if not m or type(wireless)~='boolean'then return end
-  observations[m]=observations[m]or {};observations[m][#observations[m]+1]={wireless=wireless,source=text(source),at=at,parent=parent,parent_conflict=parentConflict==true,band=text(band),address=type(address)=='string'and #address<=45 and address:match('^[%x.:]+$')and address or nil,label=text(label)}
+  observations[m]=observations[m]or {};observations[m][#observations[m]+1]={wireless=wireless,source=text(source),at=at,parent=parent,parent_conflict=parentConflict==true,complete=complete==true,band=text(band),address=type(address)=='string'and #address<=45 and address:match('^[%x.:]+$')and address or nil,label=text(label)}
  end
  local function knownApParent(raw)
   local direct=type(raw)=='string' and map[raw]
@@ -108,14 +108,14 @@ function M.merge(out,snapshots,diagnostics,contains)
  for _,n in ipairs(out.nodes)do if n.kind=='client'and n.link=='wireless'then
   local localAssociation=false;for _,source in ipairs(list(n.info.sources))do if source=='HOSTAPD'then localAssociation=true end end
   if localAssociation then
-   observe(mac(n.info.mac),true,'本机 hostapd 当前关联',out.sampled_at,n.info.local_wifi_parent or n.parent,n.info.band)
+   observe(mac(n.info.mac),true,'本机 hostapd 当前关联',out.sampled_at,n.info.local_wifi_parent or n.parent,n.info.band,nil,nil,false,false)
   end
   if n.info.ap_reported_parent then
-   observe(mac(n.info.mac),true,n.info.ap_reported_source or 'AP/Mesh 当前客户端表',n.info.ap_reported_at, n.info.ap_reported_parent,n.info.band,nil,n.label)
+   observe(mac(n.info.mac),true,n.info.ap_reported_source or 'AP/Mesh 当前客户端表',n.info.ap_reported_at, n.info.ap_reported_parent,n.info.band,nil,n.label,false,n.info.ap_reported_complete==true)
   end
  end end
  for _,s in ipairs(list(snapshots))do s=list(s);if type(s.at)=='number'and s.at<=out.sampled_at and out.sampled_at-s.at<=90 and(s.valid==true or #list(s.clients)>0)then
-  valid=valid+1;local parents={}
+  valid=valid+1;if s.valid==true and s.truncated~=true and s.partial~=true then completeSources=completeSources+1 end;local parents={}
   for _,a in ipairs(list(s.nodes))do if a.online and (mac(a.mac)or a.controller==true)then
    local aliases={};for _,m in ipairs(list(a.macs))do if mac(m)then aliases[mac(m)]=true end end;if mac(a.mac)then aliases[mac(a.mac)]=true end
    local addressAliases={};for _,address in ipairs(list(a.addresses))do if type(address)=='string'and #address<=45 then addressAliases[address]=true end end
@@ -146,7 +146,7 @@ function M.merge(out,snapshots,diagnostics,contains)
   for _,c in ipairs(list(s.clients))do
    local parent,ambiguous=parents[c.parent],false
    if not parent then parent,ambiguous=knownApParent(c.parent) end
-   observe(mac(c.mac),c.wireless,c.source or s.source,s.at,parent,c.band,c.address,c.name,ambiguous)
+   observe(mac(c.mac),c.wireless,c.source or s.source,s.at,parent,c.band,c.address,c.name,ambiguous,s.valid==true and s.truncated~=true and s.partial~=true)
   end
  end end
  local function add(n)if #out.nodes>=192 then out.partial=true;return end;out.nodes[#out.nodes+1]=n;map[n.id]=n;return n end
@@ -190,12 +190,15 @@ function M.merge(out,snapshots,diagnostics,contains)
    n.info.connection_medium=medium;n.info.medium_at=at;n.info.medium_sources=ss;n.info.medium_conflict=nil
    n.info.medium_secondary_wired=medium=='wireless' and types.wired or nil;n.info.band=band or n.info.band
    local parent,pc=nil,0;for p in pairs(parents)do parent=p;pc=pc+1 end
+   local associationComplete=false
+   if medium=='wireless' and pc==1 and not parentConflict then for _,r in ipairs(rows)do if r.complete and r.wireless and r.parent==parent then associationComplete=true;break end end end
    if medium=='unknown' then
     n.link='reachability';n.info.ap_association=nil;n.info.medium_ap_pending=nil;n.info.ap_parent_conflict=true
     local id='group:medium:conflict'
     if not map[id]then add({id=id,parent='router',kind='group',label='终端接入方式待核实',state='sampled',link='reachability',evidence='本轮无线与有线来源同时报告该 MAC；不据此指定 AP 或交换机',info={medium_group=true,medium_conflict=true}})end
     if map[id]then n.parent=id end
    elseif medium=='wired' then
+    n.info.association_complete=nil
     local ap=pc==1 and map[parent] or nil
     local switchPort=map[n.info.switch_port]
     local localPort=type(n.info.local_port)=='string'and map['if:'..n.info.local_port]
@@ -227,7 +230,7 @@ function M.merge(out,snapshots,diagnostics,contains)
     end
    elseif medium=='wireless' then
     if pc==1 and map[parent] and parent~=n.id and not parentConflict then
-     n.parent=parent;n.link='wireless';n.info.ap_association=true;n.info.asus_pending=nil;n.info.ap_parent_conflict=nil;n.info.ap_parent_candidates=nil
+     n.parent=parent;n.link='wireless';n.info.ap_association=true;n.info.association_complete=associationComplete or nil;n.info.asus_pending=nil;n.info.ap_parent_conflict=nil;n.info.ap_parent_candidates=nil
      n.info.association_at=at;n.info.medium_ap_pending=nil;n.info.attachment_pending=nil
      n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil;n.info.display_switch=nil
      n.evidence='当前客户端 MAC 与唯一 AP/Mesh 父级匹配；'..table.concat(ss,' / ')..(n.info.medium_secondary_wired and '；有线观察不覆盖本轮 AP 关联证据' or '')
@@ -238,7 +241,7 @@ function M.merge(out,snapshots,diagnostics,contains)
      local evidence=conflict and '多个当前 AP/Mesh 父级证据冲突；保留 Wi-Fi 判断，不指定父节点'or '已确认当前 Wi-Fi 接入，但没有唯一 AP/Mesh 客户端关联记录'
      if not map[id]then add({id=id,parent='router',kind='group',label=label,state='sampled',link='reachability',evidence=evidence,info={medium_group=true,medium_ap_pending=not conflict,ap_parent_conflict=conflict}})end
      if map[id]then
-      n.parent=id;n.link='wireless';n.info.ap_association=nil;n.info.asus_pending=nil;n.info.association_at=nil
+      n.parent=id;n.link='wireless';n.info.ap_association=nil;n.info.association_complete=nil;n.info.asus_pending=nil;n.info.association_at=nil
       n.info.medium_ap_pending=not conflict;n.info.ap_parent_conflict=conflict
       n.info.ap_parent_candidates=pc>1 and (function()local a={};for p in pairs(parents)do a[#a+1]=p end;table.sort(a);return a end)()or nil
       n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil;n.info.display_switch=nil
@@ -257,7 +260,7 @@ function M.merge(out,snapshots,diagnostics,contains)
   n.info.wireless_path=medium=='wireless'and 'terminal'or backhaul and 'backhaul'or nil
  end end
  out.counts.nodes=#out.nodes;out.counts.clients=0;for _,n in ipairs(out.nodes)do if n.kind=='client'then out.counts.clients=out.counts.clients+1 end end
- out.wireless={valid_sources=valid,targets=list(diagnostics),state=valid>0 and 'readable'or 'unavailable'}
+ out.wireless={valid_sources=valid,complete_sources=completeSources,targets=list(diagnostics),state=valid>0 and 'readable'or 'unavailable'}
  return out
 end
 return M
