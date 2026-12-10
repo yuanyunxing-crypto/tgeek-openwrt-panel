@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r38 Official
+name: Build and publish TGEEK Panel 1.9.66-r39 Official
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-38_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-39_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -50,46 +50,46 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r38.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r38.apk
+            cp luci-app-tgeek-panel-1.9.66-r39.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r39.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r38-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r38-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r39-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r39-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-38_all.ipk luci-app-tgeek-panel-1.9.66-r38.apk TGEEK-Panel-1.9.66-r38-Source.tar.gz TGEEK-Panel-1.9.66-r38-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-39_all.ipk luci-app-tgeek-panel-1.9.66-r39.apk TGEEK-Panel-1.9.66-r39-Source.tar.gz TGEEK-Panel-1.9.66-r39-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r38
+          tag=v1.9.66-r39
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-38_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r38.apk \
-              dist/TGEEK-Panel-1.9.66-r38-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r38-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-39_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r39.apk \
+              dist/TGEEK-Panel-1.9.66-r39-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r39-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r38 正式版" \
-              --notes "正式版 r37 压缩 MosDNS 首页统计卡，修正 rpcd ACL 授权；首页只读取四项统计，首屏不等待统计请求，失败时保留上次有效数据。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
-              dist/luci-app-tgeek-panel_1.9.66-38_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r38.apk \
-              dist/TGEEK-Panel-1.9.66-r38-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r38-Install.md \
+              --title "TGEEK Panel 1.9.66-r39 正式版" \
+              --notes "正式版 r39 在现有 2 秒接口采样中补充网桥成员链路读取，不新增轮询、RPC、进程或依赖；按成员分别展示实际协商速率，PVE VirtIO 和原有链路逻辑保持不变。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              dist/luci-app-tgeek-panel_1.9.66-39_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r39.apk \
+              dist/TGEEK-Panel-1.9.66-r39-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r39-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r37-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r38**
+          cat > /tmp/tgeek-panel-r38-notes.md <<'NOTES'
+          **正式版 · TGEEK Panel 1.9.66-r39**
 
           PVE 宿主机 CPU 和温度只由前端直接请求 PVE Exporter 获取，不从路由器 /tmp 快照读取。路由器全量快照不再覆盖有效 PVE 卡片；PVE 请求失败时保留最近一次有效样本，并显示样本年龄和错误状态。
 
-          r38 仅压缩 MosDNS 首页卡片：样本新鲜度移到标题栏并置于详细统计链接之前，以小号浅色显示；删除底部状态行。采集功能保持不变。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
+          r39 增加桥接网卡成员链路补充检测：复用现有 2 秒接口采样读取 brif 成员的 carrier、speed、duplex 与 operstate，在原有 LAN/WAN 链路详情中展示各成员状态和实际协商速率；物理网卡、PVE VirtIO、拓扑和流量采集逻辑保持不变。OpenWrt 24 使用 IPK，OpenWrt 25 使用 APK。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r38 正式版" --notes-file /tmp/tgeek-panel-r37-notes.md
+          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r39 正式版" --notes-file /tmp/tgeek-panel-r38-notes.md
 
           # Remove only superseded Panel releases; keep standalone PVE releases.
           for old_tag in $(gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("v1.9.66-r") or . == "v1.9.102")'); do
