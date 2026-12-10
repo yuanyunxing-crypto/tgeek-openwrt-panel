@@ -1125,8 +1125,9 @@ return baseclass.extend({
    if(i.wireless_path==='backhaul')info.push(E('span',{},'该终端接入方式与回程不同：已知路径包含 Mesh 无线回程；不把终端自身改标为 Wi-Fi。'));
   }
   if(n.kind==='wifi'&&i.ap_uplink_fdb){
-   const port=this.layout.map.get(i.ap_uplink_port);
-   info.push(E('span',{},'AP 转发路径：'+(port?port.label:'交换机端口')+' · '+text(i.ap_uplink_evidence_source||'FDB')+' · FDB 定位不等同于物理直连'));
+   const port=this.layout.map.get(i.ap_uplink_port),sw=this.layout.map.get(i.ap_uplink_switch);
+   const vlan=arr(i.ap_uplink_vlans).join('/');
+   info.push(E('span',{},'AP 转发路径：'+(sw?sw.label+' / ':'')+(port?port.label:'交换机端口')+(vlan?' · VLAN '+vlan:'')+' · '+text(i.ap_uplink_evidence_source||'FDB')+' · FDB 定位不等同于物理直连'));
    if(Number.isFinite(i.ap_uplink_fdb_at))info.push(E('span',{},'AP 上联 FDB 样本：'+new Date(i.ap_uplink_fdb_at*1000).toLocaleString()));
   }
   if(n.kind==='wifi'&&i.ap_uplink_pending){
