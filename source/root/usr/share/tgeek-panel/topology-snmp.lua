@@ -117,6 +117,16 @@ function M.decode(meta,t)
   vlan=next(s.vlans)~=nil or hasPvid,
   lldp=#s.neighbors>0
  }
+ for _,configured in ipairs(type(meta.terminal_ports)=='table'and meta.terminal_ports or {})do
+  if type(configured)=='string'then
+   local wanted=configured:lower()
+   for idx,p in pairs(s.ports)do
+    if p.mapping~='bridge_only' and (idx:lower()==wanted or p.ifname and p.ifname:lower()==wanted or p.name and p.name:lower()==wanted)then
+     p.confirmed_terminal=true;p.terminal_port_source='交换机配置中人工确认的物理终端接入口'
+    end
+   end
+  end
+ end
  s.available=s.name~=''or next(s.ports)~=nil
  return s
 end
@@ -199,7 +209,7 @@ function M.merge(out,switches)
   for _,idx in ipairs(keys(s.ports))do
    local p=s.ports[idx];if totalPorts>=96 then out.partial=true;break end
    local label=p.ifname and p.ifname~=''and p.ifname or p.name and p.name~=''and p.name or 'ifIndex '..idx
-   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence=s.web and 'Web 页面报告的端口号；机箱端口映射待核实'or p.mapping=='bridge_only'and '交换机 BRIDGE/Q-BRIDGE 桥端口；物理接口映射缺失，不等同于机箱口号'or 'SNMP IF-MIB 接口表及已读取的桥端口映射；接口不一定是机箱物理端口',info={ifindex=not s.web and p.mapping~='bridge_only'and idx or nil,bridge_port=p.bridge_port,port_mapping=p.mapping,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,iftype=p.iftype,sources={s.web and 'Web MAC 表快照'or p.mapping=='bridge_only'and 'SNMP BRIDGE/Q-BRIDGE 桥端口'or 'SNMP IF-MIB'}}})
+   local n=add({id=s.id..':port:'..idx,parent=s.id,kind='switch_port',label=label,state=p.status==1 and 'up'or p.status==2 and 'down'or 'unknown',link='membership',evidence=s.web and 'Web 页面报告的端口号；机箱端口映射待核实'or p.mapping=='bridge_only'and '交换机 BRIDGE/Q-BRIDGE 桥端口；物理接口映射缺失，不等同于机箱口号'or 'SNMP IF-MIB 接口表及已读取的桥端口映射；接口不一定是机箱物理端口',info={ifindex=not s.web and p.mapping~='bridge_only'and idx or nil,bridge_port=p.bridge_port,port_mapping=p.mapping,pvid=p.pvid,mac=p.mac,speed_mbps=p.speed_mbps or p.speed and p.speed/1000000,rx_bytes=p.rx64 or p.rx32,tx_bytes=p.tx64 or p.tx32,counter_bits=p.rx64 and 64 or 32,iftype=p.iftype,sources={s.web and 'Web MAC 表快照'or p.mapping=='bridge_only'and 'SNMP BRIDGE/Q-BRIDGE 桥端口'or 'SNMP IF-MIB'},confirmed_terminal_port=not s.web and p.confirmed_terminal==true,terminal_port_source=p.terminal_port_source}}})
    if n then totalPorts=totalPorts+1;s.portids[idx]=n.id end
   end
  end
@@ -331,6 +341,12 @@ function M.merge(out,switches)
    n.info.switch_ifindex=c.p:match(':port:(%d+)$')
    n.info.switch_port_key=c.p:match(':port:([^:]+)$')
    n.info.switch_bridge_port=c.s.ports[n.info.switch_port_key]and c.s.ports[n.info.switch_port_key].bridge_port
+   local switchPortKey=c.p:match(':port:([^:]+)$');local actualPort=c.s.ports[switchPortKey]
+   if actualPort and actualPort.confirmed_terminal and not c.s.web then
+    n.info.confirmed_terminal_port=true;n.info.confirmed_terminal_port_id=c.p
+    n.info.connection_medium='wired';n.info.medium_at=c.s.sampled_at or out.sampled_at
+    n.info.medium_sources=n.info.medium_sources or {};n.info.medium_sources[#n.info.medium_sources+1]='动态 FDB 位于人工确认的物理终端接入口'
+   end
    learnedPorts[c.p]=learnedPorts[c.p]or {};learnedPorts[c.p][#learnedPorts[c.p]+1]=n
   elseif #candidates>0 then n.info.switch_candidates=#candidates;n.evidence=n.evidence..'；交换机端口关联存在歧义，保留原位置'end
  end end
