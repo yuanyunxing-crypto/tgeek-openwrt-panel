@@ -175,13 +175,20 @@ function M.merge(out,snapshots,diagnostics,contains)
    local types,parents,sources={},{},{};local at=0;local band;local parentConflict=false
    for _,r in ipairs(rows)do
     types[r.wireless and 'wireless'or 'wired']=true;sources[r.source]=true
-    if r.parent then parents[r.parent]=true end
-    if r.parent_conflict then parentConflict=true end
     at=math.max(at,r.at);if r.band~=''then band=r.band end
    end
-   local medium=types.wireless and types.wired and 'unknown'or types.wireless and 'wireless'or 'wired'
+   -- A current AP/hostapd station record proves wireless access. Do not let
+   -- a bridge/FDB or secondary wired observation erase that direct evidence.
+   local medium=types.wireless and 'wireless'or 'wired'
+   for _,r in ipairs(rows)do
+    if (medium=='wireless' and r.wireless) or (medium=='wired' and not r.wireless)then
+     if r.parent then parents[r.parent]=true end
+     if r.parent_conflict then parentConflict=true end
+    end
+   end
    local ss={};for s in pairs(sources)do ss[#ss+1]=s end;table.sort(ss)
-   n.info.connection_medium=medium;n.info.medium_at=at;n.info.medium_sources=ss;n.info.medium_conflict=types.wireless and types.wired or nil;n.info.band=band or n.info.band
+   n.info.connection_medium=medium;n.info.medium_at=at;n.info.medium_sources=ss;n.info.medium_conflict=nil
+   n.info.medium_secondary_wired=medium=='wireless' and types.wired or nil;n.info.band=band or n.info.band
    local parent,pc=nil,0;for p in pairs(parents)do parent=p;pc=pc+1 end
    if medium=='unknown' then
     n.link='reachability';n.info.ap_association=nil;n.info.medium_ap_pending=nil;n.info.ap_parent_conflict=true
@@ -220,10 +227,10 @@ function M.merge(out,snapshots,diagnostics,contains)
     end
    elseif medium=='wireless' then
     if pc==1 and map[parent] and parent~=n.id and not parentConflict then
-     n.parent=parent;n.link='wireless';n.info.ap_association=true;n.info.ap_parent_conflict=nil;n.info.ap_parent_candidates=nil
+     n.parent=parent;n.link='wireless';n.info.ap_association=true;n.info.asus_pending=nil;n.info.ap_parent_conflict=nil;n.info.ap_parent_candidates=nil
      n.info.association_at=at;n.info.medium_ap_pending=nil;n.info.attachment_pending=nil
      n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil;n.info.display_switch=nil
-     n.evidence='当前客户端 MAC 与唯一 AP/Mesh 父级匹配；'..table.concat(ss,' / ')
+     n.evidence='当前客户端 MAC 与唯一 AP/Mesh 父级匹配；'..table.concat(ss,' / ')..(n.info.medium_secondary_wired and '；有线观察不覆盖本轮 AP 关联证据' or '')
     else
      local conflict=parentConflict or pc>1
      local id=conflict and 'group:wifi:parent-conflict'or 'group:wifi:ap-unlocated'
@@ -231,11 +238,11 @@ function M.merge(out,snapshots,diagnostics,contains)
      local evidence=conflict and '多个当前 AP/Mesh 父级证据冲突；保留 Wi-Fi 判断，不指定父节点'or '已确认当前 Wi-Fi 接入，但没有唯一 AP/Mesh 客户端关联记录'
      if not map[id]then add({id=id,parent='router',kind='group',label=label,state='sampled',link='reachability',evidence=evidence,info={medium_group=true,medium_ap_pending=not conflict,ap_parent_conflict=conflict}})end
      if map[id]then
-      n.parent=id;n.link='wireless';n.info.ap_association=nil;n.info.association_at=nil
+      n.parent=id;n.link='wireless';n.info.ap_association=nil;n.info.asus_pending=nil;n.info.association_at=nil
       n.info.medium_ap_pending=not conflict;n.info.ap_parent_conflict=conflict
       n.info.ap_parent_candidates=pc>1 and (function()local a={};for p in pairs(parents)do a[#a+1]=p end;table.sort(a);return a end)()or nil
       n.info.shared_downstream_id=nil;n.info.forwarding_parent=nil;n.info.display_switch=nil
-      n.evidence=evidence..'；'..table.concat(ss,' / ')
+      n.evidence=evidence..'；'..table.concat(ss,' / ')..(n.info.medium_secondary_wired and '；有线观察不覆盖本轮 AP 关联证据' or '')
      end
     end
    end

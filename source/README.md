@@ -1,8 +1,10 @@
-# TGEEK Panel 1.9.66-r27 修复版源码
+# TGEEK Panel 1.9.66-r28 修复版源码
 
 本源码以 TGEEK Panel 1.9.66-r10 为基线，并延续 r26 性能修复，修复首屏阻塞和重复全量采集，并统一包内版本标记。
 
 ## 本版修复
+
+- r28 将当前 hostapd/AP/Mesh 客户端关联作为无线链路优先依据；它与有线转发表/观察冲突时仍保留无线介质和唯一 AP/Mesh 父级。直接无线关联已确认时移除 ASUS 通用客户端表的“在线标记待确认”提示，避免弱提示覆盖强证据。
 
 - r27 修复 Wi-Fi 介质识别与 AP/Mesh 父级定位混用的问题：唯一当前客户端关联按 MAC 挂到对应 AP/Mesh；无唯一父级时放入根级“AP待定位/关联待核实”组，不再继承 LAN 或交换机父级；多来源冲突不猜测。离线终端的历史 AP/交换机分支补全交换机祖先恢复；租约过期且无静态绑定时仍删除终端和空历史分支。
 
@@ -17,7 +19,7 @@
 - 仍有有效 DHCP 租约或静态绑定的离线终端保留最后一次已确认的 AP/Mesh、有线端口和必要父级节点，节点明确显示为历史状态且不计为在线。租约过期、无静态绑定且设备离线时，终端及仅属于它的空历史 AP/Mesh 分支一起删除。历史仅保存在运行时快照，重启清空。新的唯一当前关联证据优先更新归属，链路不由 DHCP、网段或陈旧 FDB 推断。
 - OAF 先读取本机方法表再选择接口；遇到控制器 404 后切换到本地只读 `ubus appfilter dev_list`，读取设备名与应用记录，后续不再请求缺失的 `/admin/services/oaf/api/...` 路径。
 - 逐核 CPU 采样使用 1 秒计数差，短时缺样保留最近有效读数 15 秒；CPU/内存和逐核数据原位更新，不替换硬件面板。hostapd 客户端计数短时漏采时最多保留 12 秒，并标明最近样本年龄；累计计数仍由后台 `/tmp` 快照维护。
-- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r27`。面板每 2 秒只更新原有数值与状态文本，终端列表仅在成员变化时调整；已接入的 hostapd MAC 计数标为实际计数，conntrack 始终标为估算；有效速率样本年龄超过 10 秒即清除。
+- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r28`。面板每 2 秒只更新原有数值与状态文本，终端列表仅在成员变化时调整；已接入的 hostapd MAC 计数标为实际计数，conntrack 始终标为估算；有效速率样本年龄超过 10 秒即清除。
 - IPK 构建输出使用 OpenWrt `opkg` 兼容的 gzip 压缩 tar 外层，包含 `debian-binary`、`data.tar.gz` 与 `control.tar.gz`；Release 工作流会检查容器和内部归档。
 
 ## 设备验证范围
@@ -29,9 +31,9 @@
 - OpenWrt 24.10：`sh build-ipk.sh /tmp`
 - OpenWrt 25.x：`sh build.sh`（需要 apk-tools v3）
 
-包名为 `luci-app-tgeek-panel_1.9.66-27_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r27.apk`。
+包名为 `luci-app-tgeek-panel_1.9.66-28_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r28.apk`。
 
-Release 安装文档：`TGEEK-Panel-1.9.66-r27-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
+Release 安装文档：`TGEEK-Panel-1.9.66-r28-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
 
 - 首屏并行读取已有接口、终端、CPU/内存/温度快照；网卡首个快照尚未生成时，仍显示可用的 CPU 与终端缓存，并将缺少的新样本标为等待后台采样。
 

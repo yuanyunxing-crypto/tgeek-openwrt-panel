@@ -253,7 +253,12 @@ function M.merge(out,snapshots,contains)
  end
  for m,row in pairs(pending)do
   local matches=macs[m]or {}
-  if #matches==1 then matches[1].info.asus_pending={source='ASUS 客户端表 · 在线标记待确认',at=row.at}
+  if #matches==1 then
+   local n=matches[1]
+   local currentAt=math.max(tonumber(n.info.association_at)or 0,tonumber(n.info.medium_at)or 0)
+   local currentWireless=n.info.connection_medium=='wireless' and currentAt>0 and currentAt<=row.at and row.at-currentAt<=90
+   if currentWireless then n.info.asus_pending=nil
+   else n.info.asus_pending={source='ASUS 客户端表 · 在线标记待确认',at=row.at} end
   elseif #matches==0 and #out.nodes<192 then
    local h=row.hint
    local n=add({id='client:'..m,parent='router',kind='client',label=h.name~=''and h.name or h.address or m,state='asus_unverified',link='reachability',evidence='ASUS 在线标记待确认；未作为当前在线或接入依据',info={mac=m,addresses=h.address and {h.address}or {},asus_pending={source=row.source,at=row.at}}})
