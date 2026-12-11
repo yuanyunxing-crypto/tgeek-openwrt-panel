@@ -754,6 +754,27 @@ function devicePanel(output, state, stale) {
 }
 
 
+function rateSnapshotStale(output, error) {
+    const cache = (output || '').match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
+    return !!error || !cache || Number(cache[1]) <= 0 ||
+        Number(cache[2]) < 0 || Number(cache[2]) > 12;
+}
+
+function updateNetworkRateAlert(root, stale) {
+    if (!root) return;
+    const alerts = root.querySelectorAll('.tgeek-rate-warning');
+    if (!stale) {
+        alerts.forEach(node => node.remove());
+        return;
+    }
+    if (alerts.length) return;
+    const controls = root.querySelector('.tgeek-rate-controls');
+    if (!controls || !controls.parentNode) return;
+    const alert = E('p', { class: 'tgeek-alert tgeek-rate-warning' },
+        '采集暂不可用；速率暂停，累计值为最近一次有效数据。');
+    controls.parentNode.insertBefore(alert, controls.nextSibling);
+}
+
 function updateNetworkPanel(root, network, stale) {
     const wan = network.details.filter(item => item.isWan && item.up === 'true');
     const down = wan.length && wan.every(item => item.down !== null) ?
@@ -1431,7 +1452,8 @@ return baseclass.extend({
             this.counters=network.counters;
             this.networkData=network;
             const live=root.querySelector('.tgeek-network-live');
-            if(live)updateNetworkPanel(live,network,!!result.stale);
+            if(live)updateNetworkRateAlert(live, rateSnapshotStale(this.fastRateOutput || '', this.rateError));
+            updateNetworkPanel(live,network,rateSnapshotStale(this.fastRateOutput || '', this.rateError));
         }
         // PVE metrics come only from the direct PVE endpoint poll. The router's
         // full snapshot intentionally has no PVE payload and must not replace that card.
@@ -1565,8 +1587,9 @@ return baseclass.extend({
             this.fastRateOutput = response.stdout;
             const cache = response.stdout.match(/^TGEEK_RATE_CACHE\t(\d+)\t(-?\d+)$/m);
             this.rateSampledAt = cache && Number(cache[1]) > 0 ? Number(cache[1]) * 1000 : null;
-            const rateAge = cache ? Number(cache[2]) : 999;
+            const rateStale = rateSnapshotStale(response.stdout, this.rateError);
             const root = this.rootNode;
+            updateNetworkRateAlert(root && root.querySelector('.tgeek-network-live'), rateStale);
             const combined = mergeFastSample(this.lastGoodOutput || '', response.stdout);
             const hasInterfaces = response.stdout.includes('TGEEK_TIME\t') && response.stdout.includes('TGEEK_IF\t');
             if (hasInterfaces) {
@@ -1581,7 +1604,7 @@ return baseclass.extend({
                         if (status) status.textContent = snapshotStatusText({
                             sampledAt:this.dataSampledAt, stale:this.dataStale, error:this.dataError
                         });
-                        updateNetworkPanel(net, sampled, rateAge > 12);
+                        updateNetworkPanel(net, sampled, rateStale);
                     }
                 }
             }
@@ -1607,6 +1630,7 @@ return baseclass.extend({
             if (uptimeNode && nowLine) uptimeNode.textContent = formatUptime(Number(nowLine[1]));
         }).catch(() => {
             this.rateError = true;
+            updateNetworkRateAlert(this.rootNode && this.rootNode.querySelector('.tgeek-network-live'), true);
         }).finally(() => {
             this.rateBusy = false;
             this.updateRateControls();
@@ -1634,6 +1658,7 @@ return baseclass.extend({
         if (this.devicePoll) { poll.remove(this.devicePoll); this.devicePoll = null; }
         this.hardwareData = hardware || {};
         const stale = !!(result && result.stale);
+        const rateStale = rateSnapshotStale(this.rateOutput || this.fastRateOutput || '', this.rateError);
         this.dataStale = stale;
         this.dataSampledAt = result && result.sampledAt || null;
         this.dataError = !!(result && result.error);
@@ -1758,7 +1783,7 @@ return baseclass.extend({
                     ...(usePveCpu ? pveNodes : [localCpuNode]),
                     E('section', { class: 'tgeek-box tgeek-network-live' }, [
                         this.rateControls(),
-                        ...(stale ? [E('p', { class: 'tgeek-alert' }, '采集暂不可用；速率暂停，累计值为最近一次有效数据。')] : []),
+                        ...(rateStale ? [E('p', { class: 'tgeek-alert tgeek-rate-warning' }, '采集暂不可用；速率暂停，累计值为最近一次有效数据。')] : []),
                         ...networkCards(network, stale, (() => {
                             const line = (output || '').split('\n').find(x => x.startsWith('TGEEK_PVE\t'));
                             try { return line ? JSON.parse(line.slice(10)) : null; } catch (e) { return null; }
