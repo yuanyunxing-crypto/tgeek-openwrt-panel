@@ -1135,10 +1135,10 @@ return baseclass.extend({
    const directChildren=graphChildren.get(n.id)||[];
    const collapsed=l.collapsedNodes?.has(n.id)===true;
    const count=l.descendantCounts?.get(n.id)||0;
-   // A collapsed branch has no visible children by design; keep its "+" control
-   // available as long as the pre-collapse tree still contains descendants.
-   if((!directChildren.length&&!collapsed)||!count||n.edgeHidden||l.searching)continue;
-   const label=(collapsed?'展开':'收起')+' '+count+' 个下游节点';
+   // Persisted collapsed ids can outlive the current visible-tree count. Keep
+   // the "+" available so users can clear that fold and restore the subtree.
+   if((!directChildren.length&&!collapsed)||n.edgeHidden||l.searching)continue;
+   const label=(collapsed?'展开':'收起')+(count?' '+count+' 个下游节点':'下游节点');
    const control=svg('g',{transform:'translate('+n.x+' '+(n.y+53)+')',role:'button',tabindex:0,'aria-label':label,'data-topology-collapse':n.id,style:'cursor:pointer'});
    control.appendChild(svg('circle',{cx:0,cy:0,r:8,fill:'#0d6efd',stroke:'var(--background-color-high, #fff)','stroke-width':2}));
    control.appendChild(svg('text',{x:0,y:4,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#fff','pointer-events':'none'},[collapsed?'+':'−']));
