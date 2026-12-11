@@ -386,6 +386,7 @@ function clientCardAddress(node){
   ||addresses.find(address=>address.includes(':')&&!/^fe80:/i.test(address))||addresses[0]||'';
 }
 const cardWidth=112,cardHeight=68,cardTop=26;
+const naturalNodeOrder=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'});
 function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtual=false,logicalView=true,fullscreen=false,collapsedNodes=null){
  const nodes=projectNodes(input,logicalView),map=new Map(nodes.map(n=>[n.id,n])),keep=new Set(['router']);
  const attachedPorts=new Set(nodes.flatMap(n=>records(n.info.local_attachments).map(a=>a.switch_port)));
@@ -437,8 +438,20 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
   n.info.role==='uplink'||n.kind==='wan_group'?1:n.kind==='docker_service'?2:n.kind==='tunnel'?3:4;
  for(const [id,siblings]of children){
   const kind=map.get(id)?.kind,pve=['hypervisor','vm_router'].includes(kind);
-  siblings.sort((x,y)=>(kind==='wan_group'?Number(x.kind==='upstream')-Number(y.kind==='upstream'):
-   id==='router'||pve?rank(x,pve)-rank(y,pve):0)||(order.get(x.id)||0)-(order.get(y.id)||0));
+  siblings.sort((x,y)=>{
+   const rankDiff=kind==='wan_group'?Number(x.kind==='upstream')-Number(y.kind==='upstream'):
+    id==='router'||pve?rank(x,pve)-rank(y,pve):0;
+   if(rankDiff)return rankDiff;
+   if(kind==='switch'){
+    const childRank=n=>n.kind==='switch_port'?0:n.kind==='switch_vlan'?1:2;
+    const typeDiff=childRank(x)-childRank(y);if(typeDiff)return typeDiff;
+    if(x.kind==='switch_port'&&y.kind==='switch_port')
+     return naturalNodeOrder.compare(x.label,y.label)||naturalNodeOrder.compare(x.id,y.id);
+    if(x.kind==='switch_vlan'&&y.kind==='switch_vlan')
+     return naturalNodeOrder.compare(x.label,y.label)||naturalNodeOrder.compare(x.id,y.id);
+   }
+   return (order.get(x.id)||0)-(order.get(y.id)||0);
+  });
  }
  const pitch=cardWidth+8,gutter=12,levelStep=cardHeight+22,rowGap=12,weights=new Map();
  function count(n,seen=new Set()){
@@ -487,14 +500,20 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    });
    const localBranch=n.kind==='switch'||n.kind==='wifi'||n.info.manual_icon==='switch'||n.info.role==='access';
    const mustWrap=boxes.reduce((sum,box)=>sum+box.width,0)>width;
-   if(localBranch&&mustWrap)boxes.sort((a,b)=>Number(a.rows.length>0)-Number(b.rows.length>0));
+   if(localBranch&&n.kind!=='switch'&&mustWrap)boxes.sort((a,b)=>Number(a.rows.length>0)-Number(b.rows.length>0));
    const rows=[];
    for(const child of boxes){
     let row;
     if(child.n.id!=='view:internet'){
-     row=rows.find(row=>row.width+child.width<=width&&row.height>=child.height);
      const last=rows[rows.length-1];
-     if(!row&&last&&last.width+child.width<=width)row=last;
+     if(n.kind==='switch'){
+      // Keep switch ports in numeric order and never backfill an earlier row:
+      // a deep branch below one port must not pull a later port above it.
+      if(last&&last.width+child.width<=width)row=last;
+     }else{
+      row=rows.find(row=>row.width+child.width<=width&&row.height>=child.height);
+      if(!row&&last&&last.width+child.width<=width)row=last;
+     }
     }
     if(!row){row={kids:[],width:0,height:0};rows.push(row);}
     row.kids.push(child);
@@ -635,7 +654,7 @@ function makeIcon(kind){return svg('path',{d:supplementalIconPaths[deviceGlyphs[
 return baseclass.extend({
  render(){
   if(this.root)return this.root;
-  this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.collapsedNodes=new Set();this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
+  this.zoom=1;this.autoFit=true;this.logicalView=true;this.showVirtual=false;this.collapsedNodes=new Set();this.collapseStateLoaded=false;this.collapseStateError=false;this.collapseSaveTimer=null;this.query='';this.hideClients=false;this.selected='router';this.order=new Map();this.nextOrder=0;this.lastAttempt=0;this.busy=false;this.paused=false;this.internetEnabled=false;this.lastInternetAttempt=0;
   this.cameraLabels=new Set();this.deviceLabels={};this.cameraReady=false;this.cameraEditing=false;
   this.viewport=E('div',{class:'tgeek-nettop-viewport'});this.detail=E('div',{class:'tgeek-nettop-detail'});this.message=E('small',{class:'tgeek-nettop-status',role:'status'});this.zoomLabel=E('span',{},'100%');
   this.search=E('input',{type:'search',placeholder:'搜索名称、类型、IP、MAC','aria-label':'搜索拓扑设备',input:e=>{this.query=e.target.value;this.draw(true);}});
@@ -881,6 +900,36 @@ return baseclass.extend({
   let data;try{data=JSON.parse(r.stdout);}catch(e){throw Error('页面收到的拓扑 JSON 不完整或格式无效');}
   this.transport='LuCI RPC';return data;
  },
+ async topologyUiRpc(method,params=[]){
+  const rpc=await L.require('rpc');
+  const names=method==='save'?['state']:[];
+  const call=rpc.declare({object:'tgeek.topology-ui',method,params:names,expect:{'':{}}});
+  return call(...params);
+ },
+ async loadCollapseState(){
+  if(this.collapseStateLoaded)return;
+  this.collapseStateLoaded=true;
+  try{
+   const result=await this.topologyUiRpc('status');
+   if(result?.ok===true&&Array.isArray(result.collapsed)){
+    this.collapsedNodes=new Set(result.collapsed.filter(id=>typeof id==='string'&&id.length>0&&id.length<=180).slice(0,256));
+    this.collapseStateError=false;
+   }else this.collapseStateError=true;
+  }catch(e){this.collapseStateError=true;}
+ },
+ scheduleCollapseSave(){
+  if(this.collapseSaveTimer)clearTimeout(this.collapseSaveTimer);
+  this.collapseSaveTimer=setTimeout(async()=>{
+   this.collapseSaveTimer=null;
+   try{
+    const collapsed=JSON.stringify([...this.collapsedNodes].filter(id=>typeof id==='string'&&id.length>0&&id.length<=180).slice(0,256));
+    const result=await this.topologyUiRpc('save',[collapsed]);
+    if(result?.ok!==true)throw Error('后台未确认保存');
+    this.collapseStateError=false;
+   }catch(e){this.collapseStateError=true;}
+   if(this.data&&this.root?.isConnected)this.draw(false);
+  },400);
+ },
  async cameraRpc(method,params=[]){
   const rpc=await L.require('rpc');
   return rpc.declare({object:'tgeek.devices',method,params,expect:{'':{}}});
@@ -940,6 +989,7 @@ return baseclass.extend({
   clearTimeout(this.collectionRetry);
   let readTimeout;
   try{
+   await this.loadCollapseState();
    const timeout=new Promise((_,reject)=>{readTimeout=setTimeout(()=>reject(Error('拓扑读取超过 20 秒，已释放刷新状态')),20000);});
    const data=await Promise.race([this.readSnapshot(force),timeout]);
    if(data?.status==='busy'||data?.status==='ok'&&(data.collecting===true||data.refreshing===true)){
@@ -1019,7 +1069,7 @@ return baseclass.extend({
   this.paint();if(autoFit){this.viewport.scrollLeft=0;this.viewport.scrollTop=0;}else{this.viewport.scrollLeft=left;this.viewport.scrollTop=top;}
   if(!this.layout.map.has(this.selected)){this.selected='router';this.closeNodePopup();}this.showDetail();
   const cap=this.data.capabilities&&typeof this.data.capabilities==='object'?this.data.capabilities:{};
-  this.notes.replaceChildren(...arr(this.data.warnings).map(w=>E('small',{},text(w))),E('small',{},'拓扑线活动显示的是接口/端口聚合速率，不表示单台终端；RX 表示计数接口收到的流量并指向父级/上游，TX 表示接口发出的流量并指向子级/下游；动画仅表示采样间隔内的活动和分级强度，过期、失败或无流量时保持静态。'),E('small',{},'显示 '+this.layout.nodes.length+' 个图示节点 · 采集节点 '+nodes.length+' 个'+(this.layout.hiddenIdlePorts?' · 已收起 '+this.layout.hiddenIdlePorts+' 个未关联终端的交换机端口':'')+(this.layout.hiddenUnlocated?' · 未定位已收起 '+this.layout.hiddenUnlocated+' 个节点':'')+(this.layout.hiddenVirtual?' · 已收起 '+this.layout.hiddenVirtual+' 个虚拟/隧道节点':'')+(this.data.partial?' · 部分数据达到采集上限':'')),...Object.keys(cap).sort().map(k=>E('small',{},k+'：'+(cap[k]?'本轮可读':'未提供／不可用'))));
+  this.notes.replaceChildren(...arr(this.data.warnings).map(w=>E('small',{},text(w))),...[E('small',{},'拓扑节点折叠状态保存在路由器，重新登录后继续沿用。')],...(this.collapseStateError?[E('small',{},'拓扑折叠状态保存/读取失败；当前页面操作仍有效。')]:[]),E('small',{},'拓扑线活动显示的是接口/端口聚合速率，不表示单台终端；RX 表示计数接口收到的流量并指向父级/上游，TX 表示接口发出的流量并指向子级/下游；动画仅表示采样间隔内的活动和分级强度，过期、失败或无流量时保持静态。'),E('small',{},'显示 '+this.layout.nodes.length+' 个图示节点 · 采集节点 '+nodes.length+' 个'+(this.layout.hiddenIdlePorts?' · 已收起 '+this.layout.hiddenIdlePorts+' 个未关联终端的交换机端口':'')+(this.layout.hiddenUnlocated?' · 未定位已收起 '+this.layout.hiddenUnlocated+' 个节点':'')+(this.layout.hiddenVirtual?' · 已收起 '+this.layout.hiddenVirtual+' 个虚拟/隧道节点':'')+(this.data.partial?' · 部分数据达到采集上限':'')),...Object.keys(cap).sort().map(k=>E('small',{},k+'：'+(cap[k]?'本轮可读':'未提供／不可用'))));
  },
  paint(){
   if(!this.layout)return;
@@ -1088,7 +1138,7 @@ return baseclass.extend({
    control.appendChild(svg('circle',{cx:0,cy:0,r:8,fill:'#0d6efd',stroke:'var(--background-color-high, #fff)','stroke-width':2}));
    control.appendChild(svg('text',{x:0,y:4,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#fff','pointer-events':'none'},[collapsed?'+':'−']));
    control.appendChild(svg('title',{},[label]));
-   const toggle=e=>{e.preventDefault();e.stopPropagation();if(this.collapsedNodes.has(n.id))this.collapsedNodes.delete(n.id);else this.collapsedNodes.add(n.id);this.draw(false);};
+   const toggle=e=>{e.preventDefault();e.stopPropagation();if(this.collapsedNodes.has(n.id))this.collapsedNodes.delete(n.id);else this.collapsedNodes.add(n.id);this.scheduleCollapseSave();this.draw(false);};
    control.addEventListener('click',toggle);control.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){toggle(e);}});
    drawing.appendChild(control);
   }

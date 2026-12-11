@@ -1,0 +1,51 @@
+#!/usr/bin/lua
+-- Persist only topology collapse preferences; this does not affect discovery.
+local json=require 'luci.jsonc'
+local path='/etc/tgeek-panel/topology-view.json'
+local function reply(value) print(json.stringify(value)) end
+local function validId(value)
+ return type(value)=='string' and #value>0 and #value<=180 and not value:find('[%c]')
+end
+local function clean(values)
+ local out,seen={},{}
+ if type(values)~='table' then return out end
+ for _,id in ipairs(values) do
+  if validId(id) and not seen[id] then
+   out[#out+1]=id;seen[id]=true
+   if #out>=256 then break end
+  end
+ end
+ return out
+end
+local function readState()
+ local f=io.open(path,'rb');if not f then return {} end
+ local raw=f:read(16385) or '';f:close()
+ if #raw>16384 then return {} end
+ local ok,value=pcall(json.parse,raw)
+ if not ok or type(value)~='table' then return {} end
+ return clean(value.collapsed)
+end
+if arg[1]=='list' then
+ print('{"status":{},"save":{"state":""}}');return
+end
+if arg[1]~='call' then return end
+if arg[2]=='status' then reply({ok=true,collapsed=readState()});return end
+if arg[2]~='save' then reply({error='不支持的操作'});return end
+local body=io.read(16385) or ''
+if #body>16384 then reply({error='状态请求超出上限'});return end
+local ok,request=pcall(json.parse,body)
+if not ok or type(request)~='table' or type(request.state)~='string' or #request.state>16384 then
+ reply({error='折叠状态格式无效'});return
+end
+local parsedOk,values=pcall(json.parse,request.state)
+if not parsedOk or type(values)~='table' then reply({error='折叠状态列表无效'});return end
+local state={collapsed=clean(values)}
+local encoded=json.stringify(state)
+if type(encoded)~='string' or #encoded>16384 then reply({error='折叠状态超出保存上限'});return end
+local tmp=path..'.tmp'
+local f=io.open(tmp,'wb');if not f then reply({error='无法写入状态文件'});return end
+local written=f:write(encoded);f:close()
+if not written then os.remove(tmp);reply({error='状态文件写入失败'});return end
+os.execute('chmod 600 '..tmp)
+if not os.rename(tmp,path) then os.remove(tmp);reply({error='状态文件替换失败'});return end
+reply({ok=true,collapsed=state.collapsed})

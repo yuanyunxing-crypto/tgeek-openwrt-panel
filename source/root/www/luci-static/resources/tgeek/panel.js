@@ -441,7 +441,7 @@ function deviceRates(output, state) {
             if (rates.has(mac)) continue;
             const measuredAt = rateTimes.get(mac);
             const age = Number.isFinite(measuredAt) ? sampleNow - measuredAt : Infinity;
-            if (age >= 0 && age <= 10) {
+            if (age >= 0 && age <= 12) {
                 rates.set(mac, rate);
                 sources.set(mac, 'conntrack估算 · 最近样本 ' + Math.round(age) + ' 秒前');
             }
@@ -1517,7 +1517,7 @@ return baseclass.extend({
         const sampled = cache && Number(cache[1]) > 0 ? new Date(Number(cache[1]) * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : null;
         const age = cache ? Number(cache[2]) : null;
         const message = this.rateError ? '后台快照读取失败；保留上次数据。' :
-            sampled ? '后台每 2 秒采样（conntrack单实例） · 前端每 2 秒同步 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
+            sampled ? '接口/无线每 2 秒 · CPU/温度每 5 秒 · 设备流量估算每 5 秒（连接表较大时 10 秒） · 前端每 2 秒同步 · 样本 ' + sampled + ' · ' + (age <= 12 ? '数据新鲜' : '速率已清空') + ' · 累计最多 30 天，重启清零' :
             '等待后台接口、CPU 与温度快照…';
         return E('div', {class:'tgeek-rate-controls'}, [
             E('small', {class:'tgeek-rate-status'}, message)

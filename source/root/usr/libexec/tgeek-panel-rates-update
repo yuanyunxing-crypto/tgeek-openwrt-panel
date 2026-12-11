@@ -107,8 +107,17 @@ local function due(path,interval)
  if prior and uptime>=prior and uptime-prior<interval then return false end
  return writeAtomic(path,string.format('%.2f\n',uptime))
 end
+-- Conntrack estimates cost more as the table grows. Keep aggregate NIC
+-- sampling on its independent 2-second cadence; sample device estimates every
+-- 5 seconds normally and every 10 seconds when the conntrack table is large.
+local flowInterval=5
+local flowCount=tonumber(read('/proc/sys/net/netfilter/nf_conntrack_count'))
+local flowLimit=tonumber(read('/proc/sys/net/netfilter/nf_conntrack_max'))
+if flowCount and (flowCount>=50000 or flowLimit and flowLimit>0 and flowCount/flowLimit>=0.60) then
+ flowInterval=10
+end
 local flowUnlocked=os.execute('test ! -d /var/run/tgeek-panel-flows/lock')
-if (flowUnlocked==0 or flowUnlocked==true) and due(dir..'/device-trigger-at',2) then
+if (flowUnlocked==0 or flowUnlocked==true) and due(dir..'/device-trigger-at',flowInterval) then
  os.execute('/usr/libexec/tgeek-panel-device-sample </dev/null >/dev/null 2>&1 &')
 end
 -- CPU and temperature retain their lighter 5-second cadence.

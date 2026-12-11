@@ -13,6 +13,9 @@
           "cameras",
           "labels"
         ],
+        "tgeek.topology-ui": [
+          "status"
+        ],
         "tgeek.switches": [
           "status"
         ]
@@ -41,6 +44,13 @@
         ],
         "/usr/libexec/tgeek-panel-internet": [
           "exec"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "tgeek.topology-ui": [
+          "save"
         ]
       }
     }
