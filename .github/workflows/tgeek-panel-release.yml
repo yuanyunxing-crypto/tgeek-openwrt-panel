@@ -1,8 +1,8 @@
-name: Build and publish TGEEK Panel 1.9.66-r48 Official
+name: Build and publish TGEEK Panel 1.9.66-r49 Official
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/tgeek-panel-r49]
     paths:
       - 'source/**'
       - 'README.md'
@@ -34,7 +34,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-48_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-49_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -51,47 +51,55 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r48.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r48.apk
+            cp luci-app-tgeek-panel-1.9.66-r49.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r49.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r48-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r48-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r49-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r49-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-48_all.ipk luci-app-tgeek-panel-1.9.66-r48.apk TGEEK-Panel-1.9.66-r48-Source.tar.gz TGEEK-Panel-1.9.66-r48-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-49_all.ipk luci-app-tgeek-panel-1.9.66-r49.apk TGEEK-Panel-1.9.66-r49-Source.tar.gz TGEEK-Panel-1.9.66-r49-Install.md > SHA256SUMS
       - name: Publish versioned release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r48
+          tag=v1.9.66-r49
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-48_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r48.apk \
-              dist/TGEEK-Panel-1.9.66-r48-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r48-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-49_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r49.apk \
+              dist/TGEEK-Panel-1.9.66-r49-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r49-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r48 正式版" \
-              --notes "正式版 r48 修复 PVE 拓扑折叠边界、逻辑视图丢失已确认 AP 上联端口、在线交换机端口被隐藏，以及分支线路从父节点偏侧绕行的问题。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
-              dist/luci-app-tgeek-panel_1.9.66-48_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r48.apk \
-              dist/TGEEK-Panel-1.9.66-r48-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r48-Install.md \
+              --title "TGEEK Panel 1.9.66-r49 正式版" \
+              --notes "正式版 r49 修复物理视图已定位 AP 上联交换机端口、逻辑视图却未继承该已确认关系的问题。逻辑视图沿用采集器明确记录的 AP 上联端口和证据，不依据 DHCP 租约或无线终端关联猜测。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              dist/luci-app-tgeek-panel_1.9.66-49_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r49.apk \
+              dist/TGEEK-Panel-1.9.66-r49-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r49-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r48-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r48**
+          cat > /tmp/tgeek-panel-r49-notes.md <<'NOTES'
+          **正式版 · TGEEK Panel 1.9.66-r49**
 
-          修复 PVE 拓扑中折叠其他虚拟机时一并隐藏 OpenWrt VM：其他 VM/LXC 收入独立的“PVE 其他虚拟机”分组，OpenWrt VM 仍单独位于 PVE 宿主机下，宿主节点不再折叠整棵拓扑。
-
-          逻辑拓扑保留物理视图中已确认的 AP → 交换机端口关系；不新增端口流量或 DHCP 推断。父子线路从父节点中心垂直引出再分支，在线交换机端口不因暂时没有终端子节点而隐藏。
+          修复物理视图已定位 AP 上联交换机端口、逻辑视图未继承该已确认关系的问题。逻辑视图现在可使用采集器明确记录的 AP 上联端口和证据，保持链路来源标记；不依据 DHCP 租约或无线终端关联猜测 AP 的有线端口。
 
           不改变采集周期、在线判定、终端链路证据优先级、PVE 指标采集、硬件监控或流量统计。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r48 正式版" --notes-file /tmp/tgeek-panel-r48-notes.md
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            gh release edit "$tag" --title "TGEEK Panel 1.9.66-r49 正式版" --notes-file /tmp/tgeek-panel-r49-notes.md
+          fi
 
           # Keep all previous releases and tags intact.
+
+      - name: Upload build artifacts for review branch
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TGEEK-Panel-1.9.66-r49-build
+          path: dist/*

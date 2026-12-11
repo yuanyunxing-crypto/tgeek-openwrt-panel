@@ -1,10 +1,11 @@
-# TGEEK Panel 1.9.66-r39 正式版源码
+# TGEEK Panel 1.9.66-r49 源码
 
-本源码以 TGEEK Panel 1.9.66-r38 正式版为基线，采用增量方式补充桥接网卡成员链路检测。
+本版本基于 1.9.66-r48。逻辑视图现在同时读取 AP 节点的当前父级端口和采集器给出的 `ap_uplink_port` 证据；当端口关系已被物理图确认、但 AP 的树父级在视图投影前被归一化时，逻辑图仍会挂到同一交换机端口。只接受实际 `switch_port` 节点以及 learned / LLDP / 本机链路 / 已标记 FDB 或 AP 上联证据，不从 DHCP 租约或客户端关联猜测端口。
 
 ## 本版调整
 
-- r39 仅在现有 2 秒接口采样中读取网桥成员的 carrier、speed、duplex 和 operstate，并在既有 LAN/WAN 链路详情中显示成员状态与速率；不改物理网卡、PVE、拓扑、流量或页面布局。
+- r49 修复物理图已定位 AP 上联端口、逻辑图却可能未继承该关系的问题。逻辑视图会用采集器明确记录的 `ap_uplink_port` 作为回退来源，并保留证据链与现有手动位置优先级；不新增主动扫描或依据地址推断。
+- r48 保留物理图已确认的 AP → 交换机端口关系，并修复拓扑分支连线偏侧绕行。
 
 ## 已包含修复
 
@@ -25,7 +26,7 @@
 - 仍有有效 DHCP 租约或静态绑定的离线终端保留最后一次已确认的 AP/Mesh、有线端口和必要父级节点，节点明确显示为历史状态且不计为在线。租约过期、无静态绑定且设备离线时，终端及仅属于它的空历史 AP/Mesh 分支一起删除。历史仅保存在运行时快照，重启清空。新的唯一当前关联证据优先更新归属，链路不由 DHCP、网段或陈旧 FDB 推断。
 - OAF 先读取本机方法表再选择接口；遇到控制器 404 后切换到本地只读 `ubus appfilter dev_list`，读取设备名与应用记录，后续不再请求缺失的 `/admin/services/oaf/api/...` 路径。
 - 逐核 CPU 采样使用 1 秒计数差，短时缺样保留最近有效读数 15 秒；CPU/内存和逐核数据原位更新，不替换硬件面板。hostapd 客户端计数短时漏采时最多保留 12 秒，并标明最近样本年龄；累计计数仍由后台 `/tmp` 快照维护。
-- 源码、IPK/APK 构建信息、安装后版本文件和拓扑快照均标记 `1.9.66-r39`。PVE 指标始终从 PVE Exporter 直接采集；路由器 `/tmp` 只保存 OpenWrt 本机及网络快照，不保存或提供 PVE 宿主机指标。面板每 2 秒只更新原有数值与状态文本，终端列表仅在成员变化时调整；已接入的 hostapd MAC 计数标为实际计数，conntrack 始终标为估算；有效速率样本年龄超过 10 秒即清除。
+- 源码、IPK/APK 构建信息和安装后版本文件均标记 `1.9.66-r49`。PVE 指标始终从 PVE Exporter 直接采集；路由器 `/tmp` 只保存 OpenWrt 本机及网络快照，不保存或提供 PVE 宿主机指标。面板每 2 秒只更新原有数值与状态文本，终端列表仅在成员变化时调整；已接入的 hostapd MAC 计数标为实际计数，conntrack 始终标为估算；有效速率样本年龄超过 10 秒即清除。
 - IPK 构建输出使用 OpenWrt `opkg` 兼容的 gzip 压缩 tar 外层，包含 `debian-binary`、`data.tar.gz` 与 `control.tar.gz`；Release 工作流会检查容器和内部归档。
 
 ## 设备验证范围
@@ -37,9 +38,9 @@
 - OpenWrt 24.10：`sh build-ipk.sh /tmp`
 - OpenWrt 25.x：`sh build.sh`（需要 apk-tools v3）
 
-包名为 `luci-app-tgeek-panel_1.9.66-39_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r39.apk`。
+包名为 `luci-app-tgeek-panel_1.9.66-49_all.ipk` 和 `luci-app-tgeek-panel-1.9.66-r49.apk`。
 
-Release 安装文档：`TGEEK-Panel-1.9.66-r39-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
+安装文档：`TGEEK-Panel-1.9.66-r49-Install.md`。PVE 宿主采集器仍单独安装，使用现有 `TGEEK-PVE-1.4.2-Install.md`。
 
 - 首屏并行读取已有接口、终端、CPU/内存/温度快照；网卡首个快照尚未生成时，仍显示可用的 CPU 与终端缓存，并将缺少的新样本标为等待后台采样。
 
