@@ -234,6 +234,11 @@ function mergeLocatedAddresses(nodes){
 }
 function projectNodes(input,logicalView){
  let nodes=mergeLocatedAddresses(input.map(n=>({...n,info:{...n.info}})));
+ const confirmedApPorts=new Map();
+ for(const n of nodes)if(n.kind==='wifi'){
+  const p=nodes.find(candidate=>candidate.id===n.parent);
+  if(p?.kind==='switch_port')confirmedApPorts.set(n.id,{parent:p.id,link:n.link});
+ }
  // Keep current concurrent shared-access groups; expand stale/legacy groups.
  const legacyShared=nodes.filter(n=>n.info?.shared_downstream&&!(n.info?.concurrent_inference&&Number(n.info.active_clients)>1));
  for(const group of legacyShared){for(const child of nodes)if(child.parent===group.id){child.parent=group.parent;child.info.shared_downstream_id=null;} }
@@ -352,6 +357,12 @@ function projectNodes(input,logicalView){
     evidence:'各 WAN 接入的上游网络；连通状态以各接口检测结果为准'});
   }
  }
+ // The physical topology may already have a confirmed AP -> switch-port edge.
+ // Keep that observed edge in logical projection instead of recomputing it from LAN reachability.
+ if(logicalView)for(const [id,edge]of confirmedApPorts){
+  const ap=map.get(id),port=map.get(edge.parent);
+  if(ap&&port?.kind==='switch_port'&&!ap.info.manual_parent){ap.parent=port.id;ap.link=edge.link;}
+ }
  // Fold a management-only interface into the host card. Keep physical
  // ports, bridges, shared addresses and interfaces that carry graph links.
  const host=map.get('router'),management=map.get('pve:if:'+host?.info.management_device);
@@ -393,7 +404,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  const q=query.trim().toLowerCase(),suppressed=new Set(),unlocated=new Set(),idlePorts=new Set();
  for(const n of nodes){
   if(n.kind==='switch'&&n.state==='unavailable'&&!n.info.manual_attachment_group&&!n.info.historic_branch)unlocated.add(n.id);
-  if(n.kind==='switch_port'&&!attachedPorts.has(n.id)&&!nodes.some(c=>c.parent===n.id))idlePorts.add(n.id);
+  if(n.kind==='switch_port'&&n.state!=='up'&&!attachedPorts.has(n.id)&&!nodes.some(c=>c.parent===n.id))idlePorts.add(n.id);
   if(!logicalView&&n.kind==='switch_vlan')suppressed.add(n.id);
   if(n.kind==='group'&&n.parent==='router'&&!n.info.medium_group&&!n.info.lease_group&&!n.info.web_snapshot&&!n.info.manual_attachment_group&&!n.info.historic_branch)unlocated.add(n.id);
   if(!showVirtual&&!q&&(n.kind==='virtual'&&!n.info.pve_path||!logicalView&&['tunnel','docker_network','container'].includes(n.kind)))suppressed.add(n.id);
@@ -564,7 +575,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
  const tree=measure(root,Math.max(pitch+gutter,availableWidth-40)),positioned=new Map();
  function place(box,left,top,parent){
   const n={...box.n,x:left+box.width/2,y:top+cardTop,zone:'main'};
-  if(parent&&parent.wrap){const bus=parent.left+6,join=n.y-cardTop-9;n.edge='M '+parent.x+' '+(parent.y+cardHeight-cardTop)+' L '+bus+' '+(parent.y+cardHeight-cardTop)+' L '+bus+' '+join+' L '+n.x+' '+join+' L '+n.x+' '+(n.y-cardTop);}
+  if(parent&&parent.wrap){const bus=parent.x,join=n.y-cardTop-9;n.edge='M '+parent.x+' '+(parent.y+cardHeight-cardTop)+' L '+bus+' '+(parent.y+cardHeight-cardTop)+' L '+bus+' '+join+' L '+n.x+' '+join+' L '+n.x+' '+(n.y-cardTop);}
   positioned.set(n.id,n);
   let rowTop=top+levelStep;
   const inset=box.wrap?gutter:0;
@@ -1138,7 +1149,7 @@ return baseclass.extend({
    const count=l.descendantCounts?.get(n.id)||0;
    // The controller state is authoritative; do not let a stale layout hide the
    // only control that can reopen a persisted collapsed branch.
-   if((!directChildren.length&&!collapsed)||n.edgeHidden||l.searching)continue;
+   if(n.kind==='hypervisor'||(!directChildren.length&&!collapsed)||n.edgeHidden||l.searching)continue;
    const label=(collapsed?'展开':'收起')+(count?' '+count+' 个下游节点':'下游节点');
    const control=svg('g',{transform:'translate('+n.x+' '+(n.y+53)+')',role:'button',tabindex:0,'aria-label':label,'data-topology-collapse':n.id,style:'cursor:pointer'});
    control.appendChild(svg('circle',{cx:0,cy:0,r:8,fill:'#0d6efd',stroke:'var(--background-color-high, #fff)','stroke-width':2}));

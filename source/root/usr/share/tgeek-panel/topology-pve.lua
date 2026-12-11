@@ -56,6 +56,13 @@ function M.merge(out,s,guestUUID,contains)
  map.router=nil;map[selfID]=original
  local function add(n)if map[n.id]then return map[n.id]end;if #out.nodes>=192 then out.partial=true;return end;n.info=n.info or {};out.nodes[#out.nodes+1]=n;map[n.id]=n;return n end
  local hostNode=add({id='router',kind='hypervisor',label=(text(s.host)~=''and text(s.host)or 'PVE')..' · PVE',state='sampled',evidence='TGEEK PVE 当前网络资料；唯一 VM 网卡 MAC 或 UUID 对应本机 OpenWrt',info={pve_host=true,host=text(s.host),sampled_at=s.at,config_at=s.config_at,self_vmid=self.vmid,openwrt_node=selfID}})
+ local guestGroupId='pve:guests';local otherGuestCount=0
+ for _,g in ipairs(guests)do if 'pve:vm:'..g.type..':'..g.vmid~=selfID then otherGuestCount=otherGuestCount+1 end end
+ if otherGuestCount>0 then
+  add({id=guestGroupId,parent='router',kind='group',label='PVE 其他虚拟机',state='sampled',link='hosting',
+   evidence='PVE 当前配置中的非本机虚拟机；与本机 OpenWrt 拓扑分开折叠',
+   info={medium_group=true,pve_guest_group=true,guest_count=otherGuestCount,sources={'TGEEK PVE 当前配置'}}})
+ end
  local hostInterfaces={}
  for _,i in ipairs(list(s.interfaces))do if type(i)=='table'and name(i.name)and not i.name:match('^tap%d+i%d+$')and not i.name:match('^fw[lp][nr]%d+')and not i.name:match('^veth%d+i%d+$')and #hostInterfaces<128 then
   local kind=i.kind=='bridge'and 'host_bridge'or i.kind=='vlan'and 'host_vlan'or i.physical==true and 'host_port'or 'host_interface'
@@ -107,6 +114,7 @@ function M.merge(out,s,guestUUID,contains)
    local a={};for address in pairs(addresses)do a[#a+1]=address end;table.sort(a)
    node=add({id=id,parent=parent,kind='vm',label=g.name~=''and g.name or (g.type=='lxc'and 'LXC 'or 'VM ')..g.vmid,state=bc>0 and 'sampled'or 'unknown',link=bc==1 and 'membership'or 'hosting',evidence='PVE 新鲜 VM/LXC 网卡配置；当前桥成员校验，未观测的配置不冒充活动链路',info={vmid=g.vmid,pve_vm=true,guest_type=g.type,addresses=a,sources={'TGEEK PVE 当前配置及桥成员'}}})
   end
+  if node and id~=selfID and otherGuestCount>0 then node.parent=guestGroupId;node.link='hosting'end
   if node then
    vmCount=vmCount+1
    for _,n in ipairs(out.nodes)do if n.kind=='client'and macs[n.info.mac]and uniqueMAC(n.info.mac)then drops[n.id]=id end end
