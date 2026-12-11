@@ -1133,9 +1133,12 @@ return baseclass.extend({
   }
   for(const n of l.nodes){
    const directChildren=graphChildren.get(n.id)||[];
-   if(!directChildren.length||n.edgeHidden||l.searching)continue;
-   const count=l.descendantCounts?.get(n.id)||directChildren.length;
-   const collapsed=l.collapsedNodes?.has(n.id)===true,label=(collapsed?'展开':'收起')+' '+count+' 个下游节点';
+   const collapsed=l.collapsedNodes?.has(n.id)===true;
+   const count=l.descendantCounts?.get(n.id)||0;
+   // A collapsed branch has no visible children by design; keep its "+" control
+   // available as long as the pre-collapse tree still contains descendants.
+   if((!directChildren.length&&!collapsed)||!count||n.edgeHidden||l.searching)continue;
+   const label=(collapsed?'展开':'收起')+' '+count+' 个下游节点';
    const control=svg('g',{transform:'translate('+n.x+' '+(n.y+53)+')',role:'button',tabindex:0,'aria-label':label,'data-topology-collapse':n.id,style:'cursor:pointer'});
    control.appendChild(svg('circle',{cx:0,cy:0,r:8,fill:'#0d6efd',stroke:'var(--background-color-high, #fff)','stroke-width':2}));
    control.appendChild(svg('text',{x:0,y:4,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#fff','pointer-events':'none'},[collapsed?'+':'−']));

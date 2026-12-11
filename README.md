@@ -1,10 +1,10 @@
-# TGEEK Panel 1.9.66-r44 正式版
+# TGEEK Panel 1.9.66-r45 正式版
 
-r44 恢复拓扑节点圆形加号/减号控件，并将交换机端口按自然数顺序紧凑排列在同一行；各端口下的 AP、Mesh 与终端仍在各自端口下方展开。本次只调整拓扑前端控件和布局，不改采集、链路识别或其他功能。
+r45 修复折叠拓扑节点后圆形“+”控件消失的问题，折叠状态仍按已有记忆保存并允许重新展开；保留 r44 的交换机端口自然顺序和同排布局。本次仅修复拓扑前端展开控件，不改采集、链路识别或其他功能。
 
-安装说明：[TGEEK-Panel-1.9.66-r44-Install.md](TGEEK-Panel-1.9.66-r44-Install.md) · Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r44>
+安装说明：[TGEEK-Panel-1.9.66-r45-Install.md](TGEEK-Panel-1.9.66-r45-Install.md) · Release：<https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/releases/tag/v1.9.66-r45>
 
-r43 为拓扑折叠状态增加路由器端持久保存，并调整 conntrack 估算采样频率。
+r44 恢复圆形加减控件并紧凑排列交换机端口；r43 增加拓扑折叠状态的路由器端持久保存。
 
 r42 修复网络流量红字提示误跟随全量快照状态的问题：红字只看网卡速率快照，并在每次 2 秒心跳同步；全量快照状态单独显示。
 

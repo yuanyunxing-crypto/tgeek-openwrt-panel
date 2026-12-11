@@ -1,4 +1,4 @@
-name: Build and publish TGEEK Panel 1.9.66-r44 Official
+name: Build and publish TGEEK Panel 1.9.66-r45 Official
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-44_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-45_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -51,45 +51,45 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r44.apk /work/dist/
-            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r44.apk
+            cp luci-app-tgeek-panel-1.9.66-r45.apk /work/dist/
+            test -s /work/dist/luci-app-tgeek-panel-1.9.66-r45.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r44-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r44-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r45-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r45-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-44_all.ipk luci-app-tgeek-panel-1.9.66-r44.apk TGEEK-Panel-1.9.66-r44-Source.tar.gz TGEEK-Panel-1.9.66-r44-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-45_all.ipk luci-app-tgeek-panel-1.9.66-r45.apk TGEEK-Panel-1.9.66-r45-Source.tar.gz TGEEK-Panel-1.9.66-r45-Install.md > SHA256SUMS
       - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r44
+          tag=v1.9.66-r45
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
-              dist/luci-app-tgeek-panel_1.9.66-44_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r44.apk \
-              dist/TGEEK-Panel-1.9.66-r44-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r44-Install.md \
+              dist/luci-app-tgeek-panel_1.9.66-45_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r45.apk \
+              dist/TGEEK-Panel-1.9.66-r45-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r45-Install.md \
               dist/SHA256SUMS --clobber
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r44 正式版" \
-              --notes "正式版 r44 修复拓扑加减折叠控件缺失，并将交换机物理端口按自然数顺序紧凑排列在同一行；每个端口的 AP/终端子树仍在其下方独立展开。其他拓扑识别与采集功能保持不变。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
-              dist/luci-app-tgeek-panel_1.9.66-44_all.ipk \
-              dist/luci-app-tgeek-panel-1.9.66-r44.apk \
-              dist/TGEEK-Panel-1.9.66-r44-Source.tar.gz \
-              dist/TGEEK-Panel-1.9.66-r44-Install.md \
+              --title "TGEEK Panel 1.9.66-r45 正式版" \
+              --notes "正式版 r45 修复折叠节点后圆形“+”控件消失的问题，并保留 r44 的端口自然排序与同排布局。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              dist/luci-app-tgeek-panel_1.9.66-45_all.ipk \
+              dist/luci-app-tgeek-panel-1.9.66-r45.apk \
+              dist/TGEEK-Panel-1.9.66-r45-Source.tar.gz \
+              dist/TGEEK-Panel-1.9.66-r45-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r44-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r44**
+          cat > /tmp/tgeek-panel-r45-notes.md <<'NOTES'
+          **正式版 · TGEEK Panel 1.9.66-r45**
 
           PVE 宿主机 CPU 和温度只由前端直接请求 PVE Exporter 获取，不从路由器 /tmp 快照读取。路由器全量快照不再覆盖有效 PVE 卡片；PVE 请求失败时保留最近一次有效样本，并显示样本年龄和错误状态。
 
-          r44 恢复拓扑节点圆形加号/减号控件，并修正交换机端口布局：物理端口和 VLAN 按自然数顺序紧凑排列在同一行，各端口下的 AP/终端分支仍独立向下展开。仅修改拓扑前端布局与控件渲染，不改变采集周期、链路识别、在线判断、PVE、硬件监控或流量统计。
+          r45 修复折叠节点后“+”按钮随隐藏子节点一起消失的问题：折叠态依据折叠前的子树记录继续显示展开控件；展开/折叠记忆状态保持不变。沿用 r44 的交换机端口自然顺序及同排布局。仅修改拓扑前端控件渲染，不改变采集周期、链路识别、在线判断、PVE、硬件监控或流量统计。
           NOTES
-          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r44 正式版" --notes-file /tmp/tgeek-panel-r44-notes.md
+          gh release edit "$tag" --title "TGEEK Panel 1.9.66-r45 正式版" --notes-file /tmp/tgeek-panel-r45-notes.md
 
           # Keep all previous releases and tags intact.
