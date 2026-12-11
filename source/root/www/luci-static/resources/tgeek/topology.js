@@ -680,7 +680,7 @@ return baseclass.extend({
   ]);
   this.content=E('div',{class:'tgeek-nettop-content'},[
    E('div',{class:'tgeek-nettop-fullscreen-bar'},[this.fullscreenTools,this.fullscreenExit]),
-   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,this.refreshButton=E('button',{class:'cbi-button',type:'button',click:()=>this.refresh(true)},'刷新'),this.internetButton,this.wirelessButton,this.switchButton]),
+   E('div',{class:'tgeek-nettop-toolbar'},[this.search,E('button',{class:'cbi-button',click:()=>this.scale(-.15)},'－'),this.zoomLabel,E('button',{class:'cbi-button',click:()=>this.scale(.15)},'＋'),this.expandAllButton=E('button',{class:'cbi-button',type:'button',click:()=>{if(!this.collapsedNodes?.size)return;this.collapsedNodes.clear();this.scheduleCollapseSave();this.draw(true);}},'展开全部'),E('button',{class:'cbi-button',click:()=>this.fit()},'适应窗口'),this.fullscreenButton,this.modeButton,this.virtualButton,this.foldButton,this.pauseButton,this.refreshButton=E('button',{class:'cbi-button',type:'button',click:()=>this.refresh(true)},'刷新'),this.internetButton,this.wirelessButton,this.switchButton]),
    this.message,this.mediumSummary,this.pveSummary,this.viewport,this.detail,this.nodePopup,
    E('small',{class:'tgeek-nettop-legend'},'实线：本机接口归属、LLDP 或动态端口下游；点线：无线关联；虚线：网段/管理接入推测。加深线条表示该接口采样有流量；端口下游不等于终端物理直连。'),
    E('details',{class:'tgeek-nettop-notes'},[E('summary',{},'来源与识别范围'),this.notes=E('div'),E('a',{href:'https://github.com/yuanyunxing-crypto/tgeek-openwrt-panel/blob/main/TGEEK-Panel-1.9.33-Install.md#交换机识别',target:'_blank',rel:'noopener noreferrer'},'交换机只读接入说明（无需手动配置层级）')])]);
@@ -1074,6 +1074,7 @@ return baseclass.extend({
  paint(){
   if(!this.layout)return;
   const z=this.zoom,l=this.layout;
+  if(this.expandAllButton)this.expandAllButton.disabled=!(this.collapsedNodes?.size);
   this.zoomLabel.textContent=Math.round(z*100)+'%';
   const drawing=svg('svg',{viewBox:'0 0 '+l.width+' '+l.height,width:Math.round(l.width*z),height:Math.round(l.height*z),role:'img','aria-label':'仅展示采集可见关系的自动网络拓扑'});
   for(const zone of l.zones||[]){
@@ -1133,10 +1134,10 @@ return baseclass.extend({
   }
   for(const n of l.nodes){
    const directChildren=graphChildren.get(n.id)||[];
-   const collapsed=l.collapsedNodes?.has(n.id)===true;
+   const collapsed=this.collapsedNodes?.has(n.id)===true;
    const count=l.descendantCounts?.get(n.id)||0;
-   // Persisted collapsed ids can outlive the current visible-tree count. Keep
-   // the "+" available so users can clear that fold and restore the subtree.
+   // The controller state is authoritative; do not let a stale layout hide the
+   // only control that can reopen a persisted collapsed branch.
    if((!directChildren.length&&!collapsed)||n.edgeHidden||l.searching)continue;
    const label=(collapsed?'展开':'收起')+(count?' '+count+' 个下游节点':'下游节点');
    const control=svg('g',{transform:'translate('+n.x+' '+(n.y+53)+')',role:'button',tabindex:0,'aria-label':label,'data-topology-collapse':n.id,style:'cursor:pointer'});
