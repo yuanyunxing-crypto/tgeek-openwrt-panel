@@ -507,9 +507,9 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
     if(child.n.id!=='view:internet'){
      const last=rows[rows.length-1];
      if(n.kind==='switch'){
-      // Keep switch ports in numeric order and never backfill an earlier row:
-      // a deep branch below one port must not pull a later port above it.
-      if(last&&last.width+child.width<=width)row=last;
+      // Keep switch ports and VLANs together in natural port order.
+      // Each child keeps its own downstream subtree below its assigned x-position.
+      row=rows[0]||null;
      }else{
       row=rows.find(row=>row.width+child.width<=width&&row.height>=child.height);
       if(!row&&last&&last.width+child.width<=width)row=last;
@@ -557,7 +557,7 @@ function layoutNodes(input,query,hideClients,order,availableWidth=1200,showVirtu
    const branch=measure(fullRowGuest,limit,allowExpand);
    rows.push({kids:[branch],width:branch.width,height:branch.height});
   }
-  const wrap=rows.length>1;
+  const wrap=rows.length>1||(n.kind==='switch'&&source.length>1);
   return {n,rows,wrap,width:Math.max(...rows.map(row=>row.width))+(wrap?gutter:0),
    height:levelStep+height(rows)};
  }
@@ -1132,7 +1132,9 @@ return baseclass.extend({
    g.addEventListener('click',select);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});drawing.appendChild(g);
   }
   for(const n of l.nodes){
-   const count=l.descendantCounts?.get(n.id)||0;if(count<2||n.edgeHidden||l.searching)continue;
+   const directChildren=graphChildren.get(n.id)||[];
+   if(!directChildren.length||n.edgeHidden||l.searching)continue;
+   const count=l.descendantCounts?.get(n.id)||directChildren.length;
    const collapsed=l.collapsedNodes?.has(n.id)===true,label=(collapsed?'展开':'收起')+' '+count+' 个下游节点';
    const control=svg('g',{transform:'translate('+n.x+' '+(n.y+53)+')',role:'button',tabindex:0,'aria-label':label,'data-topology-collapse':n.id,style:'cursor:pointer'});
    control.appendChild(svg('circle',{cx:0,cy:0,r:8,fill:'#0d6efd',stroke:'var(--background-color-high, #fff)','stroke-width':2}));
