@@ -236,8 +236,21 @@ function projectNodes(input,logicalView){
  let nodes=mergeLocatedAddresses(input.map(n=>({...n,info:{...n.info}})));
  const confirmedApPorts=new Map();
  for(const n of nodes)if(n.kind==='wifi'){
-  const p=nodes.find(candidate=>candidate.id===n.parent);
-  if(p?.kind==='switch_port')confirmedApPorts.set(n.id,{parent:p.id,link:n.link});
+  const parent=nodes.find(candidate=>candidate.id===n.parent);
+  const reportedPort=nodes.find(candidate=>candidate.id===n.info.ap_uplink_port&&candidate.kind==='switch_port');
+  const locatedLink=['learned','lldp','local','inference'].includes(n.link);
+  // Keep a port relation reported by the collector even if the AP's tree
+  // parent was normalized to a group/interface before this view projection.
+  // ap_uplink_port is only accepted with an explicit link/evidence marker;
+  // this does not infer a port from a DHCP lease or a client association.
+  const port=parent?.kind==='switch_port'?parent:
+   reportedPort&&(locatedLink||n.info.ap_uplink_fdb===true||n.info.ap_uplink_lldp===true||n.info.ap_uplink_inferred===true)?reportedPort:null;
+  if(port){
+   const link=parent?.kind==='switch_port'?n.link:n.info.ap_uplink_lldp===true?'lldp':
+    n.info.ap_uplink_inferred===true?'inference':n.info.ap_uplink_fdb===true?'learned':
+    locatedLink?n.link:'learned';
+   confirmedApPorts.set(n.id,{parent:port.id,link});
+  }
  }
  // Keep current concurrent shared-access groups; expand stale/legacy groups.
  const legacyShared=nodes.filter(n=>n.info?.shared_downstream&&!(n.info?.concurrent_inference&&Number(n.info.active_clients)>1));
