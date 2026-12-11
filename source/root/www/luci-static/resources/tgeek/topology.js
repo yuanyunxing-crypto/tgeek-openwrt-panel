@@ -174,7 +174,7 @@ function normalizeNodes(data){
   }
   if(!n.parent||!map.has(n.parent))n.parent='router';
  }
- map.get('router').info.attachment_edges=records(data&&data.attachment_edges).slice(0,192).filter(e=>text(e.from)&&text(e.to)).map(e=>({from:text(e.from),to:text(e.to),label:text(e.label)}));
+ map.get('router').info.attachment_edges=records(data&&data.attachment_edges).slice(0,192).filter(e=>text(e.from)&&text(e.to)).map(e=>({from:text(e.from),to:text(e.to),label:text(e.label),kind:text(e.kind),link:text(e.link)}));
  return [...map.values()];
 }
 function pveNicLinks(nodes){
@@ -235,18 +235,21 @@ function mergeLocatedAddresses(nodes){
 function projectNodes(input,logicalView){
  let nodes=mergeLocatedAddresses(input.map(n=>({...n,info:{...n.info}})));
  const confirmedApPorts=new Map();
+ const attachmentEdges=records(nodes.find(n=>n.id==='router')?.info?.attachment_edges);
  for(const n of nodes)if(n.kind==='wifi'){
   const parent=nodes.find(candidate=>candidate.id===n.parent);
   const reportedPort=nodes.find(candidate=>candidate.id===n.info.ap_uplink_port&&candidate.kind==='switch_port');
+  const edgePorts=[...new Set(attachmentEdges.filter(edge=>edge.to===n.id&&nodes.some(candidate=>candidate.id===edge.from&&candidate.kind==='switch_port')).map(edge=>edge.from))];
+  const edgePort=edgePorts.length===1?nodes.find(candidate=>candidate.id===edgePorts[0]):null;
   const locatedLink=['learned','lldp','local','inference'].includes(n.link);
   // Keep a port relation reported by the collector even if the AP's tree
   // parent was normalized to a group/interface before this view projection.
   // ap_uplink_port is only accepted with an explicit link/evidence marker;
   // this does not infer a port from a DHCP lease or a client association.
-  const port=parent?.kind==='switch_port'?parent:
-   reportedPort&&(locatedLink||n.info.ap_uplink_fdb===true||n.info.ap_uplink_lldp===true||n.info.ap_uplink_inferred===true)?reportedPort:null;
+  const port=parent?.kind==='switch_port'?parent:edgePort||
+   (reportedPort&&(locatedLink||n.info.ap_uplink_fdb===true||n.info.ap_uplink_lldp===true||n.info.ap_uplink_inferred===true)?reportedPort:null);
   if(port){
-   const link=parent?.kind==='switch_port'?n.link:n.info.ap_uplink_lldp===true?'lldp':
+   const link=parent?.kind==='switch_port'?n.link:edgePort?'learned':n.info.ap_uplink_lldp===true?'lldp':
     n.info.ap_uplink_inferred===true?'inference':n.info.ap_uplink_fdb===true?'learned':
     locatedLink?n.link:'learned';
    confirmedApPorts.set(n.id,{parent:port.id,link});
@@ -374,7 +377,15 @@ function projectNodes(input,logicalView){
  // Keep that observed edge in logical projection instead of recomputing it from LAN reachability.
  if(logicalView)for(const [id,edge]of confirmedApPorts){
   const ap=map.get(id),port=map.get(edge.parent);
-  if(ap&&port?.kind==='switch_port'&&!ap.info.manual_parent){ap.parent=port.id;ap.link=edge.link;}
+  if(ap&&port?.kind==='switch_port'){
+   const manual=map.get(ap.info.manual_parent);
+   // A verified physical switch-port edge outranks a stale generic placement
+   // (for example, an old manual parent of router/LAN). Explicit port or mesh
+   // parent selections remain user-controlled.
+   if(!manual||!['switch_port','wifi'].includes(manual.kind)){
+    ap.parent=port.id;ap.link=edge.link;ap.info.ap_uplink_port=port.id;
+   }
+  }
  }
  // Fold a management-only interface into the host card. Keep physical
  // ports, bridges, shared addresses and interfaces that carry graph links.
@@ -387,6 +398,7 @@ function projectNodes(input,logicalView){
  for(const n of nodes)if((n.kind==='client'||n.kind==='wifi'||n.kind==='switch')&&n.info.manual_parent){
   const target=map.get(n.info.manual_parent);
   if(!attachmentTarget(target,n))continue;
+  if(n.kind==='wifi'&&confirmedApPorts.has(n.id)&&!['switch_port','wifi'].includes(target.kind))continue;
   const seen=new Set([n.id]);
   let owner=target;
   while(owner&&!seen.has(owner.id)&&(owner.state!=='unavailable'||owner.kind==='switch')){seen.add(owner.id);owner=map.get(owner.parent);}
