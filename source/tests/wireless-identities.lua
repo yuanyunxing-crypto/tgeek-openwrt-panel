@@ -14,7 +14,7 @@ assert(get(o,'b').info.connection_medium=='wired'and get(o,'b').parent=='port')
 assert(get(o,'c').info.connection_medium=='unknown','absence from wireless table is not wired evidence')
 assert(o.counts.medium_wireless==1 and o.counts.medium_wired==1 and o.counts.medium_unknown==1)
 assert(not get(o,'a').info.ap_association,'wireless identity does not pretend to identify a particular AP')
-o=w.merge(base(),{s,snapshot({{mac='02:00:00:00:00:01',wireless=false}})});assert(get(o,'a').info.connection_medium=='unknown'and get(o,'a').info.medium_conflict)
+o=w.merge(base(),{s,snapshot({{mac='02:00:00:00:00:01',wireless=false}})});assert(get(o,'a').info.connection_medium=='wireless'and get(o,'a').info.medium_secondary_wired,'current AP association outranks a secondary bridge/FDB wired observation')
 o=w.merge(base(),{snapshot({{mac='02:00:00:00:00:01',wireless=true}},800)});assert(get(o,'a').info.connection_medium=='unknown')
 o=base();o.nodes[#o.nodes+1]={id='ap',parent='router',kind='wifi',link='wireless',info={mac='02:00:00:00:aa:01',backhaul=true}}
 s=snapshot({{mac='02:00:00:00:00:01',wireless=false,parent='node'}});s.nodes={{id='node',mac='02:00:00:00:aa:01',online=true}}
