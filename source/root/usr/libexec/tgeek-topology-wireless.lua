@@ -24,7 +24,9 @@ if mode~='collect'or not dir:match('^/var/run/tgeek%-topology/work%.[%w]+/wirele
 local c=settings.normalize(read(dir..'/config',4096));if not c then return end
 local now=os.time();local cache='/var/run/tgeek-topology/wireless-'..c.id..'-'..c.revision..'.json'
 local previous=read(cache,131072)
-if previous and type(previous.at)=='number'and previous.at<=now and now-previous.at<60 then write(dir..'/sample',previous);os.remove(dir..'/config');return end
+-- Reuse only a last-known-good response. A transient boot/API failure must never
+-- become a 60-second negative cache that suppresses recovery attempts.
+if previous and previous.valid==true and type(previous.at)=='number'and previous.at<=now and now-previous.at<60 then write(dir..'/sample',previous);os.remove(dir..'/config');return end
 local function quote(v)return '"'..v:gsub('\\','\\\\'):gsub('"','\\"')..'"'end
 local function shell(v)return "'"..v:gsub("'","'\\''").."'"end
 local function private4(v)
@@ -191,4 +193,8 @@ else
  os.remove(dir..'/table')
 end
 sample.target={id=c.id,address=c.address,kind=c.kind,state=sample.valid and 'readable'or 'unavailable',reason=sample.valid and (sample.truncated and '当前客户端表部分可读' or '当前客户端表本轮可读')or reason}
-write(cache,sample);write(dir..'/sample',sample);os.remove(dir..'/config')
+write(dir..'/sample',sample)
+if sample.valid==true then
+ write(cache,sample)
+ os.remove(dir..'/config')
+end
