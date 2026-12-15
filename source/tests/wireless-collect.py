@@ -113,28 +113,28 @@ print('0200.0000.0005 10.99.0.5 0200.0000.aa01/1 1 23 Run')
  assert len(calls())==before,'minute cache must avoid new login, walk or SSH requests'
  assert 'NEVER_RETURN'not in json.dumps(calls())
  # A failed request after OpenWrt restart must not poison the last-good cache.
-# The next collection retries successfully without restarting the AP.
-linksys_cache=next(x for x in state.glob('wireless-*.json') if json.loads(x.read_text()).get('source')=='Linksys 本机 JNAP')
-last_good=json.loads(linksys_cache.read_text());last_good['at']=int(time.time())-61
-linksys_cache.write_text(json.dumps(last_good))
-fail_once=state/'fail-first-curl';fail_once.touch();env['TGEEK_FIXTURE_FAIL_ONCE']=str(fail_once)
-shutil.rmtree(work);work.mkdir();run(p/'worker.lua',[str(work),'prepare'])
-linksys_job=None
-for job in sorted(work.glob('wireless-*')):
+ # The next collection retries successfully without restarting the AP.
+ linksys_cache=next(x for x in state.glob('wireless-*.json') if json.loads(x.read_text()).get('source')=='Linksys 本机 JNAP')
+ last_good=json.loads(linksys_cache.read_text());last_good['at']=int(time.time())-61
+ linksys_cache.write_text(json.dumps(last_good))
+ fail_once=state/'fail-first-curl';fail_once.touch();env['TGEEK_FIXTURE_FAIL_ONCE']=str(fail_once)
+ shutil.rmtree(work);work.mkdir();run(p/'worker.lua',[str(work),'prepare'])
+ linksys_job=None
+ for job in sorted(work.glob('wireless-*')):
  if job.is_dir() and json.loads((job/'config').read_text()).get('address')=='10.99.0.10':linksys_job=job
-assert linksys_job is not None
-run(p/'worker.lua',[str(linksys_job),'collect'])
-failed=json.loads((linksys_job/'sample').read_text())
-assert not failed['valid'] and failed['target']['state']=='unavailable'
-preserved=json.loads(linksys_cache.read_text())
-assert preserved['valid'] and preserved['at']==last_good['at'],'failed response must not replace last-good cache'
-run(p/'worker.lua',[str(linksys_job),'collect'])
-recovered=json.loads((linksys_job/'sample').read_text())
-assert recovered['valid'] and recovered['target']['state']=='readable'
-assert not (linksys_job/'config').exists(),'successful retry consumes private job config'
-assert json.loads(linksys_cache.read_text())['at']>last_good['at']
-env.pop('TGEEK_FIXTURE_FAIL_ONCE',None)
-target=call('status')['targets'][0];assert not call('remove',{'id':target['id']}).get('error')
+ assert linksys_job is not None
+ run(p/'worker.lua',[str(linksys_job),'collect'])
+ failed=json.loads((linksys_job/'sample').read_text())
+ assert not failed['valid'] and failed['target']['state']=='unavailable'
+ preserved=json.loads(linksys_cache.read_text())
+ assert preserved['valid'] and preserved['at']==last_good['at'],'failed response must not replace last-good cache'
+ run(p/'worker.lua',[str(linksys_job),'collect'])
+ recovered=json.loads((linksys_job/'sample').read_text())
+ assert recovered['valid'] and recovered['target']['state']=='readable'
+ assert not (linksys_job/'config').exists(),'successful retry consumes private job config'
+ assert json.loads(linksys_cache.read_text())['at']>last_good['at']
+ env.pop('TGEEK_FIXTURE_FAIL_ONCE',None)
+ target=call('status')['targets'][0];assert not call('remove',{'id':target['id']}).get('error')
  assert len(call('status')['targets'])==3
  cfg_omada=dict(address='10.99.0.14',kind='omada',username='reader',password='NEVER_RETURN_OMADA',controller_id='controller1',site_id='site1')
  assert call('save',{**cfg_omada,'site_id':'site1/../../bad'}).get('error')
