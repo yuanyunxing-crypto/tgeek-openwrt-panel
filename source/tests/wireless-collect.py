@@ -126,8 +126,7 @@ print('0200.0000.0005 10.99.0.5 0200.0000.aa01/1 1 23 Run')
  last_good['at']=int(time.time())-61;linksys_cache.write_text(json.dumps(last_good))
  run(p/'worker.lua',[str(linksys_job),'collect'])
  failed=json.loads((linksys_job/'sample').read_text())
- print('TRANSIENT FAILURE SAMPLE',json.dumps(failed,ensure_ascii=False))
- assert failed.get('valid') is False and failed.get('target',{}).get('state')=='unavailable'
+ assert not failed.get('valid') and failed.get('target',{}).get('state')=='unavailable'
  preserved=json.loads(linksys_cache.read_text())
  assert preserved['valid'] and preserved['at']==last_good['at'],'failed response must not replace last-good cache'
  run(p/'worker.lua',[str(linksys_job),'collect'])
