@@ -114,15 +114,16 @@ print('0200.0000.0005 10.99.0.5 0200.0000.aa01/1 1 23 Run')
  assert 'NEVER_RETURN'not in json.dumps(calls())
  # A failed request after OpenWrt restart must not poison the last-good cache.
  # The next collection retries successfully without restarting the AP.
- linksys_cache=next(x for x in state.glob('wireless-*.json') if json.loads(x.read_text()).get('source')=='Linksys 本机 JNAP')
- last_good=json.loads(linksys_cache.read_text());last_good['at']=int(time.time())-61
- linksys_cache.write_text(json.dumps(last_good))
  fail_once=state/'fail-first-curl';fail_once.touch();env['TGEEK_FIXTURE_FAIL_ONCE']=str(fail_once)
  shutil.rmtree(work);work.mkdir();run(p/'worker.lua',[str(work),'prepare'])
  linksys_job=None
  for job in sorted(work.glob('wireless-*')):
   if job.is_dir() and json.loads((job/'config').read_text()).get('address')=='10.99.0.10':linksys_job=job
  assert linksys_job is not None
+ job_config=json.loads((linksys_job/'config').read_text())
+ linksys_cache=state/('wireless-'+job_config['id']+'-'+job_config['revision']+'.json')
+ last_good=json.loads(linksys_cache.read_text());assert last_good['valid']
+ last_good['at']=int(time.time())-61;linksys_cache.write_text(json.dumps(last_good))
  run(p/'worker.lua',[str(linksys_job),'collect'])
  failed=json.loads((linksys_job/'sample').read_text())
  assert not failed['valid'] and failed['target']['state']=='unavailable'
