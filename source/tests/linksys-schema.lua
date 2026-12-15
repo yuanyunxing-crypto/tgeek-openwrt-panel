@@ -1,0 +1,8 @@
+local ap=dofile('root/usr/share/tgeek-panel/topology-ap.lua')
+local malformed=ap.linksys({result='OK',output={}}, {},1000,'192.0.2.2')
+assert(not malformed.valid,'an OK envelope without output.devices is not a valid current snapshot')
+local empty=ap.linksys({result='OK',output={devices={}}}, {},1000,'192.0.2.2')
+assert(empty.valid and #empty.clients==0,'a valid empty device table is distinct from malformed response')
+local current=ap.linksys({result='OK',output={devices={{deviceID='client',friendlyName='phone',connections={{macAddress='02:00:00:00:00:01',parentDeviceID='ap'}},knownInterfaces={{macAddress='02:00:00:00:00:01',interfaceType='Wireless'}}}}}}, {},1000,'192.0.2.2')
+assert(current.valid and #current.clients==1 and current.clients[1].wireless==true)
+print('PASS: Linksys JNAP response schema validation distinguishes malformed, empty and current client records')
