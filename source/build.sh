@@ -9,7 +9,7 @@ fi
 cd "$(dirname "$0")"
 chmod 600 root/etc/tgeek-panel/*.json
 # Build using apk-tools v3 with root/fakeroot ownership.
-apk mkpkg --info 'name:luci-app-tgeek-panel' --info 'version:1.9.66-r50' \
+apk mkpkg --info 'name:luci-app-tgeek-panel' --info 'version:1.9.66-r51' \
  --info 'arch:noarch' --info 'maintainer:TGEEK' \
  --info 'description:TGEEK unified hardware network DNS and application overview' \
  --info 'depends:luci-base rpcd-mod-file jsonfilter ip-full coreutils-timeout smartmontools lua luci-lib-jsonc curl' \
