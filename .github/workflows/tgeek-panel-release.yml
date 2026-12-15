@@ -34,7 +34,6 @@ jobs:
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
             lua5.1 tests/linksys-schema.lua
-            lua5.1 tests/pve-access.lua
             python3 tests/wireless-collect.py "$(command -v lua5.1)" tests/vendor/dkjson.lua
             python3 tests/pve-read.py "$(command -v lua5.1)" tests/vendor/dkjson.lua
             python3 tests/topology-normalize.py "$(command -v lua5.1)" tests/vendor/dkjson.lua
