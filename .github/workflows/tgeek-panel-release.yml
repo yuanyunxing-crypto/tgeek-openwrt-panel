@@ -1,8 +1,8 @@
-name: Build and publish TGEEK Panel 1.9.66-r50 Official
+name: Build and publish TGEEK Panel 1.9.66-r51 Official
 
 on:
   push:
-    branches: [main, codex/tgeek-panel-r49, codex/tgeek-panel-r50]
+    branches: [main, codex/tgeek-panel-r49, codex/tgeek-panel-r50, codex/wireless-recovery-r51]
     paths:
       - 'source/**'
       - 'README.md'
@@ -27,14 +27,21 @@ jobs:
         run: |
           mkdir -p dist
           docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work/source alpine:edge sh -ec '
-            apk add --no-cache apk-tools binutils coreutils tar lua5.1
+            apk add --no-cache apk-tools binutils coreutils tar lua5.1 python3
             find root -type f -name "*.lua" -exec luac5.1 -p {} \;
             luac5.1 -p root/usr/share/tgeek-panel/topology-snmp.lua
             luac5.1 -p root/usr/libexec/rpcd/tgeek.topology-ui
             luac5.1 -p root/usr/libexec/tgeek-panel-rates-sample root/usr/libexec/tgeek-panel-rates-update
             lua5.1 tests/oaf6.lua tests/vendor/dkjson.lua
+            lua5.1 tests/wireless-identities.lua
+            lua5.1 tests/attachment-history.lua
+            lua5.1 tests/topology-evidence.lua
+            lua5.1 tests/pve-access.lua
+            python3 tests/wireless-collect.py "$(command -v lua5.1)" tests/vendor/dkjson.lua
+            python3 tests/pve-read.py "$(command -v lua5.1)" tests/vendor/dkjson.lua
+            python3 tests/topology-normalize.py "$(command -v lua5.1)" tests/vendor/dkjson.lua
             sh build-ipk.sh /work/dist
-            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-50_all.ipk
+            ipk=/work/dist/luci-app-tgeek-panel_1.9.66-51_all.ipk
             test "$(stat -c %s "$ipk")" -gt 1024
             gzip -t "$ipk"
             tar -tzf "$ipk" | grep -Fx ./debian-binary
@@ -51,21 +58,21 @@ jobs:
             done
             rm -f /tmp/tgeek-panel-data.tar.gz
             sh build.sh
-            cp luci-app-tgeek-panel-1.9.66-r50.apk /work/dist/
+            cp luci-app-tgeek-panel-1.9.66-r51.apk /work/dist/
             test -s /work/dist/luci-app-tgeek-panel-1.9.66-r50.apk
           '
       - name: Package source and checksums
         run: |
-          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r50-Source.tar.gz source
-          cp TGEEK-Panel-1.9.66-r50-Install.md dist/
+          tar --exclude=.git -czf dist/TGEEK-Panel-1.9.66-r51-Source.tar.gz source
+          cp TGEEK-Panel-1.9.66-r51-Install.md dist/
           cd dist
-          sha256sum luci-app-tgeek-panel_1.9.66-50_all.ipk luci-app-tgeek-panel-1.9.66-r50.apk TGEEK-Panel-1.9.66-r50-Source.tar.gz TGEEK-Panel-1.9.66-r50-Install.md > SHA256SUMS
+          sha256sum luci-app-tgeek-panel_1.9.66-50_all.ipk luci-app-tgeek-panel-1.9.66-r50.apk TGEEK-Panel-1.9.66-r51-Source.tar.gz TGEEK-Panel-1.9.66-r50-Install.md > SHA256SUMS
       - name: Publish versioned release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v1.9.66-r50
+          tag=v1.9.66-r51
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" \
               dist/luci-app-tgeek-panel_1.9.66-50_all.ipk \
@@ -76,16 +83,16 @@ jobs:
           else
             gh release create "$tag" \
               --target "$GITHUB_SHA" \
-              --title "TGEEK Panel 1.9.66-r50 正式版" \
-              --notes "正式版 r50 让逻辑图复用物理图使用的唯一明确 AP → 交换机端口边，并避免过期的路由器/LAN 通用父级覆盖已观测端口。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
+              --title "TGEEK Panel 1.9.66-r51 正式版" \
+              --notes "正式版 r51 修复 AP 管理接口启动瞬态失败的负缓存问题：每个来源独立进行一次有界重试，只缓存成功响应；不修改 OpenWrt 网络配置，不改交换机端口与 PVE 逻辑。OpenWrt 24 提供 IPK，OpenWrt 25 提供 APK。" \
               dist/luci-app-tgeek-panel_1.9.66-50_all.ipk \
               dist/luci-app-tgeek-panel-1.9.66-r50.apk \
               dist/TGEEK-Panel-1.9.66-r50-Source.tar.gz \
               dist/TGEEK-Panel-1.9.66-r50-Install.md \
               dist/SHA256SUMS
           fi
-          cat > /tmp/tgeek-panel-r50-notes.md <<'NOTES'
-          **正式版 · TGEEK Panel 1.9.66-r50**
+          cat > /tmp/tgeek-panel-r51-notes.md <<'NOTES'
+          **正式版 · TGEEK Panel 1.9.66-r51**
 
           逻辑图复用物理图使用的唯一明确 AP → 交换机端口边，避免过期的路由器/LAN 通用父级覆盖已观测端口；不依据 DHCP 租约或无线终端关联猜测 AP 的有线端口。
 
@@ -101,5 +108,5 @@ jobs:
         if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: TGEEK-Panel-1.9.66-r50-build
+          name: TGEEK-Panel-1.9.66-r51-build
           path: dist/*
