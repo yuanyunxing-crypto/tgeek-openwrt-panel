@@ -10,7 +10,16 @@ take() { name=$1; limit=$2; shift 2; (timeout 1 "$@" 2>/dev/null; printf '%s\n' 
 lua /usr/libexec/tgeek-topology-wireless.lua "$work" prepare 2>/dev/null || :
 for job in "$work"/wireless-[0-3]; do
     [ -d "$job" ] || continue
-    timeout 18 lua /usr/libexec/tgeek-topology-wireless.lua "$job" collect &
+    (
+        # APs commonly remain powered while OpenWrt restarts. Their management
+        # API may not be reachable during the first local-network startup pass.
+        # Retry this source once, independently, without changing router/AP config.
+        timeout 18 lua /usr/libexec/tgeek-topology-wireless.lua "$job" collect 2>/dev/null || :
+        if [ -f "$job/config" ]; then
+            sleep 1
+            timeout 10 lua /usr/libexec/tgeek-topology-wireless.lua "$job" collect 2>/dev/null || :
+        fi
+    ) &
 done
 timeout 5 lua /usr/libexec/tgeek-topology-pve.lua "$work" &
 # Start at most four optional SNMP jobs in parallel with local reads.
