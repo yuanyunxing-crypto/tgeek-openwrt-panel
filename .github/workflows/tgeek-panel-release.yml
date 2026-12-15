@@ -2,7 +2,7 @@ name: Build and publish TGEEK Panel 1.9.66-r51 Official
 
 on:
   push:
-    branches: [main, codex/tgeek-panel-r49, codex/tgeek-panel-r51, codex/wireless-recovery-r51]
+    branches: [main, codex/tgeek-panel-r49, codex/tgeek-panel-r50, codex/wireless-recovery-r51]
     paths:
       - 'source/**'
       - 'README.md'
