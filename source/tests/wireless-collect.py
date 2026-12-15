@@ -121,7 +121,7 @@ print('0200.0000.0005 10.99.0.5 0200.0000.aa01/1 1 23 Run')
  shutil.rmtree(work);work.mkdir();run(p/'worker.lua',[str(work),'prepare'])
  linksys_job=None
  for job in sorted(work.glob('wireless-*')):
- if job.is_dir() and json.loads((job/'config').read_text()).get('address')=='10.99.0.10':linksys_job=job
+  if job.is_dir() and json.loads((job/'config').read_text()).get('address')=='10.99.0.10':linksys_job=job
  assert linksys_job is not None
  run(p/'worker.lua',[str(linksys_job),'collect'])
  failed=json.loads((linksys_job/'sample').read_text())
