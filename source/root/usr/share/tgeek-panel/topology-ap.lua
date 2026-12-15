@@ -14,7 +14,7 @@ end
 function M.linksys(devices,backhaul,at,address)
  devices=obj(devices);backhaul=obj(backhaul)
  local out={nodes={},clients={},at=at,source='Linksys 本机 JNAP',experimental=true,address=address};local ids,controllerNode,controllerCount={},nil,0
- if devices.result~='OK'then return out end;out.valid=true;out.controller_online=true
+ if devices.result~='OK'or type(obj(devices.output).devices)~='table'then return out end;out.valid=true;out.controller_online=true
  for _,d in ipairs(obj(obj(devices.output).devices))do
   if #out.nodes<16 and type(d)=='table'and type(d.nodeType)=='string'and type(d.deviceID)=='string'and #d.deviceID<=80 then
    local id=txt(d.deviceID);local addresses,macs={},{}
