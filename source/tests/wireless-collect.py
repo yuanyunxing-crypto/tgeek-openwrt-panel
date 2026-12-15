@@ -105,7 +105,7 @@ print('0200.0000.0005 10.99.0.5 0200.0000.aa01/1 1 23 Run')
   if not job.is_dir():continue
   run(p/'worker.lua',[str(job),'collect']);sample=json.loads((job/'sample').read_text());samples.append(sample);assert 'NEVER_RETURN'not in(json.dumps(sample));assert sample['valid']
   assert not(job/'config').exists()and not(job/'curl.conf').exists()and not(job/'snmp.conf').exists()
- assert len(samples)==4 and any(c.get('wireless')is False for s in samples for c in s['clients'])
+ assert len(samples)==4 and any(c.get('wireless')is True for s in samples for c in s['clients'])
  before=len(calls())
  shutil.rmtree(work);work.mkdir();run(p/'worker.lua',[str(work),'prepare'])
  for job in sorted(work.glob('wireless-*')):
